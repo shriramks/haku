@@ -10,6 +10,7 @@ import { istDay, laggingDates, shortDate } from './price-freshness'
 import { returnMetric } from './holdings-sort'
 import { mfAssetClass } from './tax-compute'
 import { fundDisplayName } from './fund-name'
+import { computeClassBreakdown, type ClassBreakdown } from './class-breakdown'
 import { computeRegionExposure, type DirectHoldingInput, type RegionExposure } from './exposure'
 import {
   computeEPFBalance, computePPFBalance, epfXirr, mfXirr, portfolioXirr, sgbXirr, stockXirr,
@@ -88,6 +89,8 @@ export interface PortfolioData {
   summary: PortfolioSummary
   /** India vs US split of `summary.totalCurrent` (the region sheet behind the pie). */
   region: RegionExposure
+  /** Equity / Debt / Gold split into the screen's sections (the class lens of the sheet behind the pie). Empty when nothing is held. */
+  classes: ClassBreakdown[]
   stocks: SectionHeaderData & { rows: HoldingRowData[] }
   /** `eqPct` = equity's share of MF value, for the Equity / Debt pills. */
   mf: SectionHeaderData & { rows: HoldingRowData[]; eqPct: number }
@@ -298,6 +301,10 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
 
   return {
     summary: { totalCurrent, totalInvested, totalGain, totalGain1d, dayPct, xirr, eqPct, debtPct, goldPct },
+    classes: computeClassBreakdown({
+      stocks: stocksCurrent, mfEquity, mfDebt, ppf: ppfBalance, epf: epfBalance, gold: sgbCurrentValue,
+      eqPct, debtPct, goldPct,
+    }),
     region: computeRegionExposure(
       mfHoldings, totalCurrent,
       { value: indiaStockHoldings.reduce((v, h) => v + (h.currentValue ?? h.invested), 0), txns: indiaStockTxns },

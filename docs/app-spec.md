@@ -270,10 +270,18 @@ transaction history for a stock filter the Transactions tab.
 
 ---
 
-### Portfolio: region exposure (tap the allocation pie)
+### Portfolio: mix sheet (tap the allocation pie)
 
-The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it opens a sheet with the
-same money cut by region: India vs US, as a stacked bar with share of total and amount.
+The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it opens one sheet, "Portfolio mix", with two lenses on the same money, chosen by a control at the top; it always opens on Asset class.
+
+**Asset class lens.** Equity / Debt / Gold, each split into the Portfolio's own sections, with amount and share of the **whole portfolio**:
+- Equity → Stocks (India and US direct holdings, as the Stocks section), Equity funds (`mfAssetClass` equity).
+- Debt → Debt funds (`mfAssetClass` debt, which includes arbitrage), PPF, EPF.
+- Gold → one row, Gold (SGB, ETF and physical together; the split lives on the Gold section). Shown as the class header only.
+- **Invariants:** a class's % is the pie's whole percent (eq + debt + gold = 100); a class's row %s are whole numbers that add up to it (largest-remainder rounding); a class's amount is the sum of its rows and each row's amount equals its section header. A row under 1% reads `<1%`; a row with no value is hidden, and so is a class with none. Values count at cost where a price / NAV is missing, as in the pie.
+- **Tap a row:** the sheet closes and that section opens (never toggles shut) and scrolls under the header. Equity funds / Debt funds also set the MF Equity / Debt pill (ignored while only one class of fund is held). `lib/class-breakdown.ts`, called from `buildPortfolio` (`PortfolioData.classes`).
+
+**Region lens.** The same money cut by region: India vs US, as a stacked bar with share of total and amount.
 
 - **Region rule:** Indian stocks, gold / SGB, PPF and EPF are India. A stock's region is the `region` of its `stocks` master row (`india`, or `us` for VUAA) — never inferred from its name. A mutual fund is US when its scheme name
   contains the whole word "US" (or "U.S."), "S&P" (any spacing / `&amp;` / "S and P" / "SnP"), or

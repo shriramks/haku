@@ -178,6 +178,27 @@ describe('buildPortfolio — gold', () => {
   })
 })
 
+describe('buildPortfolio — class breakdown', () => {
+  const d = build(stockInput, mfInput, goldInput, { ppfTransactions: [ppf('2024-04-05', 'deposit', 50000)] })
+
+  it('class percents are the pie’s, and each class’s rows add up to it', () => {
+    expect(d.classes.map(c => c.pct)).toEqual([d.summary.eqPct, d.summary.debtPct, d.summary.goldPct])
+    for (const c of d.classes) expect(c.rows.reduce((s, r) => s + r.pct, 0)).toBe(c.pct)
+  })
+
+  it('values match the section headers they open', () => {
+    const row = (k: string) => d.classes.flatMap(c => c.rows).find(r => r.key === k)!
+    expect(row('stocks').value).toBeCloseTo(d.stocks.currentValue!)
+    expect(row('gold').value).toBeCloseTo(d.gold.currentValue!)
+    expect(row('ppf').value).toBeCloseTo(d.ppf.currentValue!)
+    expect(row('equity-mf').value + row('debt-mf').value).toBeCloseTo(d.mf.currentValue!)
+  })
+
+  it('is empty for an empty portfolio', () => {
+    expect(build().classes).toEqual([])
+  })
+})
+
 describe('buildPortfolio — PPF and EPF', () => {
   const ppfTxns = [ppf('2024-04-05', 'deposit', 50000), ppf('2025-04-05', 'deposit', 50000), ppf('2025-03-31', 'interest', 7000)]
   const epfTxns = [epf('2025-04-01', 'deposit', 10000), epf('2025-05-01', 'deposit', 10000), epf('2025-03-31', 'interest', 500)]

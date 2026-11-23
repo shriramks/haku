@@ -13,7 +13,8 @@ import { DEFAULT_SORT, nextSort, sortHoldings, type SortState } from '@/lib/hold
 import { CheckIcon, ChevronRightIcon, RefreshIcon } from '@/components/icons'
 import EmptyState from '@/components/EmptyState'
 import UserMenu from '@/components/UserMenu'
-import RegionSheet from '@/components/RegionSheet'
+import MixSheet from '@/components/MixSheet'
+import type { MixTarget } from '@/lib/class-breakdown'
 import type { PortfolioData } from '@/lib/portfolio-compute'
 import type { RegionExposure } from '@/lib/exposure'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
@@ -34,9 +35,11 @@ export default function PortfolioClient({
   data, pricesStale, ppfTransactions: initialPpfTransactions, epfTransactions: initialEpfTransactions,
 }: Props) {
   const router = useRouter()
-  const { summary, region, stocks, mf, gold, ppf, epf } = data
+  const { summary, region, classes, stocks, mf, gold, ppf, epf } = data
   const [openSections, setOpenSections] = useState(new Set<string>())
-  const [regionOpen, setRegionOpen] = useState(false)
+  const [mixOpen, setMixOpen] = useState(false)
+  // Section a row of the mix sheet asked for; scrolled to once it has rendered open, then cleared.
+  const [jumpTo, setJumpTo] = useState<MixTarget['section'] | null>(null)
   // Sort is per section and not persisted; the MF filter is one class or none.
   const [stockSort, setStockSort] = useState<SortState>(DEFAULT_SORT)
   const [mfSort, setMfSort] = useState<SortState>(DEFAULT_SORT)
@@ -102,6 +105,21 @@ export default function PortfolioClient({
     : pricesStale ? 'stale' : 'fresh'
   const pricesLabel = { updating: 'Updating…', updated: 'Updated', retry: 'Retry', stale: 'Prices', fresh: 'Prices' }[pricesButton]
 
+  // A row in the mix sheet: close the sheet, open that section (never toggle it shut), set the MF pill if the
+  // row is a fund class, and scroll the section header into view.
+  function openFromMix(t: MixTarget) {
+    setMixOpen(false)
+    setOpenSections(prev => new Set(prev).add(t.section))
+    if (t.mfClass) setMfFilter(t.mfClass)
+    setJumpTo(t.section)
+  }
+
+  useEffect(() => {
+    if (!jumpTo) return
+    document.getElementById(`sec-${jumpTo}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setJumpTo(null)
+  }, [jumpTo])
+
   function toggleSection(id: string) {
     setOpenSections(prev => {
       const next = new Set(prev)
@@ -160,7 +178,7 @@ export default function PortfolioClient({
           <SCell label="XIRR p.a." pct={summary.xirr !== null ? summary.xirr * 100 : null} signed />
           <SCell label="1D %" pct={summary.dayPct} signed />
         </div>
-        <button onClick={() => setRegionOpen(true)} aria-label="Exposure by region"
+        <button onClick={() => setMixOpen(true)} aria-label="Portfolio mix"
                 className="flex flex-col items-stretch justify-center min-w-[44px] min-h-[44px]" style={{ width: 128 }}>
           <FilledPieChart equity={summary.eqPct} debt={summary.debtPct} gold={summary.goldPct} />
           <RegionMiniBar region={region} />
@@ -311,7 +329,7 @@ export default function PortfolioClient({
 
       </div>
 
-      {regionOpen && <RegionSheet region={region} onClose={() => setRegionOpen(false)} />}
+      {mixOpen && <MixSheet classes={classes} region={region} onPick={openFromMix} onClose={() => setMixOpen(false)} />}
     </div>
   )
 }
@@ -431,9 +449,9 @@ function SectionHeader({ id, label, invested, gainPct, currentValue, open, onTog
   const positive = gainPct !== null && gainPct >= 0
 
   return (
-    <button onClick={onToggle}
+    <button id={`sec-${id}`} onClick={onToggle}
             className="grid w-full items-baseline gap-x-2 px-4 list-row"
-            style={{ background: 'rgba(255,255,255,0.025)', gridTemplateColumns: SECTION_HEADER_COLS }}>
+            style={{ background: 'rgba(255,255,255,0.025)', gridTemplateColumns: SECTION_HEADER_COLS, scrollMarginTop: 72 }}>
       <span className="text-headline font-bold truncate text-left" style={{ color: 'var(--text-primary)' }}>{label}</span>
       <span className="text-headline tabnum" style={{ color: 'var(--text-2)' }}>{invested}</span>
       <span className="text-headline font-semibold tabnum"
