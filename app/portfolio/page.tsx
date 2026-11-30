@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
-import { getUserId, getTransactions, getBuyBands, getFiscalYears, getPlanAllocations, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getGoldPrice, getSGBTransactions, getPPFTransactions, getPPFOverride, getEPFTransactions, getUsdInrRate } from '@/lib/data'
-import { stockAllocations } from '@/lib/sleeves'
+import { getUserId, getTransactions, getGoldEtfTransactions, getBuyBands, getFiscalYears, getPlanAllocations, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getGoldPrice, getSGBTransactions, getPPFTransactions, getPPFOverride, getEPFTransactions, getUsdInrRate } from '@/lib/data'
+import { stockAllocations, isGoldEtfSymbol } from '@/lib/sleeves'
 import { getStocks } from '@/lib/stock-master'
 import { getCurrentFY } from '@/lib/fy-utils'
 import { filterActiveMfFunds } from '@/lib/mf-compute'
@@ -21,7 +21,8 @@ export default async function PortfolioPage() {
   // (three need something from stage 1; the gold price and USD->INR rate need nothing) — so they run in parallel.
   const [
     fiscalYears,
-    allTransactions,
+    allStockTransactions,
+    goldEtfTransactions,
     bands,
     mfFunds,
     mfTransactions,
@@ -32,6 +33,7 @@ export default async function PortfolioPage() {
   ] = await Promise.all([
     getFiscalYears(),
     getTransactions(),
+    getGoldEtfTransactions(),
     getBuyBands(),
     getMFFunds(),
     getMFTransactions(),
@@ -46,6 +48,8 @@ export default async function PortfolioPage() {
   // Only funds with a live unit balance need a NAV lookup — see filterActiveMfFunds.
   const activeMfFunds = filterActiveMfFunds(mfFunds, mfTransactions)
 
+  // The listed gold ETF is held and priced like a stock, but counts as Gold (#197).
+  const allTransactions = [...allStockTransactions, ...goldEtfTransactions]
   const held = heldSymbols(allTransactions)
 
   const [currentFYAllocations, mfNavInfo, stockPrices, goldPrice, usdInr, stocks] = await Promise.all([
@@ -62,7 +66,7 @@ export default async function PortfolioPage() {
   // symbol when the FY has none). bandCmps is the band-snapshot fallback for resolveCmp.
   const heldSet = new Set(held)
   const inFY = new Set(stockAllocations(currentFYAllocations).map(a => a.symbol))
-  const inScope = (symbol: string) => heldSet.has(symbol) && (inFY.size === 0 || inFY.has(symbol))
+  const inScope = (symbol: string) => heldSet.has(symbol) && (inFY.size === 0 || inFY.has(symbol) || isGoldEtfSymbol(symbol))
   const stockTxns: StockTxn[] = allTransactions
     .filter(t => inScope(t.symbol))
     .map(({ symbol, trade_date, trade_type, quantity, amount }) => ({ symbol, trade_date, trade_type, quantity, amount }))

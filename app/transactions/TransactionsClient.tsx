@@ -13,6 +13,7 @@ import UserMenu from '@/components/UserMenu'
 import { FilterIcon, ChevronRightIcon, ChevronDownIcon, SearchIcon, CheckIcon } from '@/components/icons'
 import { mfAssetClass } from '@/lib/tax-compute'
 import { investedByYear, type YearClass } from '@/lib/invested-by-year'
+import { isGoldEtfSymbol } from '@/lib/sleeves'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import {
   TxnRow, ASSET_LABELS, type AssetType, type DisplayTxn,
@@ -61,6 +62,9 @@ const CLASS_ROWS: { key: YearClass; label: string; color: string }[] = [
   { key: 'debt',   label: 'Debt',   color: 'var(--c-debt)' },
   { key: 'gold',   label: 'Gold',   color: 'var(--c-gold)' },
 ]
+
+/** The asset a row counts as in the Asset filter and the yearly roll-up: a listed gold ETF is a stock row (it edits like one) but counts as Gold (#197). */
+const assetClassOf = (t: DisplayTxn): AssetType => (t.asset === 'stock' && isGoldEtfSymbol(t.name) ? 'gold' : t.asset)
 
 // In · Out · Net, shared by a year row and its Equity / Debt / Gold lines.
 const YEAR_GRID = 'minmax(0,1fr) 64px 64px 68px 1rem'
@@ -219,7 +223,7 @@ export default function TransactionsClient({
   const matching = useMemo(() => allDisplayTxns
     .filter(t => !filterSymbol || (t.asset === 'stock' && t.name === filterSymbol))
     .filter(t => !filterFundId || (t.asset === 'mf' && t.rawMF?.fund_id === filterFundId))
-    .filter(t => assetFilter.size === 0 || assetFilter.has(t.asset))
+    .filter(t => assetFilter.size === 0 || assetFilter.has(assetClassOf(t)))
     .filter(t => typeFilter === 'all' || (typeFilter === 'buy' ? t.direction === 'in' : t.direction === 'out'))
     .filter(t => symbolFilter === 'all' || (t.asset === 'stock' && t.name === symbolFilter)),
     [allDisplayTxns, filterSymbol, filterFundId, assetFilter, typeFilter, symbolFilter]
@@ -235,7 +239,7 @@ export default function TransactionsClient({
   const yearly = useMemo(() => {
     const classOfFund = new Map(mfFunds.map(f => [f.id, mfAssetClass(f)]))
     return investedByYear(
-      matching.map(t => ({ asset: t.asset, trade_date: t.trade_date, direction: t.direction, amount: t.amount, fundId: t.rawMF?.fund_id })),
+      matching.map(t => ({ asset: assetClassOf(t), trade_date: t.trade_date, direction: t.direction, amount: t.amount, fundId: t.rawMF?.fund_id })),
       id => classOfFund.get(id) ?? 'equity',
     )
   }, [matching, mfFunds])

@@ -2,6 +2,7 @@
 // so the phone receives finished rows and totals instead of raw transactions (progress log #125).
 // Pure: no React, no server imports. The maths is the old PortfolioClient code, moved not rewritten.
 import { seqCost } from './compute'
+import { isGoldEtfSymbol } from './sleeves'
 import { computeMFHolding } from './mf-compute'
 import { computeSGBBatches, goldDisplayName, goldMeta } from './sgb-compute'
 import { HELD_QTY_EPSILON, resolveCmp, type StockPriceInfo } from './stock-prices'
@@ -187,7 +188,11 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     instruments, usdInr,
   } = input
 
-  const stockHoldings = computeStockHoldings(stockTxns, bandCmps, stockPrices, instruments, usdInr)
+  // Listed gold ETFs (GOLDCASE) arrive with the stocks — same price and cost-basis maths — but count as Gold (#197).
+  const allHoldings = computeStockHoldings(stockTxns, bandCmps, stockPrices, instruments, usdInr)
+  const stockHoldings = allHoldings.filter(h => !isGoldEtfSymbol(h.symbol))
+  const etfHoldings = allHoldings.filter(h => isGoldEtfSymbol(h.symbol))
+  const etfTxns = stockTxns.filter(t => isGoldEtfSymbol(t.symbol))
   const mfHoldings = computeMFHoldings(mfFunds, mfTransactions, mfNavs)
   const sgbBatches = computeSGBBatches(sgbTransactions, goldPrice)
 
@@ -199,6 +204,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   const indiaStockHoldings = stockHoldings.filter(h => h.instrument.region === 'india')
   const foreignHoldings = stockHoldings.filter(h => h.instrument.region !== 'india')
   const indiaStockTxns = stockTxns.filter(t => indiaStockHoldings.some(h => h.symbol === t.symbol))
+  const equityStockTxns = stockTxns.filter(t => !isGoldEtfSymbol(t.symbol))
 
   // MF
   const mfInvested = mfHoldings.reduce((s, h) => s + h.invested, 0)
@@ -212,10 +218,15 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   const sgbInvested = sgbBatches.reduce((s, b) => s + b.invested, 0)
   const sgbCurrentValue = sgbBatches.reduce((s, b) => s + (b.currentValue ?? b.invested), 0)
   const totalGoldGrams = sgbBatches.reduce((s, b) => s + b.grams, 0)
-  const goldSectionXirr = goldPrice === null || sgbCurrentValue === 0 || sgbTransactions.length === 0
-    ? null : sgbXirr(sgbTransactions, sgbCurrentValue)
-  // Portfolio-level only — no per-batch line item (gold rows don't get a 1D figure, unlike Stock/MF).
-  const goldGain1d = goldPrice !== null && prevGoldPrice !== null ? totalGoldGrams * (goldPrice - prevGoldPrice) : null
+  const etfInvested = etfHoldings.reduce((s, h) => s + h.invested, 0)
+  const etfCurrentValue = etfHoldings.reduce((s, h) => s + (h.currentValue ?? h.invested), 0)
+  // The Gold section is SGB batches plus the listed ETF; its XIRR runs over both sets of flows. SGB's value needs the per-gram price, the ETF's does not.
+  const goldCurrentValue = sgbCurrentValue + etfCurrentValue
+  const goldSectionXirr = (sgbTransactions.length > 0 && goldPrice === null) || goldCurrentValue === 0 || sgbTransactions.length + etfTxns.length === 0
+    ? null : sgbXirr([...sgbTransactions, ...etfTxns], goldCurrentValue)
+  // Portfolio-level only — no per-batch line item (SGB rows don't get a 1D figure, unlike Stock/MF).
+  const goldGain1d = (goldPrice !== null && prevGoldPrice !== null ? totalGoldGrams * (goldPrice - prevGoldPrice) : 0)
+    + etfHoldings.reduce((s, h) => s + (h.gain1d ?? 0), 0)
 
   // PPF / EPF
   const ppfDeposited = ppfTransactions.filter(t => t.trade_type === 'deposit').reduce((s, t) => s + t.amount, 0)
@@ -225,8 +236,8 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   const epfXirrVal = epfXirr(epfTransactions, epfBalance)
 
   // Totals
-  const totalInvested = stocksInvested + mfInvested + sgbInvested + ppfDeposited + epfDeposited
-  const totalCurrent = stocksCurrent + mfCurrentValue + sgbCurrentValue + ppfBalance + epfBalance
+  const totalInvested = stocksInvested + mfInvested + sgbInvested + etfInvested + ppfDeposited + epfDeposited
+  const totalCurrent = stocksCurrent + mfCurrentValue + goldCurrentValue + ppfBalance + epfBalance
   const totalGain = totalCurrent - totalInvested
 
   // Overall XIRR (INR flows throughout — every trade's `amount` is INR at its trade-date rate): wait for the gold price before computing so the terminal value is accurate.
@@ -239,12 +250,12 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   // 1D Gain rolls in Stocks (incl. USD holdings) + MF + Gold — PPF/EPF excluded (no daily price). 1D % is
   // the plain (non-annualised) move: totalCurrent − totalGain1d is "yesterday", so
   // static PPF/EPF sit in the denominator with zero movement and dilute it, as they should.
-  const totalGain1d = stocksGain1d + mfGain1d + (goldGain1d ?? 0)
+  const totalGain1d = stocksGain1d + mfGain1d + goldGain1d
   const prevTotal = totalCurrent - totalGain1d
   const dayPct = prevTotal > 0 ? totalGain1d / prevTotal * 100 : null
 
   // Asset allocation for the donut
-  const totalForAlloc = stocksCurrent + mfEquity + mfDebt + sgbCurrentValue + ppfBalance + epfBalance
+  const totalForAlloc = stocksCurrent + mfEquity + mfDebt + goldCurrentValue + ppfBalance + epfBalance
   const eqPct = totalForAlloc > 0 ? Math.round((stocksCurrent + mfEquity) / totalForAlloc * 100) : 0
   const debtPct = totalForAlloc > 0 ? Math.round((mfDebt + ppfBalance + epfBalance) / totalForAlloc * 100) : 0
   const goldPct = 100 - eqPct - debtPct
@@ -252,7 +263,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   // A holding whose saved price is older than the rest's shows its own date in place of "1D"
   // (a fund whose NAV publishes a day late; a stock whose price failed on the last tap).
   const stockDays: Record<string, string> = {}
-  for (const h of stockHoldings) {
+  for (const h of allHoldings) {
     const info = stockPrices[h.symbol]
     const day = info ? istDay(info.fetchedAt) : null
     if (day) stockDays[h.symbol] = day
@@ -265,7 +276,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   }
   const mfLag = laggingDates(mfDays)
 
-  const stockRows: HoldingRowData[] = stockHoldings.map(h => {
+  const stockRowOf = (h: typeof stockHoldings[number]): HoldingRowData => {
     const r = returnMetric(h.xirr, h.gain, h.invested)
     const foreign = h.instrument.currency !== 'INR'
     return {
@@ -278,7 +289,8 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       }),
       staleDate: stockLag[h.symbol] ? shortDate(stockLag[h.symbol]) : undefined,
     }
-  })
+  }
+  const stockRows = stockHoldings.map(stockRowOf)
   const mfRows: HoldingRowData[] = mfHoldings.map(h => {
     const r = returnMetric(h.xirr, h.gain, h.invested)
     return {
@@ -290,7 +302,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     }
   })
   // Gold rows have no 1D figure (`meta` fills that slot) and keep their batch order — no sort control.
-  const goldRows: HoldingRowData[] = sgbBatches.map(b => {
+  const sgbRows: HoldingRowData[] = sgbBatches.map(b => {
     const r = returnMetric(b.xirr, b.gain, b.invested)
     return {
       key: b.key, name: goldDisplayName(b), href: `/portfolio/gold/${encodeURIComponent(b.key)}`,
@@ -298,11 +310,12 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       dayPct: null, meta: goldMeta(b),
     }
   })
+  const goldRows = [...sgbRows, ...etfHoldings.map(stockRowOf)]
 
   return {
     summary: { totalCurrent, totalInvested, totalGain, totalGain1d, dayPct, xirr, eqPct, debtPct, goldPct },
     classes: computeClassBreakdown({
-      stocks: stocksCurrent, mfEquity, mfDebt, ppf: ppfBalance, epf: epfBalance, gold: sgbCurrentValue,
+      stocks: stocksCurrent, mfEquity, mfDebt, ppf: ppfBalance, epf: epfBalance, gold: goldCurrentValue,
       eqPct, debtPct, goldPct,
     }),
     region: computeRegionExposure(
@@ -310,7 +323,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       { value: indiaStockHoldings.reduce((v, h) => v + (h.currentValue ?? h.invested), 0), txns: indiaStockTxns },
       foreignHoldings.map((h): DirectHoldingInput => ({
         holding: { symbol: h.symbol, name: h.instrument.name, region: h.instrument.region },
-        transactions: stockTxns.filter(t => t.symbol === h.symbol),
+        transactions: equityStockTxns.filter(t => t.symbol === h.symbol),
         currentValue: h.currentValue, invested: h.invested,
       })),
     ),
@@ -330,7 +343,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     gold: {
       grams: totalGoldGrams > 0 ? totalGoldGrams : null,
       gainPct: goldSectionXirr !== null ? goldSectionXirr * 100 : null,
-      currentValue: sgbCurrentValue > 0 ? sgbCurrentValue : null,
+      currentValue: goldCurrentValue > 0 ? goldCurrentValue : null,
       rows: goldRows,
     },
     ppf: {

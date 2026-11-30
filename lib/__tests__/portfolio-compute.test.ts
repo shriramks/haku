@@ -178,6 +178,51 @@ describe('buildPortfolio — gold', () => {
   })
 })
 
+describe('buildPortfolio — listed gold ETF (GOLDCASE)', () => {
+  // GOLDCASE 100 units @ 10 → 1000 cost, 1200 now (CMP 12, prev 11.5). It arrives with the stocks but counts as Gold.
+  const etf: Partial<PortfolioInput> = {
+    stockTxns: [buyStock('GOLDCASE', '2026-01-10', 100, 10)],
+    stockPrices: { GOLDCASE: { cmp: 12, prevClose: 11.5, fetchedAt: '2026-09-25T10:00:00Z' } },
+  }
+
+  it('is a Gold row valued units x CMP, never a stock row and never per gram', () => {
+    const d = build(etf, goldInput)
+    expect(d.stocks.rows).toHaveLength(0)
+    expect(d.stocks.currentValue).toBeNull()
+    expect(d.gold.rows.map(r => r.name)).toEqual(['SGB Jan 2024', 'GOLDCASE'])
+    const row = d.gold.rows.find(r => r.key === 'GOLDCASE')!
+    expect(row.value).toBeCloseTo(1200)
+    expect(row.href).toBe('/portfolio/stock/GOLDCASE')
+    expect(d.gold.currentValue).toBeCloseTo(70000 + 1200)
+  })
+
+  it('counts once in the totals, the Gold class and the Equity pie', () => {
+    const mixed: Partial<PortfolioInput> = {
+      stockTxns: [...stockInput.stockTxns!, ...etf.stockTxns!],
+      stockPrices: { ...stockPrices, ...etf.stockPrices },
+    }
+    const d = build(mixed, goldInput)
+    // stocks: AAA 1200 + BBB 950 + CCC at cost 200; gold: SGB 70000 + GOLDCASE 1200
+    expect(d.summary.totalCurrent).toBeCloseTo(2350 + 70000 + 1200)
+    expect(d.summary.totalInvested).toBeCloseTo(2200 + 60000 + 1000)
+    expect(d.classes.find(c => c.key === 'gold')!.value).toBeCloseTo(71200)
+    expect(d.classes.find(c => c.key === 'equity')!.value).toBeCloseTo(2350)
+    expect(d.stocks.currentValue).toBeCloseTo(2350)
+  })
+
+  it('works with no SGB and no per-gram price; the Gold section XIRR needs only the ETF flows', () => {
+    const d = build(etf)
+    expect(d.gold.currentValue).toBeCloseTo(1200)
+    expect(d.gold.grams).toBeNull()
+    expect(d.gold.gainPct).not.toBeNull()
+    expect(d.classes.map(c => c.key)).toEqual(['gold'])
+  })
+
+  it('its 1D move joins the portfolio 1D gain', () => {
+    expect(build(etf).summary.totalGain1d).toBeCloseTo(100 * 0.5)
+  })
+})
+
 describe('buildPortfolio — class breakdown', () => {
   const d = build(stockInput, mfInput, goldInput, { ppfTransactions: [ppf('2024-04-05', 'deposit', 50000)] })
 
