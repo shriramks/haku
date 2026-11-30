@@ -27,6 +27,16 @@ export type GoldInstrument = typeof GOLD_INSTRUMENTS[number]
 /** A gold row's `symbol` — also the key of its figure in `spent`. */
 export const GOLD_SYMBOL: Record<GoldInstrument, string> = { sgb: 'SGB', etf: 'ETF' }
 export const GOLD_LABEL: Record<GoldInstrument, string> = { sgb: 'Sovereign Gold Bond', etf: 'Gold ETF' }
+/**
+ * Listed gold ETFs bought through `transactions` like a stock (#197): GOLDCASE is the one planned and bought,
+ * GOLDBEES supplies its trend. They count as Gold, so Stocks, Dividends, the Equity pie and a FY's stock
+ * spend all skip them — `getTransactions` filters on this list, `getGoldEtfTransactions` reads only these.
+ */
+export const GOLD_ETF_SYMBOLS: readonly string[] = ['GOLDCASE', 'GOLDBEES']
+export const isGoldEtfSymbol = (symbol: string) => GOLD_ETF_SYMBOLS.includes(symbol)
+/** PostgREST list for `.not('symbol', 'in', …)` / `.in`. */
+export const GOLD_ETF_IN_LIST = `(${GOLD_ETF_SYMBOLS.join(',')})`
+
 export const SLEEVE_LABEL: Record<Sleeve, string> = { equity: 'Equity', debt: 'Debt', gold: 'Gold' }
 
 type PoolFields = Pick<FiscalYear, 'total_budget_inr' | 'unallocated_carryover_inr'>

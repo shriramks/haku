@@ -45,7 +45,7 @@ Server pages fetch through `lib/data.ts`. Fetchers wrapped in `unstable_cache` p
 | `getFiscalYears` | `fiscal_years` | 1 h | plan create/edit, sell-proceeds redeploy |
 | `getBuyBands` | `buy_bands` | 5 min | band generate, `saveBandFinancials` (Financials sheet Save), CMP upsert, risk overlay save |
 | `getBuyTranches` | `buy_tranches` | 2 min | tranche generate/CRUD |
-| `getTransactions`, `getTransactionsBySymbol` | `transactions` | 1 h | stock txn add/edit/delete/import |
+| `getTransactions`, `getGoldEtfTransactions`, `getTransactionsBySymbol` | `transactions` | 1 h | stock txn add/edit/delete/import. `getTransactions` leaves out the listed gold ETFs (`GOLD_ETF_SYMBOLS` in `lib/sleeves.ts`: GOLDCASE, GOLDBEES, #197) so Stocks, Dividends, the Equity pie and a FY's stock spend never count them; `getGoldEtfTransactions` reads only those, and `getFYGoldInvested` takes their net buys per symbol. `getTransactionsBySymbol` is unfiltered |
 | `getDividendsForSymbol`, `getAllDividends` | `dividend_transactions` | 5 min | dividend save |
 | `getLatestSnapshot(s)` | `buy_band_snapshots` | 5 min | snapshot save |
 | `getMFFunds` | `mf_funds` | 1 h | fund upsert |

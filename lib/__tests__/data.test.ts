@@ -41,7 +41,7 @@ vi.mock('../supabase-service', () => ({
 import { createSupabaseServiceClient } from '../supabase-service'
 import { createSupabaseServerClient } from '../supabase-server'
 import {
-  getAllocations, getPlanRows, getTransactions, getTransactionsBySymbol,
+  getAllocations, getPlanRows, getTransactions, getGoldEtfTransactions, getTransactionsBySymbol,
   getSymbolAllocations, getBuyBands, getBuyTranches, getMFNavs, getStockPrices,
   getFiscalYears, getAIKeyStatus, getInvestabilityForSymbol,
 } from '../data'
@@ -49,16 +49,20 @@ import {
 // Builds a chainable Supabase query mock that records eq() calls
 function makeQueryMock() {
   const eqCalls: [string, string][] = []
+  const filterCalls: unknown[][] = []
   const mock: Record<string, unknown> = {}
   const chain = () => mock
   mock.select = chain
   mock.order = chain
   mock.or = chain
+  mock.not = (col: string, op: string, val: string) => { filterCalls.push(['not', col, op, val]); return mock }
+  mock.in = (col: string, val: string[]) => { filterCalls.push(['in', col, val]); return mock }
   mock.eq = (col: string, val: string) => { eqCalls.push([col, val]); return mock }
   mock.maybeSingle = vi.fn().mockResolvedValue({ data: null })
   // Make the mock thenable so await works on query chains
   mock.then = (resolve: (v: { data: never[] }) => void) => Promise.resolve({ data: [] as never[] }).then(resolve)
   mock._eqCalls = eqCalls
+  mock._filterCalls = filterCalls
   return mock
 }
 
@@ -102,6 +106,18 @@ describe('data.ts — user_id isolation', () => {
 
   it('getTransactions filters by user_id', async () => {
     await getTransactions('fy-1')
+    assertUserIdFilter()
+  })
+
+  it('getTransactions leaves the gold ETFs out; getGoldEtfTransactions reads only them', async () => {
+    await getTransactions('fy-1')
+    expect(queryMock._filterCalls).toContainEqual(['not', 'symbol', 'in', '(GOLDCASE,GOLDBEES)'])
+    await getGoldEtfTransactions('fy-1')
+    expect(queryMock._filterCalls).toContainEqual(['in', 'symbol', ['GOLDCASE', 'GOLDBEES']])
+  })
+
+  it('getGoldEtfTransactions filters by user_id', async () => {
+    await getGoldEtfTransactions('fy-1')
     assertUserIdFilter()
   })
 
@@ -288,6 +304,7 @@ describe('data.ts — cached fetcher specs', () => {
     { key: ['ppf_transactions'], revalidate: 3600, tags: ['ppf_transactions'] },
     { key: ['sgb_transactions'], revalidate: 3600, tags: ['sgb_transactions'] },
     { key: ['transactions', 'fx_rate'], revalidate: 3600, tags: ['transactions'] },
+    { key: ['transactions_gold_etf', 'fx_rate'], revalidate: 3600, tags: ['transactions'] },
     { key: ['transactions_by_symbol', 'fx_rate'], revalidate: 3600, tags: ['transactions'] },
   ]
 

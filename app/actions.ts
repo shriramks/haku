@@ -1,11 +1,11 @@
 'use server'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
-import { getUserId, getPlanAllocations, getTransactions, getFYSpent, getFYPPFDeposits, getFYFundInvested, getFYGoldInvested, getLatestSnapshot } from '@/lib/data'
+import { getUserId, getPlanAllocations, getTransactions, getGoldEtfTransactions, getFYSpent, getFYPPFDeposits, getFYFundInvested, getFYGoldInvested, getLatestSnapshot } from '@/lib/data'
 import { fyIdForDate, fiscalQuarterLabel } from '@/lib/fy-utils'
 import { refreshStockPrices as refreshStockPricesImpl, type RefreshedStockPrices } from '@/lib/stock-price-refresh'
-import { netDeployed } from '@/lib/compute'
-import { fyCarryover, ppfDeposited } from '@/lib/sleeves'
+import { netDeployed, mergeByRecency } from '@/lib/compute'
+import { fyCarryover, ppfDeposited, GOLD_ETF_IN_LIST } from '@/lib/sleeves'
 import { validateChanges, type PlanChanges } from '@/lib/plan-draft'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
 import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
@@ -168,7 +168,8 @@ export async function getPrevFYCarryover(
   if (!userId) return 0
   const sb = createSupabaseServiceClient()
   const [{ data: txns }, { data: ppf }, funds, gold] = await Promise.all([
-    sb.from('transactions').select('trade_type, amount').eq('user_id', userId).eq('fy_id', prevFY.id),
+    sb.from('transactions').select('trade_type, amount').eq('user_id', userId).eq('fy_id', prevFY.id)
+      .not('symbol', 'in', GOLD_ETF_IN_LIST),   // gold ETF spend is counted once, in `gold` below
     sb.from('ppf_transactions').select('trade_date, trade_type, amount')
       .eq('user_id', userId).eq('trade_type', 'deposit')
       .gte('trade_date', prevFY.start_date).lte('trade_date', prevFY.end_date),
@@ -186,7 +187,7 @@ export async function getPrevFYCarryover(
 
 /** Fetches all stock transactions (all FYs) — used by TransactionsClient to expand history beyond the initial current-FY slice. Hits the unstable_cache so it's fast when warm. */
 export async function loadAllStockTransactions(): Promise<Transaction[]> {
-  return getTransactions()
+  return mergeByRecency(await getTransactions(), await getGoldEtfTransactions())
 }
 
 /** Fetches allocations + transactions (and the PPF row's deposits) for a FY — used by DashboardClient switchFY */

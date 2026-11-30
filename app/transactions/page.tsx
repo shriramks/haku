@@ -1,4 +1,5 @@
-import { getTransactions, getFiscalYears, getCurrentFY } from '@/lib/data'
+import { getTransactions, getGoldEtfTransactions, getFiscalYears, getCurrentFY } from '@/lib/data'
+import { mergeByRecency } from '@/lib/compute'
 import TransactionsClient from './TransactionsClient'
 
 export default async function TransactionsPage({
@@ -13,7 +14,8 @@ export default async function TransactionsPage({
 
   // ?symbol=/?fund= views load all-time transactions for that holding.
   // Main view loads only the current FY; older history is lazy-loaded client-side.
-  const transactions = await getTransactions(symbol ? undefined : currentFY?.id)
+  const fyId = symbol ? undefined : currentFY?.id
+  const transactions = mergeByRecency(await getTransactions(fyId), await getGoldEtfTransactions(fyId))
 
   return (
     <>

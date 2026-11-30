@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeStockRows, computeAllTimeHoldings, seqCost, netDeployed, spentOf, spentBySymbol } from '../compute'
+import { computeStockRows, computeAllTimeHoldings, seqCost, netDeployed, spentOf, spentBySymbol, mergeByRecency } from '../compute'
 import type { StockAllocation, Transaction, BuyBand } from '../types'
 
 const FY25 = 'fy25-id'
@@ -360,5 +360,17 @@ describe('spentOf / spentBySymbol', () => {
       { symbol: 'BBB', trade_type: 'buy', amount: 40 },
       { symbol: 'AAA', trade_type: 'sell', amount: 25 },
     ])).toEqual({ AAA: 75, BBB: 40 })
+  })
+})
+
+describe('mergeByRecency', () => {
+  it('interleaves two lists newest first, breaking date ties by entry time', () => {
+    const a = [{ id: 'a1', trade_date: '2026-06-01', created_at: '2026-06-01T09:00' }, { id: 'a2', trade_date: '2026-04-01' }]
+    const b = [{ id: 'b1', trade_date: '2026-06-01', created_at: '2026-06-01T10:00' }, { id: 'b2', trade_date: '2026-05-01' }]
+    expect(mergeByRecency(a, b).map(t => t.id)).toEqual(['b1', 'a1', 'b2', 'a2'])
+  })
+  it('returns the first list untouched when the second is empty', () => {
+    const a = [{ trade_date: '2026-06-01' }]
+    expect(mergeByRecency(a, [])).toBe(a)
   })
 })

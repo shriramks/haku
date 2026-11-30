@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  fyPool, sleevePct, sleeveBudget, rowBudget, allocSleeve, stockAllocations, ppfDeposited, fyCarryover, fundInvestedByScheme, goldInvestedByInstrument,
+  fyPool, sleevePct, sleeveBudget, rowBudget, allocSleeve, stockAllocations, ppfDeposited, fyCarryover, fundInvestedByScheme, goldInvestedByInstrument, GOLD_ETF_SYMBOLS, isGoldEtfSymbol,
   SLEEVES, pctStep,
 } from '../sleeves'
 import type { AllocationKind } from '../types'
@@ -176,4 +176,12 @@ describe('goldInvestedByInstrument', () => {
 describe('fyCarryover with gold rows', () => {
   it('subtracts net gold buys as well', () => expect(fyCarryover(2_000_000, 900_000, 100_000, 250_000, 150_000)).toBe(600_000))
   it('is unchanged without gold', () => expect(fyCarryover(2_000_000, 900_000, 100_000, 250_000)).toBe(750_000))
+})
+
+describe('gold ETF symbols', () => {
+  it('names GOLDCASE and GOLDBEES, no others', () => {
+    expect(GOLD_ETF_SYMBOLS).toEqual(['GOLDCASE', 'GOLDBEES'])
+    expect(isGoldEtfSymbol('GOLDCASE')).toBe(true)
+    expect(isGoldEtfSymbol('NIFTYBEES')).toBe(false)
+  })
 })

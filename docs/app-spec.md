@@ -354,7 +354,7 @@ The FY pool (budget + carryover) is split into three **sleeves** by %: Equity, D
 - **Row kinds.** `stock` rows are Equity, `ppf` and `mf` rows are Debt, `gold` rows are Gold. Features that only make sense for a stock (bands, tranches, price refresh, Stock Detail, investability) read stock rows only.
 - **PPF invested** = deposits in `ppf_transactions` dated inside the FY. Interest and withdrawals are not invested money.
 - **Fund invested** = net buys minus redemptions in `mf_transactions` dated inside the FY, per scheme, floored at 0.
-- **Carryover** = pool - (net stock spend + PPF deposits + net fund buys + net SGB / gold-ETF buys). A PPF deposit, fund buy or gold buy reduces carryover exactly as a stock buy does.
+- **Carryover** = pool - (net stock spend + PPF deposits + net fund buys + net SGB / gold-ETF buys). A PPF deposit, fund buy or gold buy reduces carryover exactly as a stock buy does. A listed gold ETF (GOLDCASE, GOLDBEES) is gold, not stock: it is left out of net stock spend and counted once, in net gold buys.
 - **Allocation counts allocated money only:** its Plan figure is the sum of the rows' budgets, not the pool (unchanged from before sleeves).
 
 ---

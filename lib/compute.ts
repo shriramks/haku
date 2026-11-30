@@ -157,3 +157,10 @@ export function computeStockRows(
     }
   })
 }
+
+/** Two transaction lists as one, newest first — the order `getTransactions` returns (trade date, then entry time). */
+export function mergeByRecency<T extends { trade_date: string; created_at?: string }>(a: T[], b: T[]): T[] {
+  if (b.length === 0) return a
+  return [...a, ...b].sort((x, y) =>
+    y.trade_date.localeCompare(x.trade_date) || (y.created_at ?? '').localeCompare(x.created_at ?? ''))
+}

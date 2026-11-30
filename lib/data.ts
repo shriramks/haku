@@ -9,7 +9,7 @@ import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOv
 import { USDINR_PRICE_KEY, type FxRate } from './fx'
 import { getStocks } from './stock-master'
 import { spentBySymbol } from './compute'
-import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL } from './sleeves'
+import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST } from './sleeves'
 import { fundDisplayName } from './fund-name'
 import { inrPerUnit } from './trade-fx'
 
@@ -135,6 +135,26 @@ export const getTransactions = cachedUserScoped(
       .from('transactions')
       .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, fy_id, notes, created_at')
       .eq('user_id', userId)
+      .not('symbol', 'in', GOLD_ETF_IN_LIST)   // gold ETFs count as Gold, not Stocks (#197)
+      .order('trade_date', { ascending: false })
+      .order('created_at', { ascending: false })
+    const { data } = fyId
+      ? await q.eq('fy_id', fyId)
+      : await q
+    return data ?? []
+  }
+)
+
+/** The gold ETF buys and sells (GOLDCASE, GOLDBEES) — the Gold sleeve's half of `transactions`, which `getTransactions` leaves out. */
+export const getGoldEtfTransactions = cachedUserScoped(
+  { key: ['transactions_gold_etf', 'fx_rate'], tags: ['transactions'], revalidate: 3600 },
+  [],
+  async (userId: string, fyId?: string): Promise<Transaction[]> => {
+    const q = createSupabaseServiceClient()
+      .from('transactions')
+      .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, fy_id, notes, created_at')
+      .eq('user_id', userId)
+      .in('symbol', [...GOLD_ETF_SYMBOLS])
       .order('trade_date', { ascending: false })
       .order('created_at', { ascending: false })
     const { data } = fyId
@@ -155,11 +175,16 @@ export async function getFYSpent(fyId: string): Promise<Record<string, number>> 
   return { ...spent, ...funds, ...gold }
 }
 
-/** Net SGB / gold-ETF buys per row symbol (`GOLD_SYMBOL`) dated inside a FY — what the plan's gold rows have invested. {} for an unknown FY. */
+/**
+ * Net gold buys per plan-row symbol dated inside a FY — what the plan's gold rows have invested: SGB / ETF under
+ * `GOLD_SYMBOL` from `sgb_transactions`, and each listed gold ETF (GOLDCASE) under its own symbol from `transactions`
+ * (a stock's `spent`). {} for an unknown FY.
+ */
 export async function getFYGoldInvested(fyId: string): Promise<Record<string, number>> {
-  const [fiscalYears, txns] = await Promise.all([getFiscalYears(), getSGBTransactions()])
+  const [fiscalYears, txns, etfTxns] = await Promise.all([getFiscalYears(), getSGBTransactions(), getGoldEtfTransactions(fyId)])
   const fy = fiscalYears.find(f => f.id === fyId)
-  return fy ? goldInvestedByInstrument(txns, fy.start_date, fy.end_date) : {}
+  if (!fy) return {}
+  return { ...goldInvestedByInstrument(txns, fy.start_date, fy.end_date), ...spentBySymbol(etfTxns) }
 }
 
 /** Net MF buys per AMFI scheme code dated inside a FY — what the plan's fund rows have invested. {} for an unknown FY. */
