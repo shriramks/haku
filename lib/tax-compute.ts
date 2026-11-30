@@ -47,6 +47,7 @@ interface OpenLot {
 
 export const LTCG_DAYS_EQUITY = 365
 export const LTCG_DAYS_GOLD   = 1095
+export const LTCG_DAYS_GOLD_ETF = 365  // listed gold ETF: long-term after 12 months (#197)
 export const LTCG_DAYS_DEBT   = 730  // 24 months — Budget 2024 unified non-equity threshold
 export const LTCG_DAYS_FOREIGN = 730 // 24 months — unlisted-in-India (foreign-listed) shares and ETFs
 // Finance Act 2023 s.50AA: debt MF units bought on/after this date get no LTCG
@@ -69,11 +70,9 @@ function classifyByDays(thresholdDays: number): Classify {
   return (_lot, holdingDays) => holdingDays >= thresholdDays ? 'LTCG' : 'STCG'
 }
 
-// Debt MF (and, by the same rate mechanics, gold ETF folded into the debt
-// bucket for tax purposes): units bought on/after the s.50AA cutoff are
+// Debt MF (the gold ETF shares its bucket's rates but not its rules, see computeGoldEtfGains): units bought on/after the s.50AA cutoff are
 // always STCG (slab), regardless of holding period. Earlier units get LTCG
-// at the 24-month threshold. Gold ETF has no such purchase-date cutoff — call
-// classifyByDays(LTCG_DAYS_DEBT) for that case instead.
+// at the 24-month threshold.
 function classifyDebtMF(lot: OpenLot, holdingDays: number): GainType {
   if (lot.purchaseDate >= DEBT_SLAB_CUTOFF) return 'STCG'
   return holdingDays >= LTCG_DAYS_DEBT ? 'LTCG' : 'STCG'
@@ -268,9 +267,7 @@ export function computeMFGains(
 
 // symbol: caller-defined pool key (e.g. gold_type for ETF/physical, series name for SGB)
 // ltcgDays: threshold for LTCG classification — defaults to gold's 3-year rule.
-// Pass LTCG_DAYS_DEBT for ETF lots being folded into the tax page's debt
-// bucket (24-month threshold, same rate mechanics as debt MF — but unlike
-// debt MF, gold ETF has no purchase-date slab-only cutoff).
+// A listed gold ETF goes through computeGoldEtfGains instead (12-month threshold).
 export function computeGoldGains(
   txns:                SGBTransaction[],
   symbol:              string,
@@ -300,6 +297,36 @@ export function computeGoldGains(
   })
 
   return { realised, unrealised }
+}
+
+/**
+ * A listed gold ETF's trades (GOLDCASE, GOLDBEES — stored in `transactions` like stocks) in the gold-lot shape
+ * `computeGoldGains` reads: units as `grams`, INR cost per unit as `price_per_gram`, the symbol as `name`.
+ */
+export function goldEtfAsGoldTxns(txns: Transaction[]): SGBTransaction[] {
+  return txns.map(t => ({
+    id: t.id, trade_date: t.trade_date, trade_type: t.trade_type, grams: t.quantity,
+    price_per_gram: t.quantity > 0 ? t.amount / t.quantity : 0, amount: t.amount,
+    maturity_date: null, gold_type: 'etf' as const, name: t.symbol,
+  }))
+}
+
+/**
+ * Realised gains on listed gold ETF lots: long-term after 12 months (flat 12.5%, no indexation, no 1.25 L
+ * exemption — the debt-LTCG rate mechanics), short-term at slab. FIFO runs per fund (`name`), so a GOLDBEES
+ * sale never consumes GOLDCASE lots.
+ */
+export function computeGoldEtfGains(
+  txns:    SGBTransaction[],
+  fyRange: { start: string; end: string },
+  asOf:    string,
+): RealisedGain[] {
+  const byFund = new Map<string, SGBTransaction[]>()
+  for (const t of txns) {
+    const key = t.name ?? 'etf'
+    byFund.set(key, [...(byFund.get(key) ?? []), t])
+  }
+  return [...byFund].flatMap(([symbol, list]) => computeGoldGains(list, symbol, null, fyRange, asOf, LTCG_DAYS_GOLD_ETF).realised)
 }
 
 // ── Bucketed gains (equity/debt) ────────────────────────────────────────────
@@ -344,7 +371,7 @@ export function gatherBucketedGains(inputs: GatherBucketedGainsInputs): { equity
 
   const etfTxns = goldMap.get('etf')
   if (etfTxns) {
-    debt.push(...computeGoldGains(etfTxns, 'etf', null, fyRange, asOf, LTCG_DAYS_DEBT).realised)
+    debt.push(...computeGoldEtfGains(etfTxns, fyRange, asOf))
   }
 
   return { equity, debt, foreign }

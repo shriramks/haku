@@ -15,9 +15,9 @@ Finance Act 2023 split debt MF treatment by purchase date (effective April 1, 20
 - **Indexation in this app:** We do not compute indexed cost. Debt gains are shown at purchase cost with a note to verify with a CA. Indexation requires a CBDT CII table (maintained annually each June) and the slab-rate outcome is user-specific anyway — false precision is worse than a clear disclaimer.
 
 ### Gold capital gains
-- **LTCG threshold:** 1095 days (3 years).
+- **Listed gold ETF (GOLDCASE, GOLDBEES; bought through Transactions like a stock, #197):** long-term after **365 days** (12 months). LTCG: flat **12.5%**, no indexation, **no** 1.25 L exemption. STCG: slab rate. FIFO per fund. It sits in the **debt bucket** (`gatherBucketedGains`) because that bucket carries exactly these rates; the threshold is `LTCG_DAYS_GOLD_ETF` in `lib/tax-compute.ts`.
 - **SGB held to maturity:** fully exempt from capital gains tax.
-- **SGB/ETF sold before maturity:** normal gold LTCG rules apply.
+- **SGB sold before maturity and physical gold:** the app keeps its 1095-day threshold (`LTCG_DAYS_GOLD`) and reports them outside the bucketed model.
 
 ### Foreign-listed holdings (stocks / ETFs with a non-INR quote currency)
 - **LTCG threshold:** 730 days (24 months). Gains below that are short-term.

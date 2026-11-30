@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeStockGains, computeMFGains, computeGoldGains } from '../tax-compute'
+import { computeStockGains, computeMFGains, computeGoldGains, computeGoldEtfGains, goldEtfAsGoldTxns } from '../tax-compute'
 import type { Transaction } from '../types'
 import type { MFTransaction, SGBTransaction } from '../portfolio-types'
 
@@ -332,5 +332,48 @@ describe('computeGoldGains — ltcgDays override for ETF', () => {
     const withDefault   = computeGoldGains(txns, 'etf', null, FY24, AS_OF)
     expect(withOverride.realised[0].gainType).toBe('LTCG')
     expect(withDefault.realised[0].gainType).toBe('STCG')
+  })
+})
+
+// ── Listed gold ETF (GOLDCASE) — 12-month threshold ──────────────────────────
+// Bought in `transactions` like a stock; taxed long-term after 12 months, flat 12.5%
+// (the debt-LTCG rate mechanics), short-term at slab.
+
+function etfTxn(symbol: string, type: 'buy' | 'sell', date: string, qty: number, price: number): Transaction {
+  return { id: Math.random().toString(), symbol, exchange: 'NSE', trade_date: date, trade_type: type, quantity: qty, price, fx_rate: 1, amount: qty * price, fy_id: null, notes: '' }
+}
+
+describe('computeGoldEtfGains — LTCG after 12 months', () => {
+  const FY = { start: '2025-04-01', end: '2026-03-31' }
+  it('364 days → STCG', () => {
+    const lots = goldEtfAsGoldTxns([etfTxn('GOLDCASE', 'buy', '2025-04-10', 100, 10), etfTxn('GOLDCASE', 'sell', '2026-04-09', 100, 12)])
+    const r = computeGoldEtfGains(lots, { start: '2026-04-01', end: '2027-03-31' }, AS_OF)
+    expect(r[0].holdingDays).toBe(364)
+    expect(r[0].gainType).toBe('STCG')
+    expect(r[0].gain).toBeCloseTo(200)
+  })
+  it('365 days → LTCG', () => {
+    const lots = goldEtfAsGoldTxns([etfTxn('GOLDCASE', 'buy', '2025-04-10', 100, 10), etfTxn('GOLDCASE', 'sell', '2026-04-10', 100, 12)])
+    const r = computeGoldEtfGains(lots, { start: '2026-04-01', end: '2027-03-31' }, AS_OF)
+    expect(r[0].holdingDays).toBe(365)
+    expect(r[0].gainType).toBe('LTCG')
+  })
+  it('FIFO runs per fund: a GOLDBEES sale never consumes GOLDCASE lots', () => {
+    const lots = goldEtfAsGoldTxns([
+      etfTxn('GOLDCASE', 'buy', '2025-04-10', 100, 10),
+      etfTxn('GOLDBEES', 'buy', '2025-08-01', 100, 50),
+      etfTxn('GOLDBEES', 'sell', '2025-09-01', 100, 55),
+    ])
+    const r = computeGoldEtfGains(lots, FY, AS_OF)
+    expect(r).toHaveLength(1)
+    expect(r[0].symbol).toBe('GOLDBEES')
+    expect(r[0].gain).toBeCloseTo(500)
+  })
+})
+
+describe('goldEtfAsGoldTxns', () => {
+  it('maps units and the INR cost per unit (amount ÷ quantity) into the gold-lot shape', () => {
+    const [t] = goldEtfAsGoldTxns([etfTxn('GOLDCASE', 'buy', '2026-01-10', 40, 12.5)])
+    expect(t).toMatchObject({ trade_type: 'buy', grams: 40, price_per_gram: 12.5, amount: 500, gold_type: 'etf', name: 'GOLDCASE' })
   })
 })

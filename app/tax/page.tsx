@@ -1,6 +1,6 @@
-import { getFiscalYears, getCurrentFY, getTransactions, getBuyBands, getAllDividends, getUserId, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getSGBTransactions } from '@/lib/data'
+import { getFiscalYears, getCurrentFY, getTransactions, getBuyBands, getAllDividends, getUserId, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getSGBTransactions, getGoldEtfTransactions } from '@/lib/data'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
-import { mfAssetClass, groupBy, netStockQty } from '@/lib/tax-compute'
+import { mfAssetClass, groupBy, netStockQty, goldEtfAsGoldTxns } from '@/lib/tax-compute'
 import { resolveCmp } from '@/lib/stock-prices'
 import { getStocks } from '@/lib/stock-master'
 import { inrTransactions } from '@/lib/trade-fx'
@@ -19,7 +19,8 @@ export default async function TaxPage() {
     bands,
     mfFunds,
     mfTxns,
-    sgbTxns,
+    sgbRows,
+    goldEtfTxns,
     dividends,
     { data: advanceTaxPaid },
     { data: carryForward },
@@ -30,12 +31,16 @@ export default async function TaxPage() {
     getMFFunds(),
     getMFTransactions(),
     getSGBTransactions(),
+    getGoldEtfTransactions(),
     getAllDividends(),
     userId ? svc.from('advance_tax_paid').select('id, fy_id, jun, sep, dec, mar').eq('user_id', userId) : empty,
     userId ? svc.from('capital_loss_carryforward').select('id, fy_id, loss_type, remaining').eq('user_id', userId) : empty,
   ])
 
   const currentFY = getCurrentFY(fiscalYears) ?? null
+
+  // Listed gold ETF trades live in `transactions`; the gold tax path reads them as ETF lots next to SGB / physical.
+  const sgbTxns = [...sgbRows, ...goldEtfAsGoldTxns(goldEtfTxns)]
 
   // Foreign-listed trades are taxed in their own buckets (INR via each trade's stored rate); the
   // equity pipeline and Harvesting read `price` as a rupee cost per unit, so they get INR trades only.

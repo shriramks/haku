@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FiscalYear, Transaction, DividendTransaction, AdvanceTaxPaidRow, CarryForwardDbRow } from '@/lib/types'
 import type { MFund, MFTransaction, SGBTransaction } from '@/lib/portfolio-types'
-import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldGains, mfAssetClass, groupBy, netStockQty, LTCG_DAYS_DEBT } from '@/lib/tax-compute'
+import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldEtfGains, mfAssetClass, groupBy, netStockQty } from '@/lib/tax-compute'
 import type { RealisedGain, UnrealisedPosition } from '@/lib/tax-compute'
 import { bucketGains, applySetOff, computeTax, dividendTDS, sumCarryForward, SURCHARGE_RATE } from '@/lib/tax-liability'
 import type { CarryForwardRow, Bucket, SurchargeBracket } from '@/lib/tax-liability'
@@ -145,7 +145,7 @@ export default function TaxClient({
     if (!fyRange) return { hasActivity: false, ltcg: 0, stcg: 0 }
     const etfTxns = goldMap.get('etf')
     if (!etfTxns) return { hasActivity: false, ltcg: 0, stcg: 0 }
-    const { realised } = computeGoldGains(etfTxns, 'etf', null, fyRange, todayISO(), LTCG_DAYS_DEBT)
+    const realised = computeGoldEtfGains(etfTxns, fyRange, todayISO())
     let ltcg = 0, stcg = 0
     for (const g of realised) { if (g.gainType === 'LTCG') ltcg += g.gain; else stcg += g.gain }
     return { hasActivity: realised.length > 0, ltcg, stcg }
