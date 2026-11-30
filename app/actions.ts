@@ -6,6 +6,7 @@ import { fyIdForDate, fiscalQuarterLabel } from '@/lib/fy-utils'
 import { refreshStockPrices as refreshStockPricesImpl, type RefreshedStockPrices } from '@/lib/stock-price-refresh'
 import { netDeployed } from '@/lib/compute'
 import { fyCarryover, ppfDeposited } from '@/lib/sleeves'
+import { validateChanges, type PlanChanges } from '@/lib/plan-draft'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
 import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
 import { isValidYahooSymbol } from '@/lib/instrument'
@@ -24,6 +25,32 @@ export async function revalidateFiscalYears() {
  * serve the old Allocation/Bands pages for up to 30s. revalidatePath purges it. */
 export async function revalidateAllocations() {
   revalidatePath('/', 'layout')
+}
+
+/**
+ * Plan Edit mode's Done (#194): saves the budget, the sleeve split, every changed row % and every added row in one
+ * database transaction (`save_plan`), then refreshes both caches. Returns the saved plan's rows (with display names),
+ * or the reason it was refused — in which case nothing was written.
+ */
+export async function savePlan(changes: PlanChanges): Promise<{ rows: StockAllocation[] } | { error: string }> {
+  const invalid = validateChanges(changes)
+  if (invalid) return { error: invalid }
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const { error } = await createSupabaseServiceClient().rpc('save_plan', {
+    p_user_id: userId,
+    p_fy_id: changes.fyId,
+    p_budget: changes.total_budget_inr,
+    p_equity: changes.equity_pct,
+    p_debt: changes.debt_pct,
+    p_gold: changes.gold_pct,
+    p_updates: changes.updates,
+    p_adds: changes.adds,
+  })
+  if (error) return { error: error.code === '23505' ? 'That instrument is already in the plan' : error.message }
+  revalidateTag('fiscal_years', {})
+  revalidatePath('/', 'layout')
+  return { rows: await getPlanAllocations(changes.fyId) }
 }
 
 export async function revalidateBuyBands() {

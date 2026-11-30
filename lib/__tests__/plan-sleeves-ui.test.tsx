@@ -3,7 +3,8 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { SleeveSection, PLAN_COLS } from '../../app/plan/SleeveSection'
 import { PlanRow, RemainderRow } from '../../app/plan/PlanRow'
-import { PlanSheet } from '../../app/plan/PlanSheet'
+import { PlanEditView } from '../../app/plan/PlanEditView'
+import { startDraft, draftRows } from '../plan-draft'
 import { PlanFigures } from '../../app/plan/PlanFigures'
 import { FundResult } from '../../app/plan/FundResult'
 import { remainderLine } from '../sleeves'
@@ -111,36 +112,59 @@ describe('RemainderRow', () => {
   })
 })
 
-describe('PlanSheet', () => {
-  const render = (fy: FiscalYear, prev: string | undefined = 'FY26') => renderToString(<PlanSheet fy={fy} fyHasTxns={false} prevFYLabel={prev} onClose={noop} onSave={async () => null} onDeleteFY={noop} />)
+describe('PlanEditView', () => {
+  const render = (fy: FiscalYear, opts: { prev?: string; rows?: StockAllocation[]; error?: string | null } = {}) => {
+    const rows = opts.rows ?? []
+    const draft = startDraft(fy, rows)
+    return renderToString(
+      <PlanEditView fy={fy} prevFYLabel={'prev' in opts ? opts.prev : 'FY26'} fyHasTxns={false} draft={draft} rows={draftRows(draft, rows)}
+        error={opts.error ?? null} onDraft={noop} onAdd={noop} onRemoveAdded={noop} onDeleteFY={noop} />,
+    )
+  }
 
-  it('shows all three sleeves with their % and amounts', () => {
+  it('shows all three sleeves, each with a share stepper', () => {
     const html = render(FY)
     for (const name of ['Equity', 'Debt', 'Gold']) expect(html).toContain(name)
+    for (const label of ['Equity share', 'Debt share', 'Gold share']) {
+      expect(html).toContain(`aria-label="Less ${label}"`)
+      expect(html).toContain(`aria-label="More ${label}"`)
+    }
     expect(html).toContain('value="75"')
     expect(html).toContain('value="25"')
     expect(html).toContain('value="0"')
-    expect(html).toContain('15<span class="num-u">L</span>')   // 75% of a 20 L pool (18 L budget + 2 L carryover)
-    expect(html).toContain('5<span class="num-u">L</span>')    // 25%
   })
   it('totals the split', () => expect(render(FY)).toMatch(/Plan total[\s\S]*?>100<[\s\S]*?%/))
   it('a total over 100 shows red', () => {
     const html = render({ ...FY, equity_pct: 60, debt_pct: 40, gold_pct: 20 })
-    expect(html).toMatch(/c-negative[^>]*><span class="num-col"><span class="num-digits">120</)
-  })
-  it('nothing is disabled: Save has no disabled attribute even over 100', () => {
-    const html = render({ ...FY, equity_pct: 60, debt_pct: 40, gold_pct: 20 })
-    expect(html).toContain('>Save<')
-    expect(html).not.toMatch(/<button[^>]*\sdisabled(=|\s|>)[^>]*>Save/)
+    expect(html).toMatch(/Plan total[\s\S]*?c-negative[^>]*>120<span class="num-u">%/)
   })
   it('an FY with no split set opens as all Equity', () => {
     const html = render({ ...FY, equity_pct: undefined as unknown as number, debt_pct: undefined as unknown as number, gold_pct: undefined as unknown as number })
     expect(html).toContain('value="100"')
   })
+  it('a row gets its own stepper and its amount', () => {
+    const html = render(FY, { rows: [ALLOC] })
+    expect(html).toContain('NIFTYBEES')
+    expect(html).toContain('aria-label="More NIFTYBEES share"')
+    expect(html).toContain('value="40"')
+  })
+  it('shows what is unassigned under a sleeve whose rows do not add to 100', () => {
+    expect(render(FY, { rows: [ALLOC] })).toContain('Unassigned')
+  })
+  it('only an added row (not yet saved) can be taken out', () => {
+    expect(render(FY, { rows: [ALLOC] })).not.toContain('aria-label="Remove NIFTYBEES"')
+  })
+  it('shows the reason a save was refused', () => {
+    expect(render(FY, { error: 'Enter a budget' })).toContain('Enter a budget')
+  })
 })
 
-describe('PlanSheet budget', () => {
-  const render = (fy: FiscalYear, prev?: string) => renderToString(<PlanSheet fy={fy} fyHasTxns={false} prevFYLabel={prev} onClose={noop} onSave={async () => null} onDeleteFY={noop} />)
+describe('PlanEditView budget', () => {
+  const render = (fy: FiscalYear, prev?: string) => {
+    const draft = startDraft(fy, [])
+    return renderToString(<PlanEditView fy={fy} prevFYLabel={prev} fyHasTxns={false} draft={draft} rows={[]} error={null}
+      onDraft={noop} onAdd={noop} onRemoveAdded={noop} onDeleteFY={noop} />)
+  }
   it('edits the budget and shows carryover as read-only context', () => {
     const html = render(FY, 'FY26')
     expect(html).toContain('value="1800000"')
@@ -149,8 +173,10 @@ describe('PlanSheet budget', () => {
   it('shows no carryover line when there is none', () => {
     expect(render({ ...FY, unallocated_carryover_inr: 0 }, 'FY26')).not.toContain('Carryover from')
   })
-  it('keeps the delete / clear action', () => {
-    expect(render(FY, 'FY26')).toContain('Delete Plan')
+  it('keeps the delete / clear action and the Add to Plan row', () => {
+    const html = render(FY, 'FY26')
+    expect(html).toContain('Delete Plan')
+    expect(html).toContain('Add to Plan')
   })
 })
 

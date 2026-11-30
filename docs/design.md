@@ -335,8 +335,8 @@ Rules for SettingsMenu:
 Alignment: context-dependent
 ```
 
-### PlanFigures (Plan edit / Add sheets)
-- Rows of label (body, `--text-2`) + right-aligned `Num align` columns, 84px each: **Was** (`--text-muted`) and **Now** (`--text-primary`), with `.label-field` column heads. A value that cannot change in the sheet (Invested, Plan total) leaves Was empty. Plan total starts its own group after a small gap. Add has the Now column only, no heads.
+### PlanFigures (row sheet / Add sheet)
+- Rows of label (body, `--text-2`) + one right-aligned `Num align` column, 84px, `--text-primary`; no column heads. A `gap` row (the sleeve total in Add) starts its own group after a small gap. The row sheet shows Planned / Invested / Left, read-only: the share itself is set in Plan's Edit mode.
 - Left is `--c-positive` / `--c-negative` by sign; no ₹ anywhere, no line under the hero %.
 
 ### SleeveSection (Plan: `app/plan/SleeveSection.tsx`, `PlanRow.tsx`)
@@ -348,7 +348,7 @@ Remainder: Unassigned (body, --text-2)   N%      amount        — or "Over" in 
 ```
 - **One grid for every line:** `PLAN_COLS = 1.4fr 1fr 1.2fr`, the Allocation screen's columns — name left, share centred, amount right. The columns spread across the width (the middle is not left empty) and shares and amounts line up from the heads down through every row. A share is always its share of its parent.
 - **One line per row.** No company-name subtitle, no per-row carryover split; a row that needs a second line has too many facts. The blue share is what you set; the muted amount is the result.
-- **Header = one button, min 44px:** the whole header (name, share, amount, caret) collapses and expands, as Allocation's section headers do (`aria-expanded`). The share is plain text, not accent: the split is edited in the Plan sheet, and accent means tappable. A sleeve with no rows is not a button (nothing to open) and shows no caret. The caret sits in the 16px slot rows leave after their amount, so header and row amounts end on one line.
+- **Header = one button, min 44px:** the whole header (name, share, amount, caret) collapses and expands, as Allocation's section headers do (`aria-expanded`). The share is plain text, not accent: shares are set in Edit mode, and accent means tappable. A sleeve with no rows is not a button (nothing to open) and shows no caret. The caret sits in the 16px slot rows leave after their amount, so header and row amounts end on one line.
 - **Free money is a line, not a badge** (a badge has no room next to a 19px name in a 130px column, and cannot show an amount): `Unassigned N%  amount` after a sleeve's rows, `Over −N%  −amount` in red, and the same for the pool after the sleeves. Nothing at exactly 100.
 - The caret is `ChevronRightIcon`, `--text-muted`, rotating 90° when open (150ms, as Portfolio's section headers). It is the **only** caret on the screen, so a caret always means collapse.
 - State is remembered per device in localStorage (`haku_plan_equity` / `_debt` / `_gold`).
@@ -358,10 +358,16 @@ Remainder: Unassigned (body, --text-2)   N%      amount        — or "Over" in 
 - Under Gold, the same Instrument control reads SGB | ETF and lists only the instruments not yet in the plan (absent when one is left). No search; the sheet goes straight to the shared % control and figures. A gold row's sheet title is SGB or ETF.
 
 ### Plan figure (Plan: top of the screen)
-One line, full width (min 56px), a grid `auto 1fr auto`: "Plan" (title-1 bold), `base + carryover N` in body `--text-2` (blank with no carryover; truncates), and the pool amount (title-1 bold, accent). The accent amount is the tap cue; there is no chevron, because the row opens a sheet and a chevron means pushing a screen (Apple HIG, Lists and tables). The whole row is the tap target — never a small button around the text. The Plan sheet is `app/plan/PlanSheet.tsx`.
+One line, full width (min 56px), a grid `auto 1fr auto auto`: "Plan" (title-1 bold), `base + carryover N` in body `--text-2` (blank with no carryover; truncates), the pool amount (title-1 bold, `--text-primary`), and **Edit** (headline, semibold, accent) at the trailing end. Edit is the tap cue; the whole line is the target — never a small button around the text — and it enters Edit mode. There is no chevron: it does not push a screen. The page header is unchanged (title, FY picker, settings cog): Edit is on the Plan line, not in the header, because the header already carries two global controls and the cog keeps its place on every screen.
+
+### Plan Edit mode (`app/plan/PlanEditView.tsx`, `components/PctStepper.tsx`, `lib/plan-draft.ts`)
+- **View is read-only.** Every share is plain text; the only accent on the screen is Edit (and Export Plan). Tapping a row opens its sheet (planned / invested / left, Category, Rename Ticker, Remove — no share).
+- **Edit mode is a form on a draft.** The header's FY picker and cog are replaced by **Cancel** (`text-accent`, headline) and **Done** (`Button` secondary): nothing global is reachable mid-edit, and Done stays in the sticky header while a long plan scrolls. The Plan line becomes a typed **Budget** field (`--bg-tertiary`, title-1 bold, right-aligned); carryover stays a read-out under it.
+- Each sleeve is its name (title-1 bold) and a `PctStepper`; each row under it is its name (headline bold) with its amount under it (subheadline, `--text-2`) and a `PctStepper`. A `PctStepper` is `−` / number / `+`: 44px round `--bg-tertiary` buttons, 1 point a tap, the number typed to the 0.1 (title-1 for a sleeve, headline for a row). Below the rows: the sleeve's Unassigned / Over line, then after the sleeves **Plan total** (red over 100), **Add to Plan**, and **Clear Plan** / **Delete Plan** (negative text, with a confirm). View keeps **Export Plan** and **Clear All**.
+- **Nothing is stored until Done.** A row added in Edit mode goes into the draft (shown with a Remove link until saved); Cancel discards everything, added rows included. A refused save keeps Edit mode open and shows the reason in `--c-negative` at the top.
 
 ### KeyboardSheet (`components/KeyboardSheet.tsx`)
-- The sheet for anything with a text field: Add to Plan, the Plan sheet, the row edit sheet. A `BottomSheet` with no inputs stays a `BottomSheet`.
+- The sheet for anything with a text field: Add to Plan and the row edit sheet. A `BottomSheet` with no inputs stays a `BottomSheet`.
 - Exactly as tall as its content, capped at the area the user can see (`visualViewport.height` minus 24px, so it still reads as a sheet), pinned to the bottom of that area. With the keyboard up it sits right above it; iOS panning the page (`offsetTop`) is accounted for (`lib/useVisibleViewport.ts`). Before the viewport is measured the cap is `100dvh − 24px`.
 - The header (Cancel / title / action) is pinned and never scrolls; the body is the only scroll area (`overscroll-contain`). Nothing inside sets its own min or max height, and nothing nests a second scroller. Fields that must stay in view while typing (the fund search) are `sticky top-0` in the body.
 - No bottom transition: the position follows the viewport every frame (the old `sheet-kb` animated `bottom`).

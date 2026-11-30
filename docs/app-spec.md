@@ -127,9 +127,11 @@ the next period.
 Bottom nav (always visible)
 ├── Allocation      — Overview of all stocks + FY allocation status
 ├── Buy Bands       — All stocks with band bars, tranche management
-├── + (FAB)         — Add transaction
+├── Portfolio       — Holdings across stocks / MF / gold / PPF / EPF
 ├── Transactions    — Full transaction history, filterable
-└── Plan            — FY planning, allocation percentages, carryover
+└── + (FAB)         — Add transaction
+
+Plan is not a tab: it is reached from Allocation's Plan figure ("Edit plan").
 ```
 
 **Stock Detail** is a drill-down from both Allocation and Buy Bands.
@@ -164,7 +166,7 @@ Open app
 
 **Priority order:**
 1. FY selector (which year am I viewing)
-2. FY summary strip — **Plan** (the sum of the rows' budgets, not the FY pool), **Left**, **Invested**, with a bar. Tapping Plan opens the Plan screen.
+2. FY summary strip — **Plan** (the sum of the rows' budgets, not the FY pool), **Left**, **Invested**, with a bar. Tapping Plan opens the Plan screen (read-only; Edit is on its Plan line).
 3. One **section per sleeve that has rows** (Equity, Debt, Gold order; a sleeve with no rows has no section here). The section header is the strip one step down — the sleeve's own Left and Invested, summed over its rows — and collapses its rows; open/closed is remembered per device (`haku_alloc_<sleeve>`); with nothing remembered, Equity is open and Debt and Gold are closed.
 4. **Rows** under their header (alphabetical): each shows
    - Primary: the name (stock symbol, PPF, or a fund's short name)
@@ -259,13 +261,15 @@ transaction history for a stock filter the Transactions tab.
 
 **One grid:** every line — column heads, sleeve headers, rows, unassigned lines — uses the same columns as Allocation: name | share (centred) | amount (right), heads "Share" and "Amount". A share is always its share of its parent (a sleeve of the pool, a row of its sleeve), so shares and amounts line up all the way down. **Free money is a line, not a badge:** after a sleeve's rows, "Unassigned N%  amount" (muted) when they fall short of the sleeve, or "Over −N%  −amount" (red) when they overshoot; after the three sleeves, the same line for the pool. Nothing is shown at exactly 100.
 
-**Sleeves (#180):** the three sleeves are always listed (a sleeve at 0% with no rows is just a header and does nothing when tapped). The **Plan** line at the top is one full-width tap target that opens the **Plan sheet**, the one place the pool is edited: the FY budget, the read-only carryover from the prior FY, the Equity / Debt / Gold split (steppers of 1 point, or type a value, each with its amount at the live budget + carryover), the Plan total, and Delete / Clear Plan. One Save writes the budget and the split together. Nothing is blocked — a total over 100 shows red and saves. Section open/closed is remembered per device (`haku_plan_<sleeve>`). The model, defaults and formula are in "Plan sleeves (#180)" above.
+**Sleeves (#180):** the three sleeves are always listed (a sleeve at 0% with no rows is just a header and does nothing when tapped). Section open/closed is remembered per device (`haku_plan_<sleeve>`). The model, defaults and formula are in "Plan sleeves (#180)" above.
 
-**Add to Plan:** one row at the bottom opens the Add sheet — one sheet, so switching Type changes only its body and the sheet does not re-open. Its **Type** control is Equity | Debt | Gold; Equity and Debt are always offered, Gold only while an SGB or ETF row is still missing. Equity adds a stock (symbol, Market, %, category — unchanged). Debt has an **Instrument** control, PPF | Fund (PPF is offered only while the FY has no PPF row). PPF is just its % of the Debt sleeve, one row per FY (symbol `PPF`). Fund opens a search of AMFI schemes limited to debt and arbitrage funds (arbitrage is Debt in the plan only; the Portfolio pie keeps `mfAssetClass`); a fund already in the plan shows dimmed with "In plan" and cannot be picked; once picked the same % control and figures follow, with a Change link. Funds edit and remove like any row, without Category or Rename. Gold has an **Instrument** control, SGB | ETF, listing only the instruments not yet in the plan (absent when one is left); then the same % control and figures. Gold rows edit and remove like a fund row, without Category or Rename.
+**View and Edit (#194):** the Plan screen opens read-only. The **Plan** line at the top (budget + carryover, the pool, and **Edit**) is one full-width tap target that enters **Edit mode**, the one place every figure of the plan is set: the FY budget, the read-only carryover from the prior FY, each sleeve's share and each row's share (`− % +` steppers of 1 point, or type a value, with each amount at the live budget + carryover), the Unassigned / Over lines, the Plan total, Add to Plan and Clear / Delete Plan. Edit mode works on a draft: the header's FY picker and settings cog give way to **Cancel** (discard everything) and **Done** (save everything), and nothing is stored until Done. Done saves the budget, the split, every changed row share and every added row in **one database transaction** (`savePlan` -> `save_plan`): it all applies or none of it does, and a refusal (a missing budget, a duplicate symbol, a value out of range) keeps Edit mode open with the reason. Nothing is blocked otherwise — a total over 100 shows red and saves. Tapping a row in view opens its sheet: Planned / Invested / Left (read-only), Category, Rename Ticker, Remove (each saves at once, as before).
 
-**Edit / Add sheets (#165):**
+**Add to Plan** (Edit mode only): one row at the bottom opens the Add sheet — one sheet, so switching Type changes only its body and the sheet does not re-open. Its **Type** control is Equity | Debt | Gold; Equity and Debt are always offered, Gold only while an SGB or ETF row is still missing. Equity adds a stock (symbol, Market, %, category — unchanged). Debt has an **Instrument** control, PPF | Fund (PPF is offered only while the FY has no PPF row). PPF is just its % of the Debt sleeve, one row per FY (symbol `PPF`). Fund opens a search of AMFI schemes limited to debt and arbitrage funds (arbitrage is Debt in the plan only; the Portfolio pie keeps `mfAssetClass`); a fund already in the plan shows dimmed with "In plan" and cannot be picked; once picked the same % control and figures follow, with a Change link. Funds edit and remove like any row, without Category or Rename. Gold has an **Instrument** control, SGB | ETF, listing only the instruments not yet in the plan (absent when one is left); then the same % control and figures. Gold rows edit and remove like a fund row, without Category or Rename.
+
+**Add sheet (#165, #194):** the row's share is also set here when it is added; in Edit mode it is set with the steppers.
 - The stepper's − / + always move **0.1**. The slider moves in 0.1 steps when the range is 25 or less, and in **1** steps when it is wider (`pctStep` in `lib/sleeves.ts` — a 0–100 slider in 0.1 steps is 1,000 positions and jumps under the finger); any value can be typed to the 0.1. Stored as `NUMERIC(5,2)`, shown with at most one decimal, totals rounded to 0.1 so they add up exactly.
-- Under the %, a figures table: **Planned** (the row's % of its sleeve amount), **Invested** (the FY `spent`, net buys floored at 0, same as Allocation; for PPF, the FY's deposits), **Left** (Planned − Invested, red when negative), then **<Sleeve> total** — Equity total / Debt total — (% of the sleeve allocated across its rows, counting this row at its new %; red over 100). Edit has **Was** and **Now** columns for Planned and Left; Invested and Plan total show the current value only. Add has Now only.
+- Under the %, a figures table: **Planned** (the row's % of its sleeve amount), **Invested** (the FY `spent`, net buys floored at 0, same as Allocation; for PPF, the FY's deposits), **Left** (Planned − Invested, red when negative), then **<Sleeve> total** — Equity total / Debt total — (% of the sleeve allocated across its rows, counting this row at its new %; red over 100). The row sheet shows Planned / Invested / Left read-only; Add shows them for the row being added.
 - Cutting a stock below what is invested is allowed; Left goes negative. Changing a % does not regenerate tranches — that stays manual.
 
 ---
