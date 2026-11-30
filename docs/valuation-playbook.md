@@ -8,6 +8,7 @@ SCOPE
 - Part A: Investability gates — qualitative. Investor handles independently.
 - Part B: Price bands — purely quantitative. App computes from screener. Bands only.
 - Part C: Index ETF bands — PE-modulated rupee bands (Nifty 50, Nifty Next 50, S&P 500). Separate logic from Part B.
+- Part E: Gold ETF buy rules — trend-based zones on GOLDCASE from GOLDBEES' 200-week average, with a Nifty/gold ratio signal. Separate logic from Parts B and C; uses Part D's tranche pipeline with its own counts.
 - All Part B inputs from screener.in. One macro fetch (risk_free) per session.
 - Approximate bands are acceptable. Long-term directional accuracy is the goal.
 
@@ -521,3 +522,101 @@ RECENT TRANSACTION ANCHORING
   prior demand level is always represented in the buy plan.
 
   No factor. No g. No Ke. PE-derived bands only.
+
+-------------------------------------------------------------------------------
+
+E) GOLD ETF BUY RULES (GOLDCASE, trend from GOLDBEES)   [v12 — calibrated Nov 2026]
+
+Gold has no earnings, so Parts B and C do not apply. Bands are the GOLDCASE
+rupee price at which GOLDBEES would sit at a chosen distance from its own
+200-week average. GOLDCASE is the ETF bought; GOLDBEES supplies the trend
+(GOLDCASE has too little history for a 200-week window).
+
+INPUTS (once per session)
+  GOLDBEES weekly closes : last 200 weeks (trend) and last 52 weeks (pullback)
+  GOLDBEES CMP
+  GOLDCASE CMP                              // the ETF you buy
+  GOLDCASE iNAV
+  Gold INR per gram      : GC=F x USDINR / 31.1035   (the price the app already saves)
+  Nifty 50 level         : NSE
+
+GUARDS
+  < 200 GOLDBEES weekly closes        -> fail, no output
+  d outside -40% .. +120%             -> fail
+  ratio outside 1.23 .. 5.22          -> fail
+  price data > 3 trading days old     -> fail
+  |GOLDCASE CMP / iNAV - 1| > 0.5%    -> no tranche prices shown, retry next session
+
+STEP 1 — ZONE (trend from GOLDBEES, bands on GOLDCASE)
+  MA200w = average of last 200 GOLDBEES weekly closes
+  d      = GOLDBEES_CMP / MA200w - 1
+
+  band(x) = GOLDCASE_CMP x (1 + x) / (1 + d)
+
+  buyLow  = band(-0.04)
+  buyHigh = band(+0.05)
+  trim    = band(+0.50)
+
+  DEEP_VALUE  d <  -4%
+  BUY         -4% <= d <= 5%
+  MID         5%  <  d <= 50%
+  TRIM        d >  50%
+
+  MID runs from buyHigh up to trim; there is no separate caution zone.
+
+STEP 2 — SIGNAL (Nifty-to-gold ratio, futures basis)
+  ratio = Nifty50 / gold_INR_per_gram
+
+  ratio <  2.4         -> WAIT              (below the 25th percentile, 2.44)
+  2.4 <= ratio < 3.7   -> ADD_SLOWLY        (25th to 75th percentile)
+  ratio >= 3.7         -> ADD_AGGRESSIVELY  (75th percentile and above, 3.67)
+
+  Used only to size DEEP_VALUE and BUY. MID does not use it.
+
+STEP 3 — TRANCHES (prices on GOLDCASE, snapped to a 0.01 tick)
+  Zone        Signal              Count  Weights    Range
+  DEEP_VALUE  ADD_AGGRESSIVELY    5      Cubic      CMP -> CMP x 0.90
+  DEEP_VALUE  ADD_SLOWLY          4      Quadratic  CMP -> CMP x 0.93
+  DEEP_VALUE  WAIT                3      Equal      CMP -> CMP x 0.95
+  BUY         ADD_AGGRESSIVELY    4      Quadratic  buyLow -> CMP
+  BUY         ADD_SLOWLY          3      Equal      buyLow -> CMP
+  BUY         WAIT                2      Equal      buyLow -> midpoint
+  MID         pullback or ratio   2      Equal      CMP -> CMP x 0.95
+  MID         otherwise           —      BLOCKED
+  TRIM        any                 —      BLOCKED    (a pullback does not override)
+
+  MID BUY PATH — either condition
+    pullback : GOLDBEES CMP <= 0.92 x the highest GOLDBEES weekly close of the
+               last 52 weeks (current week included)
+    ratio    : ratio >= 3.9
+  Both are exceptions, not standing rules, and sit above the general 3.67 signal.
+  Weights and counts above are gold's own; the 52-week floor and recent-transaction
+  anchoring from Part D apply.
+
+  NO YEAR-END FLOOR. Unspent Gold budget is not forced into the market; it rolls
+  into carryover. Allocation is the investor's decision, not a band rule.
+
+CALIBRATION (annual review; GOLDBEES d from first full 200-week window, Oct 2012)
+  Percentiles of d, Oct 2012 on:   10th -3.8%   25th +5.1%   50th +16.7%   90th +51.5%
+  buyLow ~ 10th pct, buyHigh ~ 25th, trim ~ 90th. (The median, +17%, is not a threshold.)
+  Percentiles of ratio, 2011 on (n=831): 25th 2.44, 75th 3.67, min 1.54, max 4.35;
+  guard = min x 0.8 .. max x 1.2.
+  Do not loosen buy thresholds during a gold rally.
+  Optional switch to GOLDCASE's own 200 weeks once available (~early 2028).
+
+  BACKTEST (weekly, GOLDBEES, Oct 2012 – Nov 2026; futures-basis ratio)
+    BUY / DEEP_VALUE last fired May 2019 (d +4.8%); since 2020 d has not been below +9%.
+    MID buy path (pullback >= 8% or ratio >= 3.9), weeks per financial year:
+      FY21 25 | FY22 45 | FY23 15 | FY24 13 | FY25 0 | FY26 0 | FY27 so far 6
+    161 MID weeks over the period: 1-year GOLDBEES return median +6.7%, 10th pct -8.0%,
+    worst -12.3%. Expect long stretches with no buys (FY25 and FY26 had none).
+
+RATIO BASIS — PIN IT
+  The ratio uses the futures-based INR per gram, the same series as the backtest.
+  It is NOT comparable with ratio levels quoted against the Indian retail price per
+  gram (IBJA / jeweller rates include import duty and read the ratio ~8% lower);
+  never cross-reference such levels. If the source changes, recalibrate 2.4 / 3.7 / 3.9
+  and the guard.
+
+OUTPUT
+  GOLDCASE | MA200w(GOLDBEES) | d | ratio | signal | CMP | buyLow | buyHigh | trim | zone
