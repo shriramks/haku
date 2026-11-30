@@ -3,24 +3,25 @@ import { startDraft, draftChanges, isDirty, draftRows, draftSleeveTotal, validat
 import type { FiscalYear, StockAllocation } from '../types'
 
 const FY: FiscalYear = {
-  id: 'fy', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
+  id: '11111111-1111-4111-8111-111111111111', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
   total_budget_inr: 800_000, unallocated_carryover_inr: 200_000, deploy_capital_inr: null,
   equity_pct: 70, debt_pct: 20, gold_pct: 10,
 }
 const row = (id: string, symbol: string, pct: number, kind: StockAllocation['kind'] = 'stock'): StockAllocation =>
-  ({ id, fy_id: 'fy', symbol, exchange: 'NSE', kind, allocation_pct: pct, category: 'x' })
-const ROWS = [row('a', 'INFY', 25), row('b', 'NIFTYBEES', 15), row('c', 'PPF', 50, 'ppf')]
+  ({ id, fy_id: FY.id, symbol, exchange: 'NSE', kind, allocation_pct: pct, category: 'x' })
+const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const ROWS = [row(A, 'INFY', 25), row(B, 'NIFTYBEES', 15), row(C, 'PPF', 50, 'ppf')]
 
 describe('draft', () => {
   it('starts equal to the saved plan, so it is not dirty', () => {
     const d = startDraft(FY, ROWS)
-    expect(d).toEqual({ budget: 800_000, sleeves: { equity: 70, debt: 20, gold: 10 }, rows: { a: 25, b: 15, c: 50 }, added: [] })
+    expect(d).toEqual({ budget: 800_000, sleeves: { equity: 70, debt: 20, gold: 10 }, rows: { [A]: 25, [B]: 15, [C]: 50 }, added: [] })
     expect(isDirty(d, FY, ROWS)).toBe(false)
   })
 
   it('sends only the rows whose share moved', () => {
-    const d: PlanDraft = { ...startDraft(FY, ROWS), rows: { a: 30, b: 15, c: 50 } }
-    expect(draftChanges(d, FY, ROWS).updates).toEqual([{ id: 'a', pct: 30 }])
+    const d: PlanDraft = { ...startDraft(FY, ROWS), rows: { [A]: 30, [B]: 15, [C]: 50 } }
+    expect(draftChanges(d, FY, ROWS).updates).toEqual([{ id: A, pct: 30 }])
     expect(isDirty(d, FY, ROWS)).toBe(true)
   })
 
@@ -32,9 +33,9 @@ describe('draft', () => {
   })
 
   it('lists saved rows with draft shares, then added rows under their temp id', () => {
-    const d: PlanDraft = { ...startDraft(FY, ROWS), rows: { a: 30, b: 15, c: 50 }, added: [{ tempId: 't1', symbol: 'TCS', exchange: 'NSE', kind: 'stock', category: 'c', pct: 5 }] }
+    const d: PlanDraft = { ...startDraft(FY, ROWS), rows: { [A]: 30, [B]: 15, [C]: 50 }, added: [{ tempId: 't1', symbol: 'TCS', exchange: 'NSE', kind: 'stock', category: 'c', pct: 5 }] }
     const rows = draftRows(d, ROWS)
-    expect(rows.map(r => [r.id, r.allocation_pct])).toEqual([['a', 30], ['b', 15], ['c', 50], ['t1', 5]])
+    expect(rows.map(r => [r.id, r.allocation_pct])).toEqual([[A, 30], [B, 15], [C, 50], ['t1', 5]])
     expect(draftSleeveTotal(rows, 'equity')).toBe(50)
     expect(draftSleeveTotal(rows, 'debt')).toBe(50)
   })
@@ -49,7 +50,11 @@ describe('validateChanges', () => {
   it('refuses a missing budget, a negative split or a zero row share', () => {
     expect(validateChanges({ ...ok(), total_budget_inr: 0 })).toBe('Enter a budget')
     expect(validateChanges({ ...ok(), debt_pct: -1 })).toMatch(/split/)
-    expect(validateChanges({ ...ok(), updates: [{ id: 'a', pct: 0 }] })).toMatch(/above 0/)
+    expect(validateChanges({ ...ok(), updates: [{ id: A, pct: 0 }] })).toMatch(/above 0/)
+  })
+  it('refuses an id that is not a UUID before any query runs', () => {
+    expect(validateChanges({ ...ok(), fyId: "x'; drop table y;--" })).toBe('Plan not found')
+    expect(validateChanges({ ...ok(), updates: [{ id: 'not-a-uuid', pct: 5 }] })).toMatch(/above 0/)
   })
   it('refuses values the column cannot hold and NaN', () => {
     expect(validateChanges({ ...ok(), gold_pct: 1000 })).toMatch(/split/)

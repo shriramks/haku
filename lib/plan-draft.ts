@@ -85,14 +85,16 @@ export function draftSleeveTotal(rows: Pick<StockAllocation, 'kind' | 'allocatio
   return round1(rows.filter(r => allocSleeve(r.kind) === sleeve).reduce((s, r) => s + r.allocation_pct, 0))
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KINDS: readonly AllocationKind[] = ['stock', 'ppf', 'mf', 'gold']
 const okPct = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= MAX_PCT
 
 /** The reason a save is refused, or null. Repeated on the server: the browser is not trusted. */
 export function validateChanges(c: PlanChanges): string | null {
+  if (typeof c.fyId !== 'string' || !UUID.test(c.fyId)) return 'Plan not found'
   if (!(typeof c.total_budget_inr === 'number' && Number.isFinite(c.total_budget_inr) && c.total_budget_inr > 0)) return 'Enter a budget'
   if (![c.equity_pct, c.debt_pct, c.gold_pct].every(p => okPct(p, 0))) return 'A split must be between 0 and 999.99%'
-  if (!c.updates.every(u => typeof u.id === 'string' && u.id && okPct(u.pct, 0.01))) return 'A row share must be above 0%'
+  if (!c.updates.every(u => typeof u.id === 'string' && UUID.test(u.id) && okPct(u.pct, 0.01))) return 'A row share must be above 0%'
   for (const a of c.adds) {
     if (!a.symbol?.trim() || !a.exchange?.trim() || !KINDS.includes(a.kind) || typeof a.category !== 'string') return 'A new row is incomplete'
     if (!okPct(a.pct, 0.01)) return 'A row share must be above 0%'
