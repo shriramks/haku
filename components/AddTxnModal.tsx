@@ -6,7 +6,8 @@ import { todayISO, previousMonth, formatINRFine, formatINRFull, formatPriceFineN
 import { lastFYEnd } from '@/lib/fy-utils'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
 import { addStockTransaction, redeployToFY } from '@/app/actions'
-import { useKeyboardHeight } from '@/lib/useKeyboardHeight'
+import KeyboardSheet from '@/components/KeyboardSheet'
+import BottomSheet from '@/components/BottomSheet'
 import { SearchIcon, StockIcon, MFIcon, GoldIcon, PPFIcon, EPFIcon } from '@/components/icons'
 import { Button } from '@/components/Button'
 import { ChipGroup } from '@/components/ChipGroup'
@@ -72,7 +73,6 @@ export default function AddTxnModal({
   const [loading, setLoading]                 = useState(false)
   const [error, setError]                     = useState<string | null>(null)
   const [done, setDone]                       = useState(false)
-  const kh = useKeyboardHeight()
 
   // ── Stocks ─────────────────────────────────────────────────────────────────
   const [symbol, setSymbol]       = useState(initialSymbol ?? '')
@@ -278,30 +278,13 @@ export default function AddTxnModal({
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50" onClick={onClose} />
-
-      <div
-        className="fixed left-0 right-0 z-50 animate-slide-up rounded-t-3xl flex flex-col overflow-hidden sheet-kb"
-        style={{
-          bottom: kh,
-          background: 'var(--bg-secondary)',
-          maxHeight: kh > 0
-            ? `calc(100dvh - ${kh}px - max(env(safe-area-inset-top,0px), 16px))`
-            : '92dvh',
-        }}>
-
-        {/* Handle */}
-        <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
-          <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-        </div>
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-1 pb-3 flex-shrink-0">
-          <button onClick={onClose}
+      <KeyboardSheet
+        title="New Transaction"
+        left={<button onClick={onClose}
             className="text-accent text-headline font-semibold min-h-[44px] min-w-[44px] flex items-center">
             Cancel
-          </button>
-          <p className="font-semibold text-headline">New Transaction</p>
+          </button>}
+        right={
           <button
             type="button"
             onClick={() => setAssetPickerOpen(true)}
@@ -311,39 +294,11 @@ export default function AddTxnModal({
               <path d="M6 9l6 6 6-6"/>
             </svg>
           </button>
-        </div>
-
-        {/* Asset type picker overlay */}
-        {assetPickerOpen && (
+        }
+        onClose={onClose}
+        zIndex={50}
+        pinned={
           <>
-            <div className="fixed inset-0 z-[60]" onClick={() => setAssetPickerOpen(false)} />
-            <div className="fixed left-0 right-0 z-[60] animate-slide-up rounded-t-3xl"
-                 style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-              <div className="flex justify-center pt-3 pb-1">
-                <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-              </div>
-              <p className="label-section px-5 pt-1 pb-3">Asset type</p>
-              {ASSET_TYPES.map(({ id, label, Icon }) => (
-                <button key={id} type="button"
-                  onClick={() => { if (isInterestMode) setDate(todayISO()); setAssetType(id); setAssetPickerOpen(false); setError(null); setDone(false) }}
-                  className="flex items-center w-full px-5"
-                  style={{ minHeight: 56 }}>
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center mr-4 flex-shrink-0"
-                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-2)' }}>
-                    <Icon width="18" height="18" />
-                  </div>
-                  <span className="flex-1 text-left text-headline font-semibold">{label}</span>
-                  {id === assetType && (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ color: 'var(--accent)' }}>
-                      <path d="M5 13l4 4L19 7"/>
-                    </svg>
-                  )}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
         {/* Buy / Sell toggle — stock, mf, gold */}
         {(assetType === 'stock' || assetType === 'mf' || assetType === 'gold') && (
           <div className="px-4 flex-shrink-0">
@@ -406,9 +361,9 @@ export default function AddTxnModal({
         </div>
 
         <div className="flex-shrink-0" style={{ height: 14 }} />
-
-        {/* Scrollable form */}
-        <div className="overflow-y-auto overflow-x-hidden" style={{ paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 24px)' }}>
+            <div className="flex-shrink-0" style={{ height: 14 }} />
+          </>
+        }>
           <form onSubmit={submit} className="px-4 space-y-3">
 
             {/* ── STOCKS ─────────────────────────────────────────────────── */}
@@ -680,8 +635,30 @@ export default function AddTxnModal({
             )}
 
           </form>
-        </div>
-      </div>
+      </KeyboardSheet>
+
+      {assetPickerOpen && (
+        <BottomSheet onClose={() => setAssetPickerOpen(false)} zIndex={60}>
+<p className="label-section px-5 pt-1 pb-3">Asset type</p>
+              {ASSET_TYPES.map(({ id, label, Icon }) => (
+                <button key={id} type="button"
+                  onClick={() => { if (isInterestMode) setDate(todayISO()); setAssetType(id); setAssetPickerOpen(false); setError(null); setDone(false) }}
+                  className="flex items-center w-full px-5"
+                  style={{ minHeight: 56 }}>
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center mr-4 flex-shrink-0"
+                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-2)' }}>
+                    <Icon width="18" height="18" />
+                  </div>
+                  <span className="flex-1 text-left text-headline font-semibold">{label}</span>
+                  {id === assetType && (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ color: 'var(--accent)' }}>
+                      <path d="M5 13l4 4L19 7"/>
+                    </svg>
+                  )}
+                </button>
+              ))}
+        </BottomSheet>
+      )}
     </>
   )
 }

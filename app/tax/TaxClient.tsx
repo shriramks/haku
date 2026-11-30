@@ -12,7 +12,7 @@ import type { InstalmentResult, LedgerRow, MilestoneKey, AdvanceTaxPaid } from '
 import { planCarryForwardReconciliation } from '@/lib/tax-reconcile'
 import { todayISO, formatINRFine } from '@/lib/formatter'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
-import { useKeyboardHeight } from '@/lib/useKeyboardHeight'
+import KeyboardSheet from '@/components/KeyboardSheet'
 import { usePersistedState } from '@/lib/use-persisted-state'
 import FYPicker from '@/components/FYPicker'
 import UserMenu from '@/components/UserMenu'
@@ -414,11 +414,10 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
 }) {
   const [value, setValue]   = useState(result.ownPaid ? String(result.ownPaid) : '')
   const [saving, setSaving] = useState(false)
-  const kh = useKeyboardHeight()
 
   // Lock body scroll while the sheet is open — matches AddTxnModal. Without
   // this, iOS auto-scrolls the page to keep the focused input visible at the
-  // same time this sheet's own `bottom: kh` offset repositions it — the two
+  // same time this sheet's own viewport-following position moves it — the two
   // fight each other and split the sheet across the screen.
   useEffect(() => {
     const scrollY = window.scrollY
@@ -439,37 +438,28 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
   }
 
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-50" onClick={onClose} />
-      <div className="fixed left-0 right-0 z-50 animate-slide-up rounded-t-3xl sheet-kb"
-           style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-        <div className="flex justify-center pt-3 pb-1">
-          <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-        </div>
-        <div className="flex items-center justify-between px-5 pt-2 pb-4">
-          <button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>
-          <p className="font-semibold text-headline">{result.milestone.label}</p>
-          <Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>
-        </div>
+    <KeyboardSheet
+      title={result.milestone.label}
+      left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
+      right={<Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>}
+      onClose={onClose}>
+      <SheetRow label="Share" amount={row.share} />
+      {row.unpaid   >= 0.5 && <SheetRow label="Unpaid"    amount={row.unpaid} />}
+      {row.interest >= 0.5 && <SheetRow label="Interest"  amount={row.interest} />}
+      {row.ahead    >= 0.5 && <SheetRow label="Paid ahead" amount={-row.ahead} />}
+      <SheetRow label="Total Due" amount={row.due} bold />
 
-        <SheetRow label="Share" amount={row.share} />
-        {row.unpaid   >= 0.5 && <SheetRow label="Unpaid"    amount={row.unpaid} />}
-        {row.interest >= 0.5 && <SheetRow label="Interest"  amount={row.interest} />}
-        {row.ahead    >= 0.5 && <SheetRow label="Paid ahead" amount={-row.ahead} />}
-        <SheetRow label="Total Due" amount={row.due} bold />
-
-        <div className="flex items-center justify-between px-5 py-4">
-          <p className="text-body">Paid</p>
-          <input
-            type="number" inputMode="decimal"
-            value={value} onChange={e => setValue(e.target.value)}
-            className="text-headline font-semibold tabnum text-right outline-none rounded-xl px-3 py-1.5 w-36"
-            style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
-            autoFocus
-          />
-        </div>
+      <div className="flex items-center justify-between px-5 py-4">
+        <p className="text-body">Paid</p>
+        <input
+          type="number" inputMode="decimal"
+          value={value} onChange={e => setValue(e.target.value)}
+          className="text-headline font-semibold tabnum text-right outline-none rounded-xl px-3 py-1.5 w-36"
+          style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
+          autoFocus
+        />
       </div>
-    </>
+    </KeyboardSheet>
   )
 }
 

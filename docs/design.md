@@ -367,11 +367,10 @@ One line, full width (min 56px), a grid `auto 1fr auto auto`: "Plan" (title-1 bo
 - **Nothing is stored until Done.** A row added in Edit mode goes into the draft (shown with a Remove link until saved); Cancel discards everything, added rows included. A refused save keeps Edit mode open and shows the reason in `--c-negative` at the top.
 
 ### KeyboardSheet (`components/KeyboardSheet.tsx`)
-- The sheet for anything with a text field: Add to Plan and the row edit sheet. A `BottomSheet` with no inputs stays a `BottomSheet`.
+- The sheet for anything with a text field: Add to Plan, the row edit sheet, Tax paid amount, Financials, Add transaction and the Transactions Stock / Date filters. An optional `pinned` block stays fixed under the header (Add transaction's Buy/Sell toggle and amount). A `BottomSheet` with no inputs stays a `BottomSheet`.
 - Exactly as tall as its content, capped at the area the user can see (`visualViewport.height` minus 24px, so it still reads as a sheet), pinned to the bottom of that area. With the keyboard up it sits right above it; iOS panning the page (`offsetTop`) is accounted for (`lib/useVisibleViewport.ts`). Before the viewport is measured the cap is `100dvh − 24px`.
 - The header (Cancel / title / action) is pinned and never scrolls; the body is the only scroll area (`overscroll-contain`). Nothing inside sets its own min or max height, and nothing nests a second scroller. Fields that must stay in view while typing (the fund search) are `sticky top-0` in the body.
-- No bottom transition: the position follows the viewport every frame (the old `sheet-kb` animated `bottom`).
-- Older sheets (Tax, Financials, Transactions, Add transaction) still use the `sheet-kb` pattern and have not been moved.
+- No bottom transition: the position follows the viewport every frame.
 
 ### BottomSheet
 ```

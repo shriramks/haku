@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { deriveIndexEps, isBandStale, isIndexCategory } from '@/lib/band-calculator'
 import type { BuyBand, StockAllocation, StockCategory } from '@/lib/types'
 import { SparkleIcon, RefreshIcon } from '@/components/icons'
-import { useKeyboardHeight } from '@/lib/useKeyboardHeight'
+import KeyboardSheet from '@/components/KeyboardSheet'
 import { saveBandFinancials } from '@/app/actions'
 import type { FinancialsEdit } from '@/lib/band-generate'
 import { Button } from '@/components/Button'
@@ -35,7 +35,6 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
   const [indexLevel, setIndexLevel] = useState(band?.index_level?.toString() ?? '')
   const [indexPe, setIndexPe]       = useState(band?.index_pe?.toString() ?? '')
   const [cmp, setCmp]               = useState(band?.cmp?.toString() ?? '')
-  const kh = useKeyboardHeight()
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => () => {
@@ -97,28 +96,11 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
   const staleBands = isBandStale(band?.generated_at, band?.last_updated_at)
 
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50" onClick={onClose} />
-      <div
-           className="fixed left-0 right-0 z-50 animate-slide-up rounded-t-3xl flex flex-col overflow-hidden sheet-kb"
-           style={{
-             bottom: kh,
-             background: 'var(--bg-secondary)',
-             maxHeight: kh > 0
-               ? `calc(100dvh - ${kh}px - max(env(safe-area-inset-top,0px), 16px))`
-               : '85dvh',
-           }}>
-        <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
-          <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-        </div>
-        <div className="flex items-center justify-between px-5 pt-1 pb-3 flex-shrink-0">
-          <div className="w-14" />
-          <p className="font-semibold text-headline">Financials</p>
-          <button onClick={onClose} className="text-accent text-headline w-14 text-right" style={{ minHeight: 44 }}>Done</button>
-        </div>
-        <div
-          className="overflow-y-auto"
-          style={{ paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 24px)' }}>
+    <KeyboardSheet
+      title="Financials"
+      left={<div className="w-14" />}
+      right={<button onClick={onClose} className="text-accent text-headline w-14 text-right" style={{ minHeight: 44 }}>Done</button>}
+      onClose={onClose}>
           <div className="px-5 pt-4">
             <div className="flex gap-2 mb-4">
               <button onClick={onGenerateBands} disabled={generating}
@@ -182,8 +164,6 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
               </p>
             )}
           </div>
-        </div>
-      </div>
-    </>
+    </KeyboardSheet>
   )
 }

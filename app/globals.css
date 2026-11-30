@@ -176,11 +176,6 @@ body {
 .num-digits { text-align: right; white-space: nowrap; }
 .num-uslot  { font-size: 0.72em; margin-left: 0.18em; min-width: 1.7ch; text-align: left; }
 
-/* Keyboard-aware sheet: animates bottom up above keyboard, suppresses safe-area pad */
-.sheet-kb {
-  transition: bottom 0.25s ease;
-}
-
 /* Sheet slide-up animation */
 @keyframes slideUp {
   from { transform: translateY(100%); }

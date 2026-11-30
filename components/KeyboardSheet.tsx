@@ -8,12 +8,14 @@ const TOP_GAP = 24
 /**
  * The bottom sheet for anything with a text field. It is exactly as tall as its content, capped at the area the user
  * can see, so with the keyboard up it sits right above it and never reaches past the top of the screen. The header
- * (Cancel / title / action) is pinned; the body scrolls inside the sheet. Nothing inside needs its own min/max height.
+ * (Cancel / title / action) and an optional `pinned` block are fixed; the body scrolls inside the sheet. Nothing inside needs its own min/max height.
  */
-export default function KeyboardSheet({ title, left, right, onClose, zIndex = 200, children }: {
+export default function KeyboardSheet({ title, left, right, pinned, onClose, zIndex = 200, children }: {
   title: ReactNode
   left: ReactNode
   right: ReactNode
+  /** Stays fixed under the header while the body scrolls (a toggle, a running total). */
+  pinned?: ReactNode
   onClose: () => void
   zIndex?: number
   children: ReactNode
@@ -37,6 +39,7 @@ export default function KeyboardSheet({ title, left, right, onClose, zIndex = 20
           <div className="min-w-0 font-semibold text-headline text-center truncate">{title}</div>
           <div className="flex-shrink-0">{right}</div>
         </div>
+        {pinned}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </>

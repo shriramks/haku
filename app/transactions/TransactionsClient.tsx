@@ -13,7 +13,7 @@ import UserMenu from '@/components/UserMenu'
 import { FilterIcon, ChevronRightIcon, ChevronDownIcon, SearchIcon, CheckIcon } from '@/components/icons'
 import { mfAssetClass } from '@/lib/tax-compute'
 import { investedByYear, type YearClass } from '@/lib/invested-by-year'
-import { useKeyboardHeight } from '@/lib/useKeyboardHeight'
+import KeyboardSheet from '@/components/KeyboardSheet'
 import {
   TxnRow, ASSET_LABELS, type AssetType, type DisplayTxn,
   stockToDisplayTxn, mfToDisplayTxn, sgbToDisplayTxn, ppfToDisplayTxn, epfToDisplayTxn,
@@ -121,8 +121,6 @@ export default function TransactionsClient({
   const [stockSheetOpen, setStockSheetOpen] = useState(false)
   const [dateSheetOpen,  setDateSheetOpen]  = useState(false)
   const [assetSheetOpen, setAssetSheetOpen] = useState(false)
-
-  const kh = useKeyboardHeight()
 
   useEffect(() => { setMounted(true) }, [])
 
@@ -347,51 +345,33 @@ export default function TransactionsClient({
 
   // ── Asset sub-sheet ──
   const assetSheet = assetSheetOpen && mounted && createPortal(
-    <>
-      <div className="fixed inset-0 z-[210]" onClick={() => setAssetSheetOpen(false)} />
-      <div className="fixed left-0 right-0 z-[210] rounded-t-[28px] sheet-kb"
-           style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-        <AssetSubSheet
-          value={assetFilter}
-          onApply={v => { setAssetFilter(v); setAssetSheetOpen(false) }}
-          onClose={() => setAssetSheetOpen(false)}
-        />
-      </div>
-    </>,
+    <AssetSubSheet
+      value={assetFilter}
+      onApply={v => { setAssetFilter(v); setAssetSheetOpen(false) }}
+      onClose={() => setAssetSheetOpen(false)}
+    />,
     document.body
   )
 
   // ── Stock sub-sheet ──
   const stockSheet = stockSheetOpen && mounted && createPortal(
-    <>
-      <div className="fixed inset-0 z-[210]" onClick={() => setStockSheetOpen(false)} />
-      <div className="fixed left-0 right-0 z-[210] rounded-t-[28px] sheet-kb"
-           style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-        <StockSubSheet
-          symbols={symbols}
-          value={symbolFilter}
-          onSelect={s => { setSymbolFilter(s); setStockSheetOpen(false) }}
-          onClose={() => setStockSheetOpen(false)}
-        />
-      </div>
-    </>,
+    <StockSubSheet
+      symbols={symbols}
+      value={symbolFilter}
+      onSelect={s => { setSymbolFilter(s); setStockSheetOpen(false) }}
+      onClose={() => setStockSheetOpen(false)}
+    />,
     document.body
   )
 
   // ── Date sub-sheet ──
   const dateSheet = dateSheetOpen && mounted && createPortal(
-    <>
-      <div className="fixed inset-0 z-[210]" onClick={() => setDateSheetOpen(false)} />
-      <div className="fixed left-0 right-0 z-[210] rounded-t-[28px] sheet-kb"
-           style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-        <DateSubSheet
-          value={dateFilter}
-          fiscalYears={fiscalYears}
-          onApply={f => { setDateFilter(f); setDateSheetOpen(false) }}
-          onClose={() => setDateSheetOpen(false)}
-        />
-      </div>
-    </>,
+    <DateSubSheet
+      value={dateFilter}
+      fiscalYears={fiscalYears}
+      onApply={f => { setDateFilter(f); setDateSheetOpen(false) }}
+      onClose={() => setDateSheetOpen(false)}
+    />,
     document.body
   )
 
@@ -656,10 +636,7 @@ function AssetSubSheet({ value, onApply, onClose }: {
   }
 
   return (
-    <>
-      <div className="flex justify-center pt-3 pb-1">
-        <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-      </div>
+    <BottomSheet onClose={onClose} zIndex={210}>
       <SheetHeader
         title="Asset"
         left={null}
@@ -698,7 +675,7 @@ function AssetSubSheet({ value, onApply, onClose }: {
           )
         })}
       </div>
-    </>
+    </BottomSheet>
   )
 }
 
@@ -714,16 +691,13 @@ function StockSubSheet({ symbols, value, onSelect, onClose }: {
   const filtered = symbols.filter(s => s.toLowerCase().includes(search.toLowerCase()))
 
   return (
-    <>
-      <div className="flex justify-center pt-3 pb-1">
-        <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-      </div>
-      <SheetHeader
-        title="Stock"
-        left={null}
-        right={<button onClick={onClose} className="font-semibold text-headline text-accent">Done</button>}
-      />
-      <div className="px-5 py-3">
+    <KeyboardSheet
+      title="Stock"
+      left={<div className="w-14" />}
+      right={<button onClick={onClose} className="font-semibold text-headline text-accent">Done</button>}
+      onClose={onClose}
+      zIndex={210}>
+      <div className="px-5 py-3 sticky top-0" style={{ background: 'var(--bg-secondary)' }}>
         <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl"
              style={{ background: 'var(--bg-tertiary)', border: '1px solid var(--border)' }}>
           <SearchIcon className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--text-muted)' } as React.CSSProperties} />
@@ -738,7 +712,7 @@ function StockSubSheet({ symbols, value, onSelect, onClose }: {
           />
         </div>
       </div>
-      <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>
+      <div>
         <button
           onClick={() => onSelect('all')}
           className="w-full flex items-center justify-between px-5"
@@ -768,7 +742,7 @@ function StockSubSheet({ symbols, value, onSelect, onClose }: {
           </button>
         ))}
       </div>
-    </>
+    </KeyboardSheet>
   )
 }
 
@@ -807,23 +781,20 @@ function DateSubSheet({ value, fiscalYears, onApply, onClose }: {
   }
 
   return (
-    <>
-      <div className="flex justify-center pt-3 pb-1">
-        <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-      </div>
-      <SheetHeader
-        title="Date"
-        left={
-          <button
-            onClick={() => onApply(null)}
-            className="text-headline"
-            style={{ color: value ? '#FF3B30' : 'var(--text-muted)' }}
-            disabled={!value}>
-            Clear
-          </button>
-        }
-        right={<button onClick={apply} className="font-semibold text-headline text-accent">Done</button>}
-      />
+    <KeyboardSheet
+      title="Date"
+      left={
+        <button
+          onClick={() => onApply(null)}
+          className="text-headline"
+          style={{ color: value ? '#FF3B30' : 'var(--text-muted)' }}
+          disabled={!value}>
+          Clear
+        </button>
+      }
+      right={<button onClick={apply} className="font-semibold text-headline text-accent">Done</button>}
+      onClose={onClose}
+      zIndex={210}>
 
       <div className="px-5 pt-3">
         <p className="label-field mb-1">Recent</p>
@@ -876,7 +847,7 @@ function DateSubSheet({ value, fiscalYears, onApply, onClose }: {
           />
         </div>
       </div>
-    </>
+    </KeyboardSheet>
   )
 }
 
