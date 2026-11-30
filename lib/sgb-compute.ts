@@ -1,4 +1,4 @@
-// Gold (SGB/ETF/physical) batch grouping + valuation — shared by the Portfolio
+// Gold (SGB/physical) batch grouping + valuation — shared by the Portfolio
 // list (app/portfolio/PortfolioClient.tsx) and the Gold batch detail page
 // (app/portfolio/gold/[key]/).
 import { trimZero, monthYear } from './formatter'
@@ -14,7 +14,7 @@ export function keyForSGBTransaction(t: SGBTransaction): string {
   const goldType = t.gold_type ?? 'sgb'
   return goldType === 'sgb'
     ? monthYear(t.trade_date)
-    : (t.name ?? (goldType === 'physical' ? 'Physical Gold' : 'Gold ETF'))
+    : (t.name ?? 'Physical Gold')
 }
 
 export function aggregateSGBBatch(key: string, transactions: SGBTransaction[], goldPrice: number | null): SGBBatch {
@@ -70,7 +70,6 @@ export function computeSGBBatches(transactions: SGBTransaction[], goldPrice: num
 
 export function goldDisplayName(b: Pick<SGBBatch, 'goldType' | 'key' | 'name'>): string {
   if (b.goldType === 'sgb') return `SGB ${b.key}`
-  if (b.goldType === 'etf') return b.name ?? b.key
   return b.name || 'Physical Gold'
 }
 
@@ -79,6 +78,5 @@ export function goldMeta(b: Pick<SGBBatch, 'goldType' | 'grams' | 'maturityDate'
     const matDate = b.maturityDate ? monthYear(b.maturityDate) : '—'
     return `${trimZero(b.grams)}g · ${matDate}`
   }
-  if (b.goldType === 'etf') return `${trimZero(b.grams)} units`
   return `${trimZero(b.grams)}g`
 }

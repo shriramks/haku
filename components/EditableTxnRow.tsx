@@ -88,7 +88,7 @@ export function sgbToDisplayTxn(t: SGBTransaction): DisplayTxn {
     asset:        'gold',
     name:         t.gold_type === 'sgb'
                     ? `Gold SGB${t.name ? ' · ' + t.name : ''}`
-                    : (t.name ?? (t.gold_type === 'etf' ? 'Gold ETF' : 'Physical Gold')),
+                    : (t.name ?? 'Physical Gold'),
     trade_date:   t.trade_date,
     direction:    t.trade_type === 'buy' ? 'in' : 'out',
     trade_type:   t.trade_type,
