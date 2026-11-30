@@ -20,7 +20,7 @@ import FYPicker from '@/components/FYPicker'
 import { getStockName } from '@/lib/stock-names'
 import { isNseExchange } from '@/lib/instrument'
 import { revalidateFiscalYears, revalidateAllocations, getAllocationsForFY, getSpentForFY, checkFYHasTxns, getPrevFYCarryover, copyAllocations, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
-import { useKeyboardHeight } from '@/lib/useKeyboardHeight'
+import KeyboardSheet from '@/components/KeyboardSheet'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -607,19 +607,18 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, invested, onClos
     : (alloc.name ?? getStockName(alloc.symbol))
 
   return (
-    <BottomSheet onClose={onClose}>
-      <SheetHeader
-        title={
-          <div>
-            <p>{alloc.kind === 'mf' ? (alloc.name ?? alloc.symbol) : alloc.symbol}</p>
-            {alloc.kind !== 'mf' && subtitle && (
-              <p className="text-footnote" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>
-            )}
-          </div>
-        }
-        left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
-        right={<Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>}
-      />
+    <KeyboardSheet
+      onClose={onClose}
+      title={
+        <div>
+          <p className="truncate">{alloc.kind === 'mf' ? (alloc.name ?? alloc.symbol) : alloc.symbol}</p>
+          {alloc.kind !== 'mf' && subtitle && (
+            <p className="text-footnote font-normal truncate" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>
+          )}
+        </div>
+      }
+      left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
+      right={<Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>}>
 
         {/* % stepper → slider → figures */}
         <div className="px-5 pt-5 pb-2 text-center">
@@ -710,7 +709,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, invested, onClos
             </button>
           )}
         </div>
-    </BottomSheet>
+    </KeyboardSheet>
   )
 }
 
@@ -826,7 +825,6 @@ function AddToPlanSheet({ hasPPF, fundCodes, equityTotal, equityAmount, debtTota
 
   const [saving, setSaving]     = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
-  const kh = useKeyboardHeight()
   const overseas = market === 'Other'
 
   // Quote-checks the typed Yahoo symbol once typing pauses; a stale answer is dropped.
@@ -875,22 +873,13 @@ function AddToPlanSheet({ hasPPF, fundCodes, equityTotal, equityAmount, debtTota
     setSaving(false)
   }
 
+  const title = isGold ? GOLD_SYMBOL[goldInstrument] : isFund ? (fund ? fundDisplayName(fund.name) : 'Add Fund') : isDebt ? 'PPF' : (shownSymbol || 'Add Stock')
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-50" onClick={onClose} />
-      <div className="fixed left-0 right-0 z-50 animate-slide-up rounded-t-3xl sheet-kb"
-           style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-        <div className="flex justify-center pt-3 pb-1">
-          <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-        </div>
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-2 pb-4">
-          <button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>
-          <p className="font-semibold text-headline text-center">{isGold ? GOLD_SYMBOL[goldInstrument] : isFund ? (fund ? fundDisplayName(fund.name) : 'Add Fund') : isDebt ? 'PPF' : (shownSymbol || 'Add Stock')}</p>
-          <Button variant="secondary" onClick={handleAdd} loading={saving} disabled={!canAdd} style={{ minHeight: 44 }}>
-            Add
-          </Button>
-        </div>
+    <KeyboardSheet
+      onClose={onClose}
+      title={title}
+      left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
+      right={<Button variant="secondary" onClick={handleAdd} loading={saving} disabled={!canAdd} style={{ minHeight: 44 }}>Add</Button>}>
 
         {types.length > 1 && (
           <TypeControl options={types} value={type} onChange={t => { setType(t); setSwitched(true); setAddError(null) }} />
@@ -1035,8 +1024,7 @@ function AddToPlanSheet({ hasPPF, fundCodes, equityTotal, equityAmount, debtTota
         </div>}
 
         {addError && <div className="px-5 py-3"><p className="text-body text-negative">{addError}</p></div>}
-      </div>
-    </>
+    </KeyboardSheet>
   )
 }
 

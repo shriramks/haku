@@ -32,22 +32,27 @@ export function FundPicker({ inPlan, onPick }: { inPlan: Set<string>; onPick: (s
   }, [query, searchable])
 
   return (
-    <div className="px-5 pb-3" style={{ minHeight: 'min(500px, 55vh)' }}>
-      <div className="relative">
-        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--text-faint)' }} />
-        <input type="text" placeholder="Search debt and arbitrage funds…" value={query} onChange={e => setQuery(e.target.value)}
-          className="w-full pl-9 pr-3 rounded-xl text-body outline-none"
-          style={{ height: 44, background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
-      </div>
-      {results.length > 0 ? (
-        <div className="mt-1 rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border)', maxHeight: '45vh', overflowY: 'auto' }}>
-          {results.map(s => <FundResult key={s.code} scheme={s} inPlan={inPlan.has(s.code)} onPick={onPick} />)}
+    <div>
+      {/* The field stays at the top of the sheet's scroll area, so what is typed is never scrolled out of sight. */}
+      <div className="sticky top-0 z-10 px-5 pt-1 pb-2" style={{ background: 'var(--bg-secondary)' }}>
+        <div className="relative">
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--text-faint)' }} />
+          <input type="text" placeholder="Search debt and arbitrage funds…" value={query} onChange={e => setQuery(e.target.value)}
+            className="w-full pl-9 pr-3 rounded-xl text-body outline-none"
+            style={{ height: 44, background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
         </div>
-      ) : searchable ? (
-        <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
-          {searching ? 'Searching…' : failed ? 'Search failed' : 'No matching funds'}
-        </p>
-      ) : null}
+      </div>
+      <div className="px-5 pb-3">
+        {results.length > 0 ? (
+          <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border)' }}>
+            {results.map(s => <FundResult key={s.code} scheme={s} inPlan={inPlan.has(s.code)} onPick={onPick} />)}
+          </div>
+        ) : searchable ? (
+          <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
+            {searching ? 'Searching…' : failed ? 'Search failed' : 'No matching funds'}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

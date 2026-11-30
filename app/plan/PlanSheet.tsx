@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Num } from '@/components/Num'
 import { Button } from '@/components/Button'
 import { ConfirmButtons } from '@/components/ConfirmButtons'
-import { useKeyboardHeight } from '@/lib/useKeyboardHeight'
+import KeyboardSheet from '@/components/KeyboardSheet'
 import { SLEEVES, SLEEVE_LABEL, sleevePct, round1, type Sleeve } from '@/lib/sleeves'
 import type { FiscalYear } from '@/lib/types'
 import { PlanFigures } from './PlanFigures'
@@ -35,7 +35,6 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const kh = useKeyboardHeight()
 
   const carryover = fy.unallocated_carryover_inr ?? 0
   const budget = parseFloat(budgetInput) || 0
@@ -54,19 +53,11 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
 
   const circle = { width: 44, height: 44, background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-50" onClick={onClose} />
-      <div className="fixed left-0 right-0 z-50 animate-slide-up rounded-t-3xl sheet-kb"
-           style={{ bottom: kh, background: 'var(--bg-secondary)', paddingBottom: kh > 0 ? '8px' : 'calc(env(safe-area-inset-bottom,0px) + 16px)' }}>
-        <div className="flex justify-center pt-3 pb-1">
-          <div className="w-9 h-1 rounded-full" style={{ background: 'var(--border)' }} />
-        </div>
-        <div className="flex items-center justify-between px-5 pt-2 pb-4">
-          <button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>
-          <p className="font-semibold text-headline">{fy.label} Plan</p>
-          <Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>
-        </div>
-
+    <KeyboardSheet
+      onClose={onClose}
+      title={`${fy.label} Plan`}
+      left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
+      right={<Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>}>
         <div className="flex items-center justify-between px-5 py-3">
           <p className="text-body">Budget</p>
           <input
@@ -124,7 +115,6 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
             </button>
           )}
         </div>
-      </div>
-    </>
+    </KeyboardSheet>
   )
 }
