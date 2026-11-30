@@ -88,10 +88,10 @@ export async function revalidateMFTransactions() {
   revalidateTag('mf_transactions', {})
 }
 
-// ── Gold (SGB / ETF / Physical) ───────────────────────────────────────────────
+// ── Gold (SGB / Physical) ─────────────────────────────────────────────────
 
 export async function addGoldTransaction(
-  goldType: 'sgb' | 'etf' | 'physical',
+  goldType: 'sgb' | 'physical',
   name: string | null,
   tradeDate: string,
   tradeType: 'buy' | 'sell',
