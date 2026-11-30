@@ -253,9 +253,9 @@ function PlanTab({
     return addToDraft({ symbol: scheme.code, exchange: 'AMFI', kind: 'mf', category: '', pct, name: fundDisplayName(scheme.name) })
   }
 
-  /** A gold row: symbol is `SGB` or `ETF`, a share of the Gold sleeve. */
+  /** A gold row: symbol is `SGB` or `GOLDCASE` (listed on NSE), a share of the Gold sleeve. */
   async function addGold(instrument: GoldInstrument, pct: number): Promise<string | null> {
-    return addToDraft({ symbol: GOLD_SYMBOL[instrument], exchange: 'GOLD', kind: 'gold', category: '', pct })
+    return addToDraft({ symbol: GOLD_SYMBOL[instrument], exchange: instrument === 'etf' ? 'NSE' : 'GOLD', kind: 'gold', category: '', pct })
   }
 
   async function renameAllocSymbol(alloc: StockAllocation, newSymbol: string) {

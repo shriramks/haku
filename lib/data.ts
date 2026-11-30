@@ -9,7 +9,7 @@ import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOv
 import { USDINR_PRICE_KEY, type FxRate } from './fx'
 import { getStocks } from './stock-master'
 import { spentBySymbol } from './compute'
-import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST } from './sleeves'
+import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST, isGoldEtfSymbol } from './sleeves'
 import { fundDisplayName } from './fund-name'
 import { inrPerUnit } from './trade-fx'
 
@@ -177,7 +177,7 @@ export async function getFYSpent(fyId: string): Promise<Record<string, number>> 
 
 /**
  * Net gold buys per plan-row symbol dated inside a FY — what the plan's gold rows have invested: SGB / ETF under
- * `GOLD_SYMBOL` from `sgb_transactions`, and each listed gold ETF (GOLDCASE) under its own symbol from `transactions`
+ * `GOLD_SYMBOL.sgb` from `sgb_transactions`, and each listed gold ETF (GOLDCASE) under its own symbol from `transactions`
  * (a stock's `spent`). {} for an unknown FY.
  */
 export async function getFYGoldInvested(fyId: string): Promise<Record<string, number>> {
@@ -242,10 +242,11 @@ export const getAllStockSymbols = userScoped(
   async (userId: string): Promise<string[]> => {
     const { data } = await createSupabaseServiceClient()
       .from('stock_allocations')
-      .select('symbol')
+      .select('symbol, kind')
       .eq('user_id', userId)
-      .eq('kind', 'stock')
-    return [...new Set((data ?? []).map(a => a.symbol))].sort()
+      .in('kind', ['stock', 'gold'])
+    // A gold row is bought like a stock only when it is a listed gold ETF (SGB is added on the Gold tab).
+    return [...new Set((data ?? []).filter(a => a.kind === 'stock' || isGoldEtfSymbol(a.symbol)).map(a => a.symbol))].sort()
   }
 )
 

@@ -21,11 +21,11 @@ export const SLEEVES: readonly Sleeve[] = ['equity', 'debt', 'gold']
 /** The PPF plan row's symbol — it is the one PPF row of an FY, keyed like a stock symbol. */
 export const PPF_SYMBOL = 'PPF'
 
-/** The gold instruments a plan row can be: Sovereign Gold Bonds and gold ETFs. Physical gold is not planned. */
+/** The gold instruments a plan row can be: Sovereign Gold Bonds and the listed gold ETF (GOLDCASE). Physical gold is not planned. */
 export const GOLD_INSTRUMENTS = ['sgb', 'etf'] as const
 export type GoldInstrument = typeof GOLD_INSTRUMENTS[number]
-/** A gold row's `symbol` — also the key of its figure in `spent`. */
-export const GOLD_SYMBOL: Record<GoldInstrument, string> = { sgb: 'SGB', etf: 'ETF' }
+/** A gold row's `symbol` — also the key of its figure in `spent`. The ETF row's symbol is the traded symbol itself. */
+export const GOLD_SYMBOL: Record<GoldInstrument, string> = { sgb: 'SGB', etf: 'GOLDCASE' }
 export const GOLD_LABEL: Record<GoldInstrument, string> = { sgb: 'Sovereign Gold Bond', etf: 'Gold ETF' }
 /**
  * Listed gold ETFs bought through `transactions` like a stock (#197): GOLDCASE is the one planned and bought,
@@ -114,8 +114,9 @@ export function fundInvestedByScheme(
 
 /**
  * What each gold plan row has invested in a FY, keyed by its row symbol (`GOLD_SYMBOL`): net buys minus sells dated
- * in [start, end] (inclusive), floored at 0 — the same rule as a stock's `spent`. Physical gold is not planned, so
- * it is left out. Only instruments with FY activity appear.
+ * in [start, end] (inclusive), floored at 0 — the same rule as a stock's `spent`. Only SGB lives in
+ * `sgb_transactions`: the gold ETF is read from `transactions` (#197) and physical gold is not planned, so
+ * both are left out. Only instruments with FY activity appear.
  */
 export function goldInvestedByInstrument(
   txns: Pick<SGBTransaction, 'trade_date' | 'trade_type' | 'amount' | 'gold_type'>[],
@@ -124,9 +125,9 @@ export function goldInvestedByInstrument(
 ): Record<string, number> {
   const net: Record<string, number> = {}
   for (const t of txns) {
-    if (t.gold_type !== 'sgb' && t.gold_type !== 'etf') continue
+    if (t.gold_type !== 'sgb') continue
     if (t.trade_date < start || t.trade_date > end) continue
-    const key = GOLD_SYMBOL[t.gold_type]
+    const key = GOLD_SYMBOL.sgb
     net[key] = (net[key] ?? 0) + (t.trade_type === 'buy' ? t.amount : -t.amount)
   }
   const out: Record<string, number> = {}

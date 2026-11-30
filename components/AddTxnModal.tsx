@@ -29,7 +29,7 @@ function highlightMatch(name: string, query: string) {
 }
 
 type AssetType = 'stock' | 'mf' | 'gold' | 'ppf' | 'epf'
-type GoldType  = 'sgb' | 'etf' | 'physical'
+type GoldType  = 'sgb' | 'physical'
 type PPFType   = PPFTransaction['trade_type']
 type EPFType   = EPFTransaction['trade_type']
 
@@ -253,7 +253,7 @@ export default function AddTxnModal({
       err = txnErr ?? null
 
     } else if (assetType === 'gold') {
-      if (!goldQty || !goldPrice || (goldType === 'etf' && !goldName)) { setLoading(false); return }
+      if (!goldQty || !goldPrice) { setLoading(false); return }
       const { error: txnErr } = await addGoldTransaction(goldType, goldName || null, date, txnType, parseFloat(goldQty), parseFloat(goldPrice))
       err = txnErr ?? null
 
@@ -343,7 +343,7 @@ export default function AddTxnModal({
               )}
               {assetType === 'gold' && (
                 <p className="text-subheadline tabnum mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {goldType === 'etf' ? `${goldQty} units × ₹${goldPrice}/unit` : `${goldQty}g × ₹${goldPrice}/g`}
+                  {`${goldQty}g × ₹${goldPrice}/g`}
                 </p>
               )}
             </>
@@ -353,7 +353,7 @@ export default function AddTxnModal({
               <p className="text-subheadline mt-0.5" style={{ color: 'var(--text-faint)' }}>
                 {assetType === 'stock' ? 'enter qty & price below'
                   : assetType === 'mf' ? 'enter units & NAV below'
-                  : assetType === 'gold' ? `enter ${goldType === 'etf' ? 'units' : 'grams'} & price below`
+                  : assetType === 'gold' ? 'enter grams & price below'
                   : 'enter amount below'}
               </p>
             </>
@@ -510,7 +510,7 @@ export default function AddTxnModal({
             {assetType === 'gold' && (
               <>
                 <div className="flex gap-2">
-                  {(['sgb', 'etf', 'physical'] as const).map(t => (
+                  {(['sgb', 'physical'] as const).map(t => (
                     <button key={t} type="button" onClick={() => { setGoldType(t); setGoldName('') }}
                       className="flex-1 rounded-xl text-subheadline font-bold transition-colors"
                       style={{
@@ -519,16 +519,16 @@ export default function AddTxnModal({
                         border: goldType === t ? '1.5px solid rgba(255,214,10,0.40)' : '1.5px solid transparent',
                         color: goldType === t ? 'rgba(255,214,10,0.90)' : 'var(--text-muted)',
                       }}>
-                      {t === 'sgb' ? 'SGB' : t === 'etf' ? 'ETF' : 'Physical'}
+                      {t === 'sgb' ? 'SGB' : 'Physical'}
                     </button>
                   ))}
                 </div>
 
                 {goldType !== 'sgb' && (
                   <div>
-                    <FieldLabel>{goldType === 'etf' ? 'Fund name' : 'Description (optional)'}</FieldLabel>
+                    <FieldLabel>Description (optional)</FieldLabel>
                     <input type="text" value={goldName} onChange={e => setGoldName(e.target.value)}
-                      placeholder={goldType === 'etf' ? 'SBI Gold ETF' : 'e.g. 22K ring, hallmarked bar…'}
+                      placeholder="e.g. 22K ring, hallmarked bar…"
                       onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                       className="w-full px-3 py-2.5 rounded-xl text-body outline-none"
                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
@@ -543,11 +543,11 @@ export default function AddTxnModal({
                 <div>
                   <FieldLabel>Details</FieldLabel>
                   <div className="grid grid-cols-2 rounded-2xl overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}>
-                    <TwoColCell label={goldType === 'etf' ? 'Units' : 'Grams'}
+                    <TwoColCell label="Grams"
                       value={goldQty} onChange={setGoldQty}
-                      placeholder={goldType === 'etf' ? '50' : '20'} decimal />
+                      placeholder="20" decimal />
                     <TwoColCell
-                      label={goldType === 'etf' ? 'NAV per unit' : (txnType === 'buy' ? 'Issue price per g' : 'Sale price per g')}
+                      label={txnType === 'buy' ? 'Issue price per g' : 'Sale price per g'}
                       value={goldPrice} onChange={setGoldPrice} placeholder="9241" decimal right />
                   </div>
                 </div>
@@ -566,7 +566,7 @@ export default function AddTxnModal({
 
                 {error && <p className="text-negative text-subheadline text-center">{error}</p>}
 
-                <Button type="submit" loading={loading} disabled={!goldQty || !goldPrice || (goldType === 'etf' && !goldName)} fullWidth
+                <Button type="submit" loading={loading} disabled={!goldQty || !goldPrice} fullWidth
                   style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? '#34C759' : '#FF3B30') }}>
                   {done ? '✓ Added' : txnType === 'buy' ? 'Save Buy' : 'Save Sell'}
                 </Button>

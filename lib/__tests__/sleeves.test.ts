@@ -160,7 +160,10 @@ describe('goldInvestedByInstrument', () => {
       t('sgb', '2026-04-01', 'buy', 50_000), t('sgb', '2027-03-31', 'buy', 30_000), t('sgb', '2026-09-01', 'sell', 20_000),
       t('etf', '2026-05-01', 'buy', 10_000),
     ], '2026-04-01', '2027-03-31')
-    expect(out).toEqual({ SGB: 60_000, ETF: 10_000 })
+    expect(out).toEqual({ SGB: 60_000 })
+  })
+  it('leaves legacy etf rows out: the gold ETF is read from transactions', () => {
+    expect(goldInvestedByInstrument([t('etf', '2026-06-01', 'buy', 10_000)], '2026-04-01', '2027-03-31')).toEqual({})
   })
   it('leaves physical gold out: it is not planned', () => {
     expect(goldInvestedByInstrument([t('physical', '2026-06-01', 'buy', 90_000)], '2026-04-01', '2027-03-31')).toEqual({})
@@ -169,7 +172,7 @@ describe('goldInvestedByInstrument', () => {
     expect(goldInvestedByInstrument([t('sgb', '2026-03-31', 'buy', 5), t('etf', '2027-04-01', 'buy', 5)], '2026-04-01', '2027-03-31')).toEqual({})
   })
   it('floors a net sale at 0', () => {
-    expect(goldInvestedByInstrument([t('etf', '2026-06-01', 'sell', 9_000)], '2026-04-01', '2027-03-31')).toEqual({ ETF: 0 })
+    expect(goldInvestedByInstrument([t('sgb', '2026-06-01', 'sell', 9_000)], '2026-04-01', '2027-03-31')).toEqual({ SGB: 0 })
   })
 })
 
