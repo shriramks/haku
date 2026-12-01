@@ -328,17 +328,22 @@ const WEIGHT_CAP      = 0.40  // If largest quadratic weight > 40%, fall back to
 const SNAP_SMALL_FOREIGN = 0.5
 const SNAP_LARGE_FOREIGN = 1
 
-/** Snap unit for a price. INR: < ₹500 → ₹5, ≥ ₹500 → ₹10. Any other currency: < 500 → 0.5, ≥ 500 → 1. */
-export function snapUnit(price: number, currency = 'INR'): number {
+/**
+ * Snap unit for a price. INR: < ₹500 → ₹5, ≥ ₹500 → ₹10. Any other currency: < 500 → 0.5, ≥ 500 → 1.
+ * An instrument priced in single rupees (the gold ETF, ~₹20) passes its own `tick` and gets that instead.
+ */
+export function snapUnit(price: number, currency = 'INR', tick: number | null = null): number {
+  if (tick != null) return tick
   const foreign = currency !== 'INR'
   if (price < SNAP_THRESHOLD) return foreign ? SNAP_SMALL_FOREIGN : SNAP_SMALL
   return foreign ? SNAP_LARGE_FOREIGN : SNAP_LARGE
 }
 
 /** Round a price to its snap unit */
-export function snapPrice(price: number, currency = 'INR'): number {
-  const unit = snapUnit(price, currency)
-  return Math.round(price / unit) * unit
+export function snapPrice(price: number, currency = 'INR', tick: number | null = null): number {
+  const unit = snapUnit(price, currency, tick)
+  const snapped = Math.round(price / unit) * unit
+  return tick != null ? Math.round(snapped * 1e6) / 1e6 : snapped   // 0.01 steps pick up float noise (17.360000000000003)
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────
@@ -450,10 +455,11 @@ export function stagedDeepCmp(
   buyLow: number,
   minBuyPrice: number | null,
   currency = 'INR',
+  tick: number | null = null,
 ): number | null {
   const isDeep = liveCmp !== null && liveCmp < buyLow
   if (!isDeep || minBuyPrice === null) return liveCmp
-  return Math.min(liveCmp, minBuyPrice - snapUnit(minBuyPrice, currency))
+  return Math.min(liveCmp, Math.round((minBuyPrice - snapUnit(minBuyPrice, currency, tick)) * 1e6) / 1e6)
 }
 
 /** Tranche suggestion: 1–2% of total capital, capped at remaining */
@@ -526,6 +532,7 @@ export function computeTranchePrices(
   ceilingOverride?: number | null,
   deepExtension = 0.05,
   currency = 'INR',
+  tick: number | null = null,
 ): number[] {
   // Floor is the higher of 52-week low and buyLow — never price below either.
   // Exception 1: if 52wkLow >= CMP the price is AT the 52-week low (a favourable
@@ -550,7 +557,7 @@ export function computeTranchePrices(
       const deepFloor = Math.max(1, cmp - zoneWidth)
       const deepCeil  = cmp
       if (deepFloor < deepCeil) {
-        return computeTranchePrices(deepFloor, deepCeil, cmp, count, fiftyTwoWeekLow, false, null, 0.05, currency)
+        return computeTranchePrices(deepFloor, deepCeil, cmp, count, fiftyTwoWeekLow, false, null, 0.05, currency, tick)
       }
     }
     const ref        = cmp ?? floor
@@ -558,7 +565,7 @@ export function computeTranchePrices(
     const step       = deepCount > 1 ? deepExtension / (deepCount - 1) : 0
     const deepPrices: number[] = []
     for (let i = 0; i < deepCount; i++) {
-      deepPrices.push(snapPrice(ref * (1 - step * i), currency))
+      deepPrices.push(snapPrice(ref * (1 - step * i), currency, tick))
     }
     return [...new Set(deepPrices)]
   }
@@ -570,12 +577,12 @@ export function computeTranchePrices(
   const prices: number[] = []
   for (let i = 0; i < usedCount; i++) {
     const t = usedCount > 1 ? i / (usedCount - 1) : 0
-    prices.push(snapPrice(floor + t * range, currency))
+    prices.push(snapPrice(floor + t * range, currency, tick))
   }
 
   // Hard cap: no tranche above CMP (snap down so we stay below)
   const capped = cmp
-    ? prices.map(p => p <= cmp ? p : Math.floor(cmp / snapUnit(cmp, currency)) * snapUnit(cmp, currency))
+    ? prices.map(p => p <= cmp ? p : Math.round(Math.floor(cmp / snapUnit(cmp, currency, tick) + 1e-9) * snapUnit(cmp, currency, tick) * 1e6) / 1e6)
     : prices
 
   return [...new Set(capped)]

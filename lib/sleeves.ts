@@ -34,6 +34,8 @@ export const GOLD_LABEL: Record<GoldInstrument, string> = { sgb: 'Sovereign Gold
  */
 export const GOLD_ETF_SYMBOLS: readonly string[] = ['GOLDCASE', 'GOLDBEES']
 export const isGoldEtfSymbol = (symbol: string) => GOLD_ETF_SYMBOLS.includes(symbol)
+/** The gold ETF that has bands and buy levels (playbook Part E): the fund bought. GOLDBEES only supplies its trend. */
+export const GOLD_BAND_SYMBOL = 'GOLDCASE'
 /** PostgREST list for `.not('symbol', 'in', …)` / `.in`. */
 export const GOLD_ETF_IN_LIST = `(${GOLD_ETF_SYMBOLS.join(',')})`
 

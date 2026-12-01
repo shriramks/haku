@@ -244,3 +244,84 @@ export async function fetchUsdInrHistory(range: string): Promise<FxRate[]> {
     return []
   }
 }
+
+export interface WeeklyClose {
+  /** The IST Monday that starts the week, YYYY-MM-DD. */
+  weekStart: string
+  close: number
+}
+
+export interface WeeklyChart {
+  /** Completed weeks only, oldest first, one per week. The in-progress week is left out (its close is `price`). */
+  closes: WeeklyClose[]
+  price: number
+  /** When Yahoo last priced it (regularMarketTime), ISO. */
+  asOf: string
+}
+
+const IST_OFFSET_S = 19_800
+
+/** The IST Monday (YYYY-MM-DD) of the week a Unix timestamp falls in. Yahoo stamps NSE weeks at Sunday 18:30 UTC = Monday 00:00 IST. */
+export function istWeekStart(unixSeconds: number): string {
+  const d = new Date((unixSeconds + IST_OFFSET_S) * 1000)
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Weekly closes from a Yahoo v8 chart response (`interval=1wk`). Yahoo lists the in-progress week
+ * twice (once with a null close, once stamped on the last trade day), so bars are keyed by IST week,
+ * null closes are skipped, and the week `regularMarketTime` falls in is dropped — the live price stands
+ * in for it. Plain `close`, never adjusted. Null when the response has no price or time.
+ */
+export function parseYahooWeeklyChart(json: unknown): WeeklyChart | null {
+  const result = (json as { chart?: { result?: unknown[] } })?.chart?.result?.[0] as
+    | {
+        meta?: { regularMarketPrice?: number; regularMarketTime?: number }
+        timestamp?: number[]
+        indicators?: { quote?: { close?: (number | null)[] }[] }
+      }
+    | undefined
+  const price = result?.meta?.regularMarketPrice
+  const time = result?.meta?.regularMarketTime
+  if (!price || !(price > 0) || !time) return null
+  const currentWeek = istWeekStart(time)
+  const stamps = result?.timestamp ?? []
+  const closes = result?.indicators?.quote?.[0]?.close ?? []
+  const byWeek = new Map<string, number>()
+  stamps.forEach((ts, i) => {
+    const close = closes[i]
+    if (close == null || !(close > 0)) return
+    const week = istWeekStart(ts)
+    if (week >= currentWeek) return
+    byWeek.set(week, close)
+  })
+  return {
+    closes: [...byWeek].map(([weekStart, close]) => ({ weekStart, close })).sort((a, b) => a.weekStart.localeCompare(b.weekStart)),
+    price,
+    asOf: new Date(time * 1000).toISOString(),
+  }
+}
+
+/** Weekly closes + live price for a full Yahoo symbol over `range` (e.g. '5y'). Null on any failure. */
+export async function fetchWeeklyChart(yahooSymbol: string, range: string): Promise<WeeklyChart | null> {
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=1wk`,
+      { headers: { 'User-Agent': YAHOO_UA } },
+    )
+    if (!res.ok) return null
+    return parseYahooWeeklyChart(await res.json())
+  } catch {
+    return null
+  }
+}
+
+/** Nifty 50 level from Yahoo (`^NSEI`). Null on any failure. */
+export async function fetchNiftyLevel(): Promise<number | null> {
+  try {
+    return (await fetchFuturesMeta('^NSEI'))?.price ?? null
+  } catch {
+    return null
+  }
+}

@@ -891,3 +891,30 @@ describe('currency-aware tranche snap', () => {
     expect(stagedDeepCmp(150, 160, 140)).toBe(135)
   })
 })
+
+describe('tick (a ~20 rupee instrument snaps to 0.01, not 5)', () => {
+  it('snapPrice / snapUnit use the tick and shed float noise', () => {
+    expect(snapUnit(19.5, 'INR', 0.01)).toBe(0.01)
+    expect(snapPrice(17.364, 'INR', 0.01)).toBe(17.36)
+    expect(snapPrice(17.366, 'INR', 0.01)).toBe(17.37)
+    expect(snapPrice(17.36, 'INR')).toBe(15)   // unchanged without a tick
+  })
+
+  it('computeTranchePrices spreads a buy band on the tick', () => {
+    // CMP at the top of the band: floor 19.2, ceiling 21, room for 3 tranches at the 3% minimum gap (0.576)
+    expect(computeTranchePrices(19.2, 21, 21, 3, null, false, null, 0.05, 'INR', 0.01)).toEqual([19.2, 20.1, 21])
+  })
+
+  it('a deep-zone spread steps below CMP on the tick', () => {
+    expect(computeTranchePrices(19.2, 21, 18, 5, null, false, null, 0.1, 'INR', 0.01)).toEqual([18, 17.55, 17.1, 16.65, 16.2])
+  })
+
+  it('the hard cap never lifts a price above CMP', () => {
+    const prices = computeTranchePrices(19.2, 21, 19.5, 2, null, false, null, 0.05, 'INR', 0.01)
+    expect(Math.max(...prices)).toBeLessThanOrEqual(19.5)
+  })
+
+  it('stagedDeepCmp stays below the cheapest prior buy by one tick', () => {
+    expect(stagedDeepCmp(18, 19.2, 17.5, 'INR', 0.01)).toBe(17.49)
+  })
+})

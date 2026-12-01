@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchCmpBatch, fetchCmp, fetchYearChart, fetchGoldPrice, goldPerGram } from '../market-data'
+import { fetchCmpBatch, fetchCmp, fetchYearChart, fetchGoldPrice, goldPerGram, parseYahooWeeklyChart, istWeekStart, fetchNiftyLevel } from '../market-data'
 
 // Yahoo chart response for one symbol
 const chart = (price: number | undefined, chartPreviousClose?: number) => ({
@@ -108,5 +108,56 @@ describe('instrument-agnostic fetchers (#152)', () => {
       expect(u).toContain('/chart/VUAA.L')
       expect(u).not.toContain('.NS')
     }
+  })
+})
+
+// Sunday 18:30 UTC is Monday 00:00 IST, how Yahoo stamps NSE weeks.
+const mon = (iso: string) => Date.parse(`${iso}T00:00:00+05:30`) / 1000
+
+describe('istWeekStart', () => {
+  it('maps any moment in an IST week to its Monday', () => {
+    expect(istWeekStart(mon('2026-11-23'))).toBe('2026-11-23')
+    expect(istWeekStart(Date.parse('2026-11-27T10:00:00Z') / 1000)).toBe('2026-11-23')
+    expect(istWeekStart(Date.parse('2026-11-29T18:00:00Z') / 1000)).toBe('2026-11-23')   // Sunday evening UTC, still Sunday IST
+    expect(istWeekStart(Date.parse('2026-11-29T18:30:00Z') / 1000)).toBe('2026-11-30')   // Monday 00:00 IST
+  })
+})
+
+describe('parseYahooWeeklyChart', () => {
+  const resp = (timestamp: number[], close: (number | null)[], price = 102.4, time = Date.parse('2026-11-30T10:00:00Z') / 1000) => ({
+    chart: { result: [{ meta: { regularMarketPrice: price, regularMarketTime: time }, timestamp, indicators: { quote: [{ close }] } }] },
+  })
+
+  it('keeps completed weeks, skips null closes, and drops the in-progress week (listed twice by Yahoo)', () => {
+    const json = resp(
+      [mon('2026-11-16'), mon('2026-11-23'), mon('2026-11-30'), Date.parse('2026-11-30T05:30:00Z') / 1000],
+      [101, 103.78, null, 102.42],
+    )
+    const chart = parseYahooWeeklyChart(json)
+    expect(chart?.closes).toEqual([{ weekStart: '2026-11-16', close: 101 }, { weekStart: '2026-11-23', close: 103.78 }])
+    expect(chart?.price).toBe(102.4)
+    expect(chart?.asOf).toBe('2026-11-30T10:00:00.000Z')
+  })
+
+  it('keeps one close per week, the last one listed', () => {
+    const json = resp([mon('2026-11-16'), Date.parse('2026-11-19T05:30:00Z') / 1000], [100, 101])
+    expect(parseYahooWeeklyChart(json)?.closes).toEqual([{ weekStart: '2026-11-16', close: 101 }])
+  })
+
+  it('is null without a price or a market time', () => {
+    expect(parseYahooWeeklyChart({ chart: { result: [{ meta: {} }] } })).toBeNull()
+    expect(parseYahooWeeklyChart({})).toBeNull()
+    expect(parseYahooWeeklyChart(resp([], [], 0))).toBeNull()
+  })
+})
+
+describe('fetchNiftyLevel', () => {
+  it('reads the ^NSEI price', async () => {
+    mockYahoo({ '^NSEI': chart(26150.55) })
+    expect(await fetchNiftyLevel()).toBe(26150.55)
+  })
+  it('is null on failure', async () => {
+    mockYahoo({ '^NSEI': { ok: false } })
+    expect(await fetchNiftyLevel()).toBeNull()
   })
 })
