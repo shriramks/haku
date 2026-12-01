@@ -67,12 +67,22 @@ export function formatUsd(amount: number): string {
   return `${sign}$${Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/** Below ₹100 a whole rupee is too coarse (a ₹19.52 fund shows as ₹20): such prices keep their paise, up to 2 decimals, trailing zeros stripped. */
+const LOW_PRICE = 100
+
 /**
  * Price formatters for an instrument's quote currency: ₹ for INR, otherwise USD (the only foreign
- * currency in the app). `price` carries the symbol; `num` is the bare number for ranges.
+ * currency in the app). `price` carries the symbol; `num` is the bare number for ranges. INR prices are whole
+ * rupees (no commas below 10,000) from ₹100 up, and keep up to 2 decimals below it (₹19.52, ₹15–16).
  */
 export function priceFormatter(currency = 'INR'): { price: (n: number) => string; num: (n: number) => string; symbol: string } {
-  if (currency === 'INR') return { price: formatPrice, num: formatPriceNum, symbol: '₹' }
+  if (currency === 'INR') {
+    return {
+      price: n => Math.abs(n) < LOW_PRICE ? formatPriceFine(n) : formatPrice(n),
+      num: n => Math.abs(n) < LOW_PRICE ? formatPriceFineNum(n) : formatPriceNum(n),
+      symbol: '₹',
+    }
+  }
   return {
     price: formatUsd,
     num: n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),

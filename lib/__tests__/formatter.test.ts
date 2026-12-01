@@ -105,11 +105,26 @@ describe('formatUsd', () => {
 })
 
 describe('priceFormatter', () => {
-  it('INR keeps the rupee format, whole numbers', () => {
+  it('INR keeps the rupee format, whole numbers, from ₹100 up', () => {
     const f = priceFormatter('INR')
     expect(f.symbol).toBe('₹')
     expect(f.price(1234.6)).toBe('₹1235')
     expect(f.num(273.4)).toBe('273')
+    expect(f.price(100)).toBe('₹100')
+    expect(f.price(99.99)).toBe('₹99.99')
+  })
+  it('INR has no thousands comma below 10,000, and the Indian grouping above', () => {
+    const f = priceFormatter('INR')
+    expect(f.price(2450)).toBe('₹2450')
+    expect(f.num(2450)).toBe('2450')
+    expect(f.price(14800)).toBe('₹14,800')
+  })
+  it('INR below ₹100 keeps its paise, so a ₹19.52 fund is not shown as ₹20', () => {
+    const f = priceFormatter('INR')
+    expect(f.price(19.52)).toBe('₹19.52')
+    expect(f.num(18.544)).toBe('18.54')
+    expect(f.num(15)).toBe('15')       // trailing zeros are stripped
+    expect(f.num(16.5)).toBe('16.5')
     expect(priceFormatter().price(50)).toBe('₹50')
   })
   it('a foreign currency formats as USD with two decimals and no rupee sign', () => {

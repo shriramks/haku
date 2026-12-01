@@ -61,6 +61,7 @@ do. A 12px muted label reads as clearly tertiary as an 11px one, with better leg
 - **Never use the ₹ symbol in UI or mockups.** Amounts use compact Indian notation via the
   `Num` component (e.g. `2.41 L`, `25 K`). Prices use `formatPriceNum()` from
   `lib/formatter.ts` — also no ₹ symbol.
+- **Price precision:** a price is whole rupees from 100 up (no thousands comma below 10,000: `2450`, then `14,800`) and keeps up to 2 decimals below 100 (`19.52`, `15–16`), so a low-priced fund such as GOLDCASE is never shown rounded to a different price than its tick. `priceFormatter()` in `lib/formatter.ts` is the one place; Bands, band labels and Buy Levels all use it.
 
 ### What this looks like in a Plans list row
 ```
