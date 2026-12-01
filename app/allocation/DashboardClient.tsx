@@ -61,7 +61,7 @@ export default function DashboardClient({ fiscalYears, initialFY, initialAllocat
         ...allocations.filter(a => a.kind === 'mf')
           .map(a => fundLine(a, selectedFY, fundInvested[a.symbol] ?? 0, fundIds[a.symbol] ?? null)),
       ],
-      allocations.filter(a => a.kind === 'gold').map(a => goldLine(a, selectedFY, goldInvested[a.symbol] ?? 0)),
+      allocations.filter(a => a.kind === 'gold').map(a => goldLine(a, selectedFY, goldInvested[a.symbol] ?? 0, fyLabel)),
     )
   }, [allocations, transactions, bands, selectedFY, ppfInvested, fundInvested, goldInvested, fundIds, allTimeHoldings, prices, inrRates])
 

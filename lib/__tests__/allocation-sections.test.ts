@@ -114,6 +114,10 @@ describe('goldLine', () => {
     expect(l).toMatchObject({ key: 'SGB', name: 'SGB', href: '/portfolio', spent: 50_000, currentCost: 50_000 })
     expect(l.remaining).toBeCloseTo(70_000, 6)
   })
+  it('SGB opens Portfolio; GOLDCASE opens its Buy Bands page, in the FY being viewed', () => {
+    expect(goldLine({ symbol: 'SGB', allocation_pct: 60 }, FYG, 0, 'FY 26-27').href).toBe('/portfolio')
+    expect(goldLine({ symbol: 'GOLDCASE', allocation_pct: 40 }, FYG, 0, 'FY 26-27').href).toBe('/bands/GOLDCASE?fy=FY%2026-27')
+  })
   it('builds a Gold section after Debt', () => {
     const s = allocationSections([], [fundLine({ symbol: '1', allocation_pct: 10 }, FYG, 0, null)], [goldLine({ symbol: 'ETF', allocation_pct: 40 }, FYG, 0)])
     expect(s.map(x => x.sleeve)).toEqual(['debt', 'gold'])

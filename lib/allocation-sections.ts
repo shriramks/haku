@@ -1,4 +1,4 @@
-import { PPF_SYMBOL, SLEEVES, rowBudget, sleeveBudget, type Sleeve } from './sleeves'
+import { GOLD_BAND_SYMBOL, PPF_SYMBOL, SLEEVES, rowBudget, sleeveBudget, type Sleeve } from './sleeves'
 import type { FiscalYear, StockAllocation, StockRow } from './types'
 
 // The Allocation screen's tree (#180): the strip (whole plan) -> one section per sleeve -> rows.
@@ -108,14 +108,15 @@ export function fundLine(
 
 /**
  * A gold row (SGB or gold ETF): its budget is its % of the Gold sleeve, invested is the FY's net buys of that
- * instrument (floored at 0, see `goldInvestedByInstrument`). It opens Portfolio, where gold lives.
+ * instrument (floored at 0, see `goldInvestedByInstrument`). SGB opens Portfolio, where it lives; the gold ETF
+ * (GOLDCASE) has bands and buy levels, so it opens its Buy Bands page like a stock (#199).
  */
-export function goldLine(alloc: Pick<StockAllocation, 'symbol' | 'allocation_pct'>, fy: Parameters<typeof sleeveBudget>[0], invested: number): AllocationLine {
+export function goldLine(alloc: Pick<StockAllocation, 'symbol' | 'allocation_pct'>, fy: Parameters<typeof sleeveBudget>[0], invested: number, fyLabel = ''): AllocationLine {
   const budget = rowBudget(alloc.allocation_pct, sleeveBudget(fy, 'gold'))
   return {
     key: alloc.symbol,
     name: alloc.symbol,
-    href: '/portfolio',
+    href: alloc.symbol === GOLD_BAND_SYMBOL ? `/bands/${alloc.symbol}?fy=${encodeURIComponent(fyLabel)}` : '/portfolio',
     budget,
     spent: invested,
     remaining: budget - invested,

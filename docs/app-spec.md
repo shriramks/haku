@@ -173,7 +173,7 @@ Open app
    - Left (muted): Remaining (FY) + its %
    - Invested (hero, bold): Invested (currentCost) + its % — matches the bar
    - Bar fill: currentCost as % of the row's budget (green)
-   A row with nothing left reads **Complete**, dimmed. There is no separate completed group. Rows have no caret; a stock row opens its Stock Detail, the PPF row opens Portfolio, a fund row opens that fund's Portfolio page (Portfolio itself while the fund has no holding yet), a gold row opens Portfolio.
+   A row with nothing left reads **Complete**, dimmed. There is no separate completed group. Rows have no caret; a stock row opens its Stock Detail, the PPF row opens Portfolio, a fund row opens that fund's Portfolio page (Portfolio itself while the fund has no holding yet), the SGB row opens Portfolio, and the GOLDCASE row opens its Buy Bands page (`/bands/GOLDCASE`), since it has bands and buy levels like a stock.
 
 **Pinning:** the page header always sticks. Once the full strip has scrolled away, a trimmed strip (Plan | Left | Invested + bar, no "Edit plan", no %) joins it, and the current section's header pins beneath both, so the totals and the sleeve you are in stay in view. Collapsing sections does not unpin the strip.
 
