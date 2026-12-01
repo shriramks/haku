@@ -20,7 +20,7 @@
 | `fiscal_years` | FY plans and budgets; `equity_pct` / `debt_pct` / `gold_pct` split the pool into sleeves (default 100 / 0 / 0, #180) |
 | `stock_allocations` | FY-scoped plan rows: `kind` is `stock` (every Equity row), `ppf` (the PPF row, symbol `PPF`) `mf` (#181) or `gold` (#182, symbol `SGB` / `ETF`); `allocation_pct` is % of the row's sleeve; `getAllocations` returns the stock rows only (Bands, Stock Detail, tranches read it, so a PPF or fund row can never reach a stock feature); `getPlanRows` / `getPlanAllocations` return every row (Plan, Allocation, Portfolio scope) |
 | `transactions` | Real buy/sell log for every instrument, NSE or USD; source of truth for deployment. `price` is in the instrument's own currency (`stocks.currency`), `fx_rate` is INR per unit of it on `trade_date` (1 for INR; the server forces 1 for INR instruments and rejects a USD trade without a rate), generated `amount` = `quantity × price × fx_rate` is always INR, so FY spent, carryover, cost basis and XIRR need no per-currency branch (#153). `quantity` is `numeric(16,6)` for fractional units |
-| `buy_bands` | Stored valuation inputs (eps, pat_now, pat_3yr_ago, roce_3yr_avg, mcap, op_profit_cr, revenue_cr, index_level, index_pe), generated bands, CMP, 52-week range, risk multiplier |
+| `buy_bands` | Stored valuation inputs (eps, pat_now, pat_3yr_ago, roce_3yr_avg, mcap, op_profit_cr, revenue_cr, index_level, index_pe), generated bands, CMP, 52-week range, risk multiplier. A gold ETF row (GOLDCASE, #199, playbook Part E) uses the band columns (`mid_low` = buyHigh, `mid_high` = trim) plus `index_level` (Nifty) and four nullable inputs: `trend_cmp` (GOLDBEES CMP), `trend_ma200w`, `trend_high_52w` (highest of the last 51 weekly closes and the CMP), `gold_per_gram`. Zone, signal and the MID buy path are derived from them in `lib/gold-bands.ts`, not stored |
 | `buy_tranches` | FY-scoped planned buy levels |
 | `buy_band_snapshots` | Time-series of financial inputs (EPS, g, op margin) per symbol — used for Snowball trend conditions |
 | `user_settings` | Gemini API key plus `risk_free` |
@@ -164,6 +164,15 @@ Stored inputs:
 
 Band signals and tranche generation use the stored generated values, not a fresh in-memory recomputation from allocations.
 
+### Gold ETF (GOLDCASE, #199)
+
+A gold plan row (`kind='gold'`, symbol `GOLDCASE`) takes a third path through the same route, banded by playbook Part E (`lib/gold-bands.ts`, pure). It has no `financials` action and needs no stock category.
+
+- `bands`: `fetchGoldInputs` (`lib/band-generate.ts`) reads, in one moment, GOLDBEES' weekly closes (`GOLDBEES.NS`, fixed in code so the shared `stocks` master gets no row for it), GOLDCASE's weekly closes and price, Nifty (`fetchNiftyLevel`, Yahoo `^NSEI`) and gold per gram (`fetchGoldPrice`, the same futures-basis series the Portfolio saves). `computeGoldBands` applies the guards; a failed guard (or a failed feed) writes nothing, so the last good bands stay. Otherwise `buildGoldBandsPayload` upserts one `buy_bands` row and the shared tranche pipeline regenerates the FY's buy levels.
+- Nothing about Part E is saved in `stock_prices` or a new table: weekly closes are fetched live at generate time and only their results (MA200w, 52-week high) are kept, in four nullable `buy_bands` columns.
+- The pipeline (`lib/tranche-pipeline.ts`) branches inside itself, never at a call site: the row budget comes from the Gold sleeve, the zone is the live GOLDCASE price against the stored bands, signal and the MID buy path come from the stored inputs (`goldStoredState`), counts and weights are Part E's (`goldConviction`), and prices snap to a 0.01 tick (`tick` on `computeTranchePrices` / `snapPrice`; stocks keep the 5 / 10 snap).
+- Reads: `getAllocations` returns stock rows plus the GOLDCASE row (the stock features it feeds are Bands and Stock Detail), `computeStockRows` takes a budget per row (`allocSleeve`), and Bands / Stock Detail add `getGoldEtfTransactions` to the FY's transactions so the row's spend counts (`getTransactions` leaves them out, #197). `refreshStockPrices` treats the GOLDCASE plan row as priceable.
+
 ---
 
 ## Stale-State Rules
@@ -260,6 +269,7 @@ app/
     [symbol]/InvestabilitySheet.tsx     10-gate scorecard sheet
     [symbol]/RiskOverlaySheet.tsx       risk multiplier configuration sheet
     [symbol]/SnowballSheet.tsx          Snowball conditions + signal detail sheet
+    [symbol]/GoldInputsSheet.tsx        gold ETF only: read-only inputs behind its bands (replaces the stock-model rows)
     [symbol]/TranchesSheet.tsx          Buy Levels sheet (signal pill + descriptor + TrancheSection)
   portfolio/
     page.tsx                            server page — fetches, runs buildPortfolio, passes finished data

@@ -208,6 +208,8 @@ computing one as `100 − other`.
 
 **What is NOT here:** Allocation amounts, P&L.
 
+**Gold ETF row (#199):** GOLDCASE, when it has a Gold plan row, is listed here among the stocks (same symbol, mini bar and price) and banded by playbook Part E, not the stock model. Regen Bands on it fetches GOLDBEES' weekly closes, GOLDCASE, Nifty and gold per gram in one moment, applies the guards (a failed guard saves nothing), saves the bands and regenerates its buy levels. Its buy levels are sized from the Gold sleeve (row % x Gold sleeve), and its spend counts the gold ETF transactions, which `getTransactions` leaves out.
+
 ---
 
 ### 3. Stock Detail Screen
@@ -232,6 +234,8 @@ computing one as `100 − other`.
 8. Edit Financials button — opens sheet (rarely needed)
 
 **What is NOT here:** Transactions, P&L hero, manual CMP input.
+
+**Gold ETF (GOLDCASE, #199):** the same screen without the stock-model rows: no Risk Overlay, Snowball, Investability, Financials or Band Computation. The band bar, 52W strip, Allocation, Investment ("Units Held", not "Shares Held") and Buy Levels are the stock ones. One row is new, **Gold inputs** (zone on its right), a read-only sheet of what the bands were computed from: GOLDBEES price, 200-week average, distance from it, 52-week high and distance below it, Nifty 50, gold per gram, Nifty / gold, signal, and when it was updated. Regen Bands is the only way to refresh it; there is nothing to edit.
 
 ---
 

@@ -536,16 +536,29 @@ INPUTS (once per session)
   GOLDBEES weekly closes : last 200 weeks (trend) and last 52 weeks (pullback)
   GOLDBEES CMP
   GOLDCASE CMP                              // the ETF you buy
-  GOLDCASE iNAV
-  Gold INR per gram      : GC=F x USDINR / 31.1035   (the price the app already saves)
-  Nifty 50 level         : NSE
+  GOLDCASE weekly closes : last 4 weeks (the pair check below)
+  Gold INR per gram      : GC=F x USDINR / 31.1035   (fetched with the rest, not read from the saved price)
+  Nifty 50 level         : Yahoo ^NSEI
+
+  All of it is fetched in one moment at Regen Bands and stored as one snapshot.
+  The week count includes the current week at the live price: 199 completed weekly
+  closes + the CMP = the 200 (and 51 + the CMP = the 52). Closes are plain `close`,
+  never adjusted.
 
 GUARDS
   < 200 GOLDBEES weekly closes        -> fail, no output
   d outside -40% .. +120%             -> fail
   ratio outside 1.23 .. 5.22          -> fail
-  price data > 3 trading days old     -> fail
-  |GOLDCASE CMP / iNAV - 1| > 0.5%    -> no tranche prices shown, retry next session
+  price data > 3 trading days old     -> fail   (either fund's last price time; weekdays, holidays not known)
+  GOLDCASE / GOLDBEES price ratio     -> fail, retry next session
+    moves > 0.5% from the median of the last 4 weekly closes' ratio
+  A failed guard writes nothing: the last good bands stay.
+
+  The pair check stands in for an iNAV premium test. The band formula prices
+  GOLDCASE from GOLDBEES' trend, so what must hold is that the two funds agree with
+  each other; they track the same gold and their ratio moves only with fees, so a
+  jump means one of them is off its NAV. iNAV has no free source (Yahoo carries none;
+  NSE blocks server fetches).
 
 STEP 1 — ZONE (trend from GOLDBEES, bands on GOLDCASE)
   MA200w = average of last 200 GOLDBEES weekly closes
@@ -563,6 +576,11 @@ STEP 1 — ZONE (trend from GOLDBEES, bands on GOLDCASE)
   TRIM        d >  50%
 
   MID runs from buyHigh up to trim; there is no separate caution zone.
+
+  Between regens the zone is the live GOLDCASE price against the stored buyLow /
+  buyHigh / trim (the same rupee-band test stocks use); the signal and the MID buy
+  path read the Nifty, gold per gram, GOLDBEES CMP and 52-week high stored with the
+  bands. `lib/gold-bands.ts` is the implementation.
 
 STEP 2 — SIGNAL (Nifty-to-gold ratio, futures basis)
   ratio = Nifty50 / gold_INR_per_gram
