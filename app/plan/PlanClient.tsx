@@ -145,6 +145,8 @@ function PlanTab({
   const [showPlanSheet, setShowPlanSheet] = useState(false)
   const [editingAlloc, setEditingAlloc] = useState<StockAllocation | null>(null)
   const [showAdd, setShowAdd] = useState(false)
+  /** The sleeve the Add sheet opens on (from tapping its Unassigned line); none for the Add to Plan row. */
+  const [addStart, setAddStart] = useState<Sleeve | undefined>(undefined)
   const [confirmClear, setConfirmClear] = useState(false)
   const [copying, setCopying] = useState(false)
   const sortedFYs = [...fiscalYears].sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime())
@@ -161,6 +163,8 @@ function PlanTab({
   const rowsTotal = (sleeve: Sleeve) => sleeveRowsTotal(allocations, sleeve)
   const sleeveAmount = (sleeve: Sleeve) => sleeveBudget(selectedFY, sleeve)
   const hasPPF = allocations.some(a => a.kind === 'ppf')
+  /** Gold instruments not in the plan yet: with none left, nothing can be added under Gold. */
+  const goldFree = GOLD_INSTRUMENTS.filter(i => !allocations.some(a => a.kind === 'gold' && a.symbol === GOLD_SYMBOL[i]))
 
   // Auto-apply prev FY carryover once the prev FY has ended, if not yet set
   useEffect(() => {
@@ -397,7 +401,7 @@ function PlanTab({
                         onEdit={() => setEditingAlloc(alloc)}
                       />
                     ))}
-                    {remainder && <RemainderRow line={remainder} />}
+                    {remainder && <RemainderRow line={remainder} onAdd={sleeve === 'gold' && goldFree.length === 0 ? undefined : () => { setAddStart(sleeve); setShowAdd(true) }} />}
                   </SleeveSection>
                 )
               })}
@@ -408,7 +412,7 @@ function PlanTab({
 
               {/* Add row */}
               {!confirmClear && (
-                <button onClick={() => setShowAdd(true)}
+                <button onClick={() => { setAddStart(undefined); setShowAdd(true) }}
                   className="w-full flex items-center gap-3 px-4 py-3.5 tap-row mt-5">
                   <div className="w-6 h-6 rounded-full bg-positive flex items-center justify-center flex-shrink-0">
                     <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="white" strokeWidth="2.5" strokeLinecap="round">
@@ -471,6 +475,7 @@ function PlanTab({
 
       {showAdd && selectedFY && (
         <AddToPlanSheet
+          start={addStart}
           hasPPF={hasPPF}
           fundCodes={new Set(allocations.filter(a => a.kind === 'mf').map(a => a.symbol))}
           equityTotal={rowsTotal('equity')}
@@ -746,7 +751,9 @@ function TypeControl({ options, value, onChange }: {
  * sheet changes: it is one component with one shell, so switching Type does not re-open (re-slide) the sheet.
  * A type with nothing left to add is not offered.
  */
-function AddToPlanSheet({ hasPPF, fundCodes, equityTotal, equityAmount, debtTotal, debtAmount, goldSymbols, goldTotal, goldAmount, spent, onClose, onAddStock, onAddPPF, onAddFund, onAddGold }: {
+function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, debtTotal, debtAmount, goldSymbols, goldTotal, goldAmount, spent, onClose, onAddStock, onAddPPF, onAddFund, onAddGold }: {
+  /** The sleeve to open on, with its free share as the starting %; none opens on Equity at 10%. */
+  start?: Sleeve
   hasPPF: boolean
   /** AMFI scheme codes already in this FY's plan. */
   fundCodes: Set<string>
@@ -770,14 +777,14 @@ function AddToPlanSheet({ hasPPF, fundCodes, equityTotal, equityAmount, debtTota
 }) {
   const goldFree = GOLD_INSTRUMENTS.filter(i => !goldSymbols.has(GOLD_SYMBOL[i]))
   const types: AddType[] = goldFree.length > 0 ? ['equity', 'debt', 'gold'] : ['equity', 'debt']
-  const [type, setType]         = useState<AddType>('equity')
+  const [type, setType]         = useState<AddType>(start && types.includes(start) ? start : 'equity')
   const [switched, setSwitched] = useState(false)   // the symbol field only grabs focus when the sheet opens, not on a Type switch
   const isDebt = type === 'debt'
   const isGold = type === 'gold'
 
   // Equity: a stock
   const [symbol, setSymbol]     = useState('')
-  const [pct, setPct]           = useState(10)
+  const [pct, setPct]           = useState(start === 'equity' ? Math.max(0.1, round1(Math.min(100, 100 - equityTotal))) : 10)
   const [category, setCategory] = useState<StockCategory>('Cap-Light Infra')
   const [market, setMarket]     = useState<'IND' | 'Other'>('IND')
   const [yahoo, setYahoo]       = useState('')
@@ -789,11 +796,11 @@ function AddToPlanSheet({ hasPPF, fundCodes, equityTotal, equityAmount, debtTota
   const [fund, setFund]         = useState<MfSchemeResult | null>(null)
   const isFund = isDebt && (hasPPF || instrument === 'fund')
   const debtMax = round1(Math.min(100, Math.max(0, 100 - debtTotal)))
-  const [ppfPct, setPPFPct]     = useState(Math.min(10, debtMax))
+  const [ppfPct, setPPFPct]     = useState(start === 'debt' ? debtMax : Math.min(10, debtMax))
   // Gold: an SGB or an ETF row, whichever is not in the plan yet
   const [goldInstrument, setGoldInstrument] = useState<GoldInstrument>(goldFree[0] ?? 'sgb')
   const goldMax = round1(Math.min(100, Math.max(0, 100 - goldTotal)))
-  const [goldPct, setGoldPct]   = useState(Math.min(10, goldMax))
+  const [goldPct, setGoldPct]   = useState(start === 'gold' ? goldMax : Math.min(10, goldMax))
 
   const [saving, setSaving]     = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
