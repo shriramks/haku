@@ -7,22 +7,26 @@ import { usePersistedState } from '@/lib/use-persisted-state'
 import { SLEEVE_LABEL, type Sleeve } from '@/lib/sleeves'
 
 /**
- * The Plan screen's one grid — the same columns as Allocation: name | share (centred) | amount (right). Every
- * line of the screen (sleeve header, row, unassigned line, column heads) uses it, so shares and amounts line up
- * all the way down. A share is always its share of its parent: a sleeve of the pool, a row of its sleeve.
+ * The Plan screen's one grid: name | share (centred) | invested | left (right). Every line of the screen (sleeve
+ * header, row, unassigned line, column heads) uses it, so the figures line up all the way down. A share is always
+ * its share of its parent: a sleeve of the pool, a row of its sleeve.
  */
-export const PLAN_COLS = '1.4fr 1fr 1.2fr'
+export const PLAN_COLS = '1.25fr 0.7fr 1fr 1fr'
 
 /**
  * A sleeve of the plan: one header that collapses its rows (the whole header is the target, caret rotating as a
- * disclosure triangle does). The split is edited in the Plan sheet, not here, so the share is plain text. A sleeve
- * with no rows has nothing to open and is not a button.
+ * disclosure triangle does). The split is edited in the Plan sheet, not here, so the share is plain text. Its
+ * Invested and Left are summed over its rows (as Allocation's section headers). A sleeve with no rows has nothing to
+ * open and is not a button.
  */
-export function SleeveSection({ sleeve, pct, amount, hasRows, children }: {
+export function SleeveSection({ sleeve, pct, invested, left, hasRows, children }: {
   sleeve: Sleeve
   /** The sleeve's % of the pool. */
   pct: number
-  amount: number
+  /** Net invested across the sleeve's rows. */
+  invested: number
+  /** What the sleeve's rows have left: their planned amounts minus `invested`. */
+  left: number
   hasRows: boolean
   children: ReactNode
 }) {
@@ -34,8 +38,9 @@ export function SleeveSection({ sleeve, pct, amount, hasRows, children }: {
     <>
       <span className="text-title-1 font-bold truncate" style={{ color: 'var(--text-primary)' }}>{SLEEVE_LABEL[sleeve]}</span>
       <span className="text-center text-title-1 font-bold tabnum" style={{ color: 'var(--text-primary)' }}>{trimPct(pct)}%</span>
+      <span className="text-right text-headline font-medium tabnum" style={{ color: 'var(--text-2)' }}><Num amount={invested} /></span>
       <span className="flex items-center justify-end gap-1">
-        <span className="text-title-1 font-bold tabnum" style={{ color: 'var(--text-primary)' }}><Num amount={amount} /></span>
+        <span className="text-headline font-bold tabnum" style={{ color: left < 0 ? 'var(--c-negative)' : 'var(--text-primary)' }}><Num amount={left} signed={left < 0} /></span>
         {hasRows
           ? <ChevronRightIcon className={`w-4 h-4 flex-shrink-0 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} style={{ color: 'var(--text-muted)' }} />
           : <span className="w-4 h-4 flex-shrink-0" />}

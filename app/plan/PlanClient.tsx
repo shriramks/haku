@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 
 
 import { useRouter } from 'next/navigation'
@@ -10,8 +10,8 @@ import { DEFAULT_CATEGORY, ALL_CATEGORIES, type FiscalYear, type StockAllocation
 import { SLEEVES, SLEEVE_LABEL, PPF_SYMBOL, GOLD_INSTRUMENTS, GOLD_SYMBOL, GOLD_LABEL, allocSleeve, sleevePct, sleeveBudget, rowBudget, round1, pctStep, remainderLine, type Sleeve, type GoldInstrument } from '@/lib/sleeves'
 import { SleeveSection, PLAN_COLS } from './SleeveSection'
 import { PlanRow, RemainderRow } from './PlanRow'
-import { PlanEditView } from './PlanEditView'
-import { startDraft, draftRows, draftChanges, isDirty, draftSleeveTotal, type PlanDraft, type DraftAdd } from '@/lib/plan-draft'
+import { PlanSheet, type PlanSave } from './PlanSheet'
+import { planChanges, sleeveRowsTotal, type PlanChanges } from '@/lib/plan-save'
 import { PlanFigures } from './PlanFigures'
 import { FundPicker } from './FundPicker'
 import { fundDisplayName } from '@/lib/fund-name'
@@ -142,12 +142,7 @@ function PlanTab({
   onFYChange: (patch: Partial<FiscalYear>) => void
   onDeleteFY: () => void
 }) {
-  // Edit mode (#194): a draft of the whole plan, saved together by Done. `null` outside Edit mode.
-  const [draft, setDraft] = useState<PlanDraft | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const tempSeq = useRef(0)
-  const editing = draft !== null
+  const [showPlanSheet, setShowPlanSheet] = useState(false)
   const [editingAlloc, setEditingAlloc] = useState<StockAllocation | null>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
@@ -159,18 +154,13 @@ function PlanTab({
   const unallocCarryover = selectedFY?.unallocated_carryover_inr ?? 0
   const effectiveBudget = totalBudget + unallocCarryover
 
-  // While editing, every figure on the screen comes from the draft; otherwise from the saved plan.
-  const shownRows = draft ? draftRows(draft, allocations) : allocations
-  const shownFY = draft && selectedFY
-    ? { ...selectedFY, total_budget_inr: draft.budget, equity_pct: draft.sleeves.equity, debt_pct: draft.sleeves.debt, gold_pct: draft.sleeves.gold }
-    : selectedFY
   // A sleeve's rows, largest first; a row's % is of its sleeve (lib/sleeves.ts).
-  const rowsOf = (sleeve: Sleeve) => shownRows
+  const rowsOf = (sleeve: Sleeve) => allocations
     .filter(a => allocSleeve(a.kind) === sleeve)
     .sort((a, b) => b.allocation_pct - a.allocation_pct || a.symbol.localeCompare(b.symbol))
-  const rowsTotal = (sleeve: Sleeve) => draftSleeveTotal(shownRows, sleeve)
-  const sleeveAmount = (sleeve: Sleeve) => sleeveBudget(shownFY, sleeve)
-  const hasPPF = shownRows.some(a => a.kind === 'ppf')
+  const rowsTotal = (sleeve: Sleeve) => sleeveRowsTotal(allocations, sleeve)
+  const sleeveAmount = (sleeve: Sleeve) => sleeveBudget(selectedFY, sleeve)
+  const hasPPF = allocations.some(a => a.kind === 'ppf')
 
   // Auto-apply prev FY carryover once the prev FY has ended, if not yet set
   useEffect(() => {
@@ -185,27 +175,28 @@ function PlanTab({
     })
   }, [prevFY?.id, selectedFY?.id])
 
-  function startEdit() {
-    if (!selectedFY) return
-    setSaveError(null)
-    setDraft(startDraft(selectedFY, allocations))
-  }
-
-  function cancelEdit() { setDraft(null); setSaveError(null) }
-
-  /** Done: one save of the whole draft. A refusal keeps Edit mode open with the reason; nothing was written. */
-  async function finishEdit() {
-    if (!selectedFY || !draft) return
-    if (!isDirty(draft, selectedFY, allocations)) { cancelEdit(); return }
-    setSaving(true)
-    setSaveError(null)
-    const changes = draftChanges(draft, selectedFY, allocations)
+  /**
+   * Every change to the pool or to a row's share is one `savePlan` (one database transaction: all or none). Returns the
+   * reason it was refused, to show in the sheet that asked, or null once saved.
+   */
+  async function save(change: { pool?: PlanSave; updates?: PlanChanges['updates']; adds?: PlanChanges['adds'] }): Promise<string | null> {
+    if (!selectedFY) return null
+    const changes = planChanges(selectedFY, change)
     const res = await savePlan(changes)
-    setSaving(false)
-    if ('error' in res) { setSaveError(res.error); return }
+    if ('error' in res) return res.error
     onAllocationsChange(res.rows)
     onFYChange({ total_budget_inr: changes.total_budget_inr, equity_pct: changes.equity_pct, debt_pct: changes.debt_pct, gold_pct: changes.gold_pct })
-    setDraft(null)
+    return null
+  }
+
+  async function savePool(pool: PlanSave): Promise<string | null> {
+    const err = await save({ pool })
+    if (!err) setShowPlanSheet(false)
+    return err
+  }
+
+  async function updateAllocPct(alloc: StockAllocation, pct: number): Promise<string | null> {
+    return save({ updates: [{ id: alloc.id, pct }] })
   }
 
   async function updateAllocCategory(alloc: StockAllocation, category: StockCategory) {
@@ -220,42 +211,39 @@ function PlanTab({
     onAllocationsChange(allocations.filter(a => a.id !== alloc.id))
   }
 
-  /** Puts a row into the draft (it is stored on Done). Returns an error to show in the Add sheet, or null once added. */
-  function addToDraft(row: Omit<DraftAdd, 'tempId'>): string | null {
-    if (!draft) return null
-    if (draftRows(draft, allocations).some(r => r.symbol.toUpperCase() === row.symbol.toUpperCase())) return 'Already in the plan'
-    setDraft({ ...draft, added: [...draft.added, { ...row, tempId: `new:${tempSeq.current++}` }] })
-    setShowAdd(false)
-    return null
+  /** Adds a row, stored at once. Returns an error to show in the Add sheet, or null once added. */
+  async function addRow(row: PlanChanges['adds'][number]): Promise<string | null> {
+    if (allocations.some(r => r.symbol.toUpperCase() === row.symbol.toUpperCase())) return 'Already in the plan'
+    const err = await save({ adds: [row] })
+    if (!err) setShowAdd(false)
+    return err
   }
 
   async function addStock(symbol: string, category: StockCategory, pct: number, yahooSymbol: string | null): Promise<string | null> {
     const sym = symbol.toUpperCase()
     let exchange = 'NSE'
-    let name: string | undefined
     if (yahooSymbol) {
       // Overseas: the server confirms the ticker with Yahoo and writes the shared master row first.
       const reg = await registerInstrument(sym, yahooSymbol)
       if (!reg.exchange) return reg.error ?? 'Could not add the instrument'
       exchange = reg.exchange
-      name = reg.name || undefined
     }
-    return addToDraft({ symbol: sym, exchange, kind: 'stock', category, pct, name })
+    return addRow({ symbol: sym, exchange, kind: 'stock', category, pct })
   }
 
   /** The PPF row: one per FY, symbol `PPF`, a share of the Debt sleeve. */
   async function addPPF(pct: number): Promise<string | null> {
-    return addToDraft({ symbol: PPF_SYMBOL, exchange: 'PPF', kind: 'ppf', category: '', pct })
+    return addRow({ symbol: PPF_SYMBOL, exchange: 'PPF', kind: 'ppf', category: '', pct })
   }
 
   /** A debt / arbitrage fund row: symbol is the AMFI scheme code, a share of the Debt sleeve. */
   async function addFund(scheme: MfSchemeResult, pct: number): Promise<string | null> {
-    return addToDraft({ symbol: scheme.code, exchange: 'AMFI', kind: 'mf', category: '', pct, name: fundDisplayName(scheme.name) })
+    return addRow({ symbol: scheme.code, exchange: 'AMFI', kind: 'mf', category: '', pct })
   }
 
   /** A gold row: symbol is `SGB` or `GOLDCASE` (listed on NSE), a share of the Gold sleeve. */
   async function addGold(instrument: GoldInstrument, pct: number): Promise<string | null> {
-    return addToDraft({ symbol: GOLD_SYMBOL[instrument], exchange: instrument === 'etf' ? 'NSE' : 'GOLD', kind: 'gold', category: '', pct })
+    return addRow({ symbol: GOLD_SYMBOL[instrument], exchange: instrument === 'etf' ? 'NSE' : 'GOLD', kind: 'gold', category: '', pct })
   }
 
   async function renameAllocSymbol(alloc: StockAllocation, newSymbol: string) {
@@ -316,13 +304,7 @@ function PlanTab({
 
   const editingSleeve = editingAlloc ? allocSleeve(editingAlloc.kind) : 'equity'
 
-  const headerControls = editing ? (
-    // Mid-edit nothing global is reachable: Cancel / Done replace the FY picker and the settings cog.
-    <div className="flex items-center gap-4">
-      <button onClick={cancelEdit} disabled={saving} className="text-accent text-headline disabled:opacity-40" style={{ minHeight: 44 }}>Cancel</button>
-      <Button variant="secondary" onClick={finishEdit} loading={saving} style={{ minHeight: 44 }}>Done</Button>
-    </div>
-  ) : (
+  const headerControls = (
     <div className="flex items-center gap-2">
       <FYPicker fiscalYears={fiscalYears} selectedFY={selectedFY} onSelect={onSwitchFY} onNew={onNewPlan} />
       <UserMenu />
@@ -363,65 +345,55 @@ function PlanTab({
       {selectedFY ? (
         <>
           {/* Plan line: the pool in one line. The middle says what it is made of; Edit, at the trailing end, is the cue and
-              the whole line is the target. Hidden in Edit mode, where the Budget field takes its place. */}
-          {!editing && (
-            <div className="pt-2">
-              <button onClick={startEdit}
-                className="w-full grid px-4 tap-row text-left" style={{ gridTemplateColumns: 'auto 1fr auto auto', columnGap: 12, minHeight: 56, alignItems: 'baseline', alignContent: 'center' }}>
-                <span className="text-title-1 font-bold">Plan</span>
-                <span className="text-body tabnum truncate" style={{ color: 'var(--text-2)' }}>
-                  {unallocCarryover !== 0 && prevFY && (
-                    <><Num amount={totalBudget} /> {unallocCarryover < 0 ? '−' : '+'} carryover <Num amount={Math.abs(unallocCarryover)} /></>
-                  )}
-                </span>
-                <span className="text-title-1 font-bold tabnum"><Num amount={effectiveBudget} /></span>
-                <span className="text-headline font-semibold text-accent">Edit</span>
-              </button>
-            </div>
-          )}
+              the whole line is the target. It opens the Plan sheet (budget and split). */}
+          <div className="pt-2">
+            <button onClick={() => setShowPlanSheet(true)}
+              className="w-full grid px-4 tap-row text-left" style={{ gridTemplateColumns: 'auto 1fr auto auto', columnGap: 12, minHeight: 56, alignItems: 'baseline', alignContent: 'center' }}>
+              <span className="text-title-1 font-bold">Plan</span>
+              <span className="text-body tabnum truncate" style={{ color: 'var(--text-2)' }}>
+                {unallocCarryover !== 0 && prevFY && (
+                  <><Num amount={totalBudget} /> {unallocCarryover < 0 ? '−' : '+'} carryover <Num amount={Math.abs(unallocCarryover)} /></>
+                )}
+              </span>
+              <span className="text-title-1 font-bold tabnum"><Num amount={effectiveBudget} /></span>
+              <span className="text-headline font-semibold text-accent">Edit</span>
+            </button>
+          </div>
 
           {loading ? (
             <div className="flex justify-center py-12">
               <LoadingSpinner />
             </div>
-          ) : editing && draft ? (
-            <PlanEditView
-              fy={selectedFY}
-              prevFYLabel={prevFY?.label}
-              fyHasTxns={fyHasTxns}
-              draft={draft}
-              rows={shownRows}
-              error={saveError}
-              onDraft={setDraft}
-              onAdd={() => setShowAdd(true)}
-              onRemoveAdded={id => setDraft({ ...draft, added: draft.added.filter(a => a.tempId !== id) })}
-              onDeleteFY={() => { cancelEdit(); onDeleteFY() }}
-            />
           ) : (
             <div>
               {/* Column heads — the same grid as every line below */}
               <div className="grid px-4 pt-3" style={{ gridTemplateColumns: PLAN_COLS }}>
                 <span />
                 <span className="label-field text-center">Share</span>
-                <span className="label-field text-right" style={{ paddingRight: 20 }}>Amount</span>
+                <span className="label-field text-right">Invested</span>
+                <span className="label-field text-right" style={{ paddingRight: 20 }}>Left</span>
               </div>
               {SLEEVES.map(sleeve => {
                 const rows = rowsOf(sleeve)
                 const amount = sleeveAmount(sleeve)
                 const pct = sleevePct(selectedFY, sleeve)
                 const remainder = pct > 0 ? remainderLine(rowsTotal(sleeve), amount) : null
+                const invested = rows.reduce((sum, a) => sum + (spent[a.symbol] ?? 0), 0)
+                const left = rows.reduce((sum, a) => sum + rowBudget(a.allocation_pct, amount) - (spent[a.symbol] ?? 0), 0)
                 return (
                   <SleeveSection
                     key={sleeve}
                     sleeve={sleeve}
                     pct={pct}
-                    amount={amount}
+                    invested={invested}
+                    left={left}
                     hasRows={rows.length > 0}>
                     {rows.map(alloc => (
                       <PlanRow
                         key={alloc.id}
                         alloc={alloc}
                         budget={rowBudget(alloc.allocation_pct, amount)}
+                        invested={spent[alloc.symbol] ?? 0}
                         onEdit={() => setEditingAlloc(alloc)}
                       />
                     ))}
@@ -434,9 +406,22 @@ function PlanTab({
                 return poolRemainder ? <div className="pt-2"><RemainderRow line={poolRemainder} /></div> : null
               })()}
 
+              {/* Add row */}
+              {!confirmClear && (
+                <button onClick={() => setShowAdd(true)}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 tap-row mt-5">
+                  <div className="w-6 h-6 rounded-full bg-positive flex items-center justify-center flex-shrink-0">
+                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="white" strokeWidth="2.5" strokeLinecap="round">
+                      <path d="M12 4v16m8-8H4"/>
+                    </svg>
+                  </div>
+                  <span className="text-body text-accent">Add to Plan</span>
+                </button>
+              )}
+
               {/* Footer rows — Export + Clear All */}
               {allocations.length > 0 && (
-                <div className="mt-8">
+                <div className="mt-4">
                   <button
                     onClick={async () => {
                       const text = planText()
@@ -487,12 +472,12 @@ function PlanTab({
       {showAdd && selectedFY && (
         <AddToPlanSheet
           hasPPF={hasPPF}
-          fundCodes={new Set(shownRows.filter(a => a.kind === 'mf').map(a => a.symbol))}
+          fundCodes={new Set(allocations.filter(a => a.kind === 'mf').map(a => a.symbol))}
           equityTotal={rowsTotal('equity')}
           equityAmount={sleeveAmount('equity')}
           debtTotal={rowsTotal('debt')}
           debtAmount={sleeveAmount('debt')}
-          goldSymbols={new Set(shownRows.filter(a => a.kind === 'gold').map(a => a.symbol))}
+          goldSymbols={new Set(allocations.filter(a => a.kind === 'gold').map(a => a.symbol))}
           goldTotal={rowsTotal('gold')}
           goldAmount={sleeveAmount('gold')}
           spent={spent}
@@ -504,12 +489,26 @@ function PlanTab({
         />
       )}
 
+      {showPlanSheet && selectedFY && (
+        <PlanSheet
+          fy={selectedFY}
+          fyHasTxns={fyHasTxns}
+          prevFYLabel={prevFY?.label}
+          onClose={() => setShowPlanSheet(false)}
+          onSave={savePool}
+          onDeleteFY={() => { setShowPlanSheet(false); onDeleteFY() }}
+        />
+      )}
+
       {editingAlloc && (
         <StockEditSheet
           alloc={editingAlloc}
+          sleeve={editingSleeve}
           totalBudget={sleeveAmount(editingSleeve)}
+          totalPct={rowsTotal(editingSleeve)}
           invested={spent[editingAlloc.symbol] ?? 0}
           onClose={() => setEditingAlloc(null)}
+          onSave={async pct => { const err = await updateAllocPct(editingAlloc, pct); if (!err) setEditingAlloc(null); return err }}
           onCategoryChange={async (cat) => { await updateAllocCategory(editingAlloc, cat); setEditingAlloc({ ...editingAlloc, category: cat }) }}
           onRemove={async () => { await removeAlloc(editingAlloc); setEditingAlloc(null) }}
           onRename={async (newSym) => { await renameAllocSymbol(editingAlloc, newSym) }}
@@ -521,25 +520,43 @@ function PlanTab({
 
 // ── Stock edit sheet ──────────────────────────────────────────────────────────
 
-function StockEditSheet({ alloc, totalBudget, invested, onClose, onCategoryChange, onRemove, onRename }: {
+function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, invested, onClose, onSave, onCategoryChange, onRemove, onRename }: {
   alloc: StockAllocation
-  /** The amount of the sleeve the row sits in. */
+  /** The sleeve the row sits in: its amount is `totalBudget`, and `totalPct` is the sum of its rows' %. */
+  sleeve: Sleeve
   totalBudget: number
+  totalPct: number
   /** Net invested in this stock this FY (`spent`). */
   invested: number
   onClose: () => void
+  /** Resolves to the reason a save was refused, or null once saved. */
+  onSave: (pct: number) => Promise<string | null>
   onCategoryChange: (cat: StockCategory) => Promise<void>
   onRemove: () => Promise<void>
   onRename: (newSymbol: string) => Promise<void>
 }) {
+  const [pct, setPct] = useState(alloc.allocation_pct)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [newSymbol, setNewSymbol] = useState(alloc.symbol)
   const [renameSaving, setRenameSaving] = useState(false)
 
-  // The share is set in Plan's Edit mode; here the row's planned amount is read-only context.
-  const planned = (alloc.allocation_pct / 100) * totalBudget
+  const sliderMax  = round1(Math.min(100, 100 - totalPct + alloc.allocation_pct))
+  const wasBudget  = (alloc.allocation_pct / 100) * totalBudget
+  const nowBudget  = (pct / 100) * totalBudget
+  const nowPlanPct = round1(totalPct - alloc.allocation_pct + pct)
+
+  async function handleSave() {
+    if (pct <= 0) return
+    setSaving(true)
+    setError(null)
+    const err = await onSave(pct)
+    if (err) setError(err)
+    setSaving(false)
+  }
 
   async function handleRemove() {
     setRemoving(true)
@@ -571,14 +588,33 @@ function StockEditSheet({ alloc, totalBudget, invested, onClose, onCategoryChang
           )}
         </div>
       }
-      left={<span style={{ display: 'block', width: 44 }} />}
-      right={<Button variant="secondary" onClick={onClose} style={{ minHeight: 44 }}>Done</Button>}>
+      left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
+      right={<Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>}>
 
-        <PlanFigures rows={[
-          { label: 'Planned',  now: { amount: planned } },
-          { label: 'Invested', now: { amount: invested } },
-          { label: 'Left',     now: { amount: planned - invested }, tone: true },
+        {/* % stepper → slider → figures */}
+        <div className="px-5 pt-5 pb-2 text-center">
+          <Stepper value={pct} min={0.1} max={sliderMax} step={0.1} onChange={setPct} suffix="%" />
+          <div className="mt-4 px-1">
+            <input
+              type="range" min={0} max={sliderMax} step={pctStep(sliderMax)}
+              value={pct} aria-label="Share"
+              onChange={e => setPct(parseFloat(e.target.value))}
+              className="w-full accent-accent"
+              style={{ height: 4 }}
+            />
+            <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-faint)' }}>
+              <span>0%</span>
+              <span>{trimPct(sliderMax)}% max</span>
+            </div>
+          </div>
+        </div>
+        <PlanFigures withWas rows={[
+          { label: 'Planned',   was: { amount: wasBudget }, now: { amount: nowBudget } },
+          { label: 'Invested',  now: { amount: invested } },
+          { label: 'Left',      was: { amount: wasBudget - invested }, now: { amount: nowBudget - invested }, tone: true },
+          { label: `${SLEEVE_LABEL[sleeve]} total`, now: { pct: nowPlanPct }, gap: true, tone: true },
         ]} />
+        {error && <div className="px-5 py-2"><p className="text-body text-negative">{error}</p></div>}
 
         {/* Category picker (stocks only) */}
         {alloc.kind === 'stock' && <div className="flex items-center justify-between px-5 py-4">

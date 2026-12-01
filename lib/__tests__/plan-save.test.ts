@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { startDraft, draftChanges, isDirty, draftRows, draftSleeveTotal, validateChanges, type PlanDraft } from '../plan-draft'
+import { planChanges, sleeveRowsTotal, validateChanges } from '../plan-save'
 import type { FiscalYear, StockAllocation } from '../types'
 
 const FY: FiscalYear = {
@@ -12,37 +12,35 @@ const row = (id: string, symbol: string, pct: number, kind: StockAllocation['kin
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const ROWS = [row(A, 'INFY', 25), row(B, 'NIFTYBEES', 15), row(C, 'PPF', 50, 'ppf')]
 
-describe('draft', () => {
-  it('starts equal to the saved plan, so it is not dirty', () => {
-    const d = startDraft(FY, ROWS)
-    expect(d).toEqual({ budget: 800_000, sleeves: { equity: 70, debt: 20, gold: 10 }, rows: { [A]: 25, [B]: 15, [C]: 50 }, added: [] })
-    expect(isDirty(d, FY, ROWS)).toBe(false)
+describe('planChanges', () => {
+  it('with no change, sends the FY as saved and nothing else', () => {
+    expect(planChanges(FY)).toEqual({ fyId: FY.id, total_budget_inr: 800_000, equity_pct: 70, debt_pct: 20, gold_pct: 10, updates: [], adds: [] })
   })
-
-  it('sends only the rows whose share moved', () => {
-    const d: PlanDraft = { ...startDraft(FY, ROWS), rows: { [A]: 30, [B]: 15, [C]: 50 } }
-    expect(draftChanges(d, FY, ROWS).updates).toEqual([{ id: A, pct: 30 }])
-    expect(isDirty(d, FY, ROWS)).toBe(true)
+  it('a pool change replaces the budget and split', () => {
+    const c = planChanges(FY, { pool: { total_budget_inr: 900_000, equity_pct: 60, debt_pct: 30, gold_pct: 10 } })
+    expect([c.total_budget_inr, c.equity_pct, c.debt_pct, c.gold_pct]).toEqual([900_000, 60, 30, 10])
   })
-
-  it('is dirty when only the budget, a split or an added row changes', () => {
-    const base = startDraft(FY, ROWS)
-    expect(isDirty({ ...base, budget: 900_000 }, FY, ROWS)).toBe(true)
-    expect(isDirty({ ...base, sleeves: { ...base.sleeves, gold: 5 } }, FY, ROWS)).toBe(true)
-    expect(isDirty({ ...base, added: [{ tempId: 't1', symbol: 'TCS', exchange: 'NSE', kind: 'stock', category: 'c', pct: 5 }] }, FY, ROWS)).toBe(true)
+  it('a row change keeps the pool as saved', () => {
+    const c = planChanges(FY, { updates: [{ id: A, pct: 30 }] })
+    expect(c.updates).toEqual([{ id: A, pct: 30 }])
+    expect([c.total_budget_inr, c.equity_pct, c.debt_pct, c.gold_pct]).toEqual([800_000, 70, 20, 10])
   })
+  it('an FY with no split set is all Equity', () => {
+    const c = planChanges({ ...FY, equity_pct: undefined as unknown as number, debt_pct: undefined as unknown as number, gold_pct: undefined as unknown as number })
+    expect([c.equity_pct, c.debt_pct, c.gold_pct]).toEqual([100, 0, 0])
+  })
+})
 
-  it('lists saved rows with draft shares, then added rows under their temp id', () => {
-    const d: PlanDraft = { ...startDraft(FY, ROWS), rows: { [A]: 30, [B]: 15, [C]: 50 }, added: [{ tempId: 't1', symbol: 'TCS', exchange: 'NSE', kind: 'stock', category: 'c', pct: 5 }] }
-    const rows = draftRows(d, ROWS)
-    expect(rows.map(r => [r.id, r.allocation_pct])).toEqual([[A, 30], [B, 15], [C, 50], ['t1', 5]])
-    expect(draftSleeveTotal(rows, 'equity')).toBe(50)
-    expect(draftSleeveTotal(rows, 'debt')).toBe(50)
+describe('sleeveRowsTotal', () => {
+  it('sums a sleeve\'s row shares', () => {
+    expect(sleeveRowsTotal(ROWS, 'equity')).toBe(40)
+    expect(sleeveRowsTotal(ROWS, 'debt')).toBe(50)
+    expect(sleeveRowsTotal(ROWS, 'gold')).toBe(0)
   })
 })
 
 describe('validateChanges', () => {
-  const ok = () => draftChanges(startDraft(FY, ROWS), FY, ROWS)
+  const ok = () => planChanges(FY)
   it('accepts an unchanged plan and a split over 100', () => {
     expect(validateChanges(ok())).toBeNull()
     expect(validateChanges({ ...ok(), equity_pct: 120 })).toBeNull()

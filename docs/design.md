@@ -336,19 +336,20 @@ Alignment: context-dependent
 ```
 
 ### PlanFigures (row sheet / Add sheet)
-- Rows of label (body, `--text-2`) + one right-aligned `Num align` column, 84px, `--text-primary`; no column heads. A `gap` row (the sleeve total in Add) starts its own group after a small gap. The row sheet shows Planned / Invested / Left, read-only: the share itself is set in Plan's Edit mode.
-- Left is `--c-positive` / `--c-negative` by sign; no ₹ anywhere, no line under the hero %.
+- Rows of label (body, `--text-2`) + right-aligned `Num align` columns, 84px each: **Was** (`--text-muted`) and **Now** (`--text-primary`), with `.label-field` column heads. A value that cannot change in the sheet (Invested, the sleeve total) leaves Was empty. The sleeve total starts its own group after a small gap. Add has the Now column only, no heads.
+- Left is `--c-positive` / `--c-negative` by sign, with a `−` when negative; no ₹ anywhere, no line under the hero %.
 
 ### SleeveSection (Plan: `app/plan/SleeveSection.tsx`, `PlanRow.tsx`)
 ```
-Heads   :                                  Share      Amount          (label-field)
-Header  : Name (title-1 bold)         N% (title-1 bold)   amount (title-1 bold)  [caret]
-Row     : Name (headline bold)        N% (headline semibold, accent)   amount (headline, --text-2)  [slot]
-Remainder: Unassigned (body, --text-2)   N%      amount        — or "Over" in --c-negative with signed values
+Heads   :                          Share    Invested      Left          (label-field)
+Header  : Name (title-1 bold)   N% (title-1 bold)   invested (headline, --text-2)   left (headline bold)  [caret]
+Row     : Name (headline bold)  N% (headline semibold, accent)   invested (headline, --text-2)   left (headline)  [slot]
+Remainder: Unassigned (body, --text-2)   N%      (empty)      amount     — or "Over" in --c-negative with signed values
 ```
-- **One grid for every line:** `PLAN_COLS = 1.4fr 1fr 1.2fr`, the Allocation screen's columns — name left, share centred, amount right. The columns spread across the width (the middle is not left empty) and shares and amounts line up from the heads down through every row. A share is always its share of its parent.
-- **One line per row.** No company-name subtitle, no per-row carryover split; a row that needs a second line has too many facts. The blue share is what you set; the muted amount is the result.
-- **Header = one button, min 44px:** the whole header (name, share, amount, caret) collapses and expands, as Allocation's section headers do (`aria-expanded`). The share is plain text, not accent: shares are set in Edit mode, and accent means tappable. A sleeve with no rows is not a button (nothing to open) and shows no caret. The caret sits in the 16px slot rows leave after their amount, so header and row amounts end on one line.
+- **One grid for every line:** `PLAN_COLS = 1.25fr 0.7fr 1fr 1fr` — name left, share centred, invested and left right-aligned. The figures line up from the heads down through every row. A share is always its share of its parent. A row's planned amount is not on the line (it is in the row sheet).
+- **One line per row.** No company-name subtitle, no per-row carryover split; a row that needs a second line has too many facts. The blue share is what you set; Invested and Left are the result.
+- **Left** is `--text-primary`, `--c-negative` with a `−` when negative. A row with nothing planned (its sleeve is at 0%) reads **No funds** in `--c-negative` instead of a figure, so a row with no money behind it never looks like a normal one. A sleeve header's Invested and Left are the sums over its rows.
+- **Header = one button, min 44px:** the whole header (name, share, invested, left, caret) collapses and expands, as Allocation's section headers do (`aria-expanded`). The share is plain text, not accent: the split is set in the Plan sheet, and accent means tappable. A sleeve with no rows is not a button (nothing to open) and shows no caret. The caret sits in the 16px slot rows leave after Left, so header and row figures end on one line.
 - **Free money is a line, not a badge** (a badge has no room next to a 19px name in a 130px column, and cannot show an amount): `Unassigned N%  amount` after a sleeve's rows, `Over −N%  −amount` in red, and the same for the pool after the sleeves. Nothing at exactly 100.
 - The caret is `ChevronRightIcon`, `--text-muted`, rotating 90° when open (150ms, as Portfolio's section headers). It is the **only** caret on the screen, so a caret always means collapse.
 - State is remembered per device in localStorage (`haku_plan_equity` / `_debt` / `_gold`).
@@ -358,13 +359,12 @@ Remainder: Unassigned (body, --text-2)   N%      amount        — or "Over" in 
 - Under Gold, the same Instrument control reads SGB | GOLDCASE and lists only the instruments not yet in the plan (absent when one is left). No search; the sheet goes straight to the shared % control and figures. A gold row's sheet title is SGB or GOLDCASE.
 
 ### Plan figure (Plan: top of the screen)
-One line, full width (min 56px), a grid `auto 1fr auto auto`: "Plan" (title-1 bold), `base + carryover N` in body `--text-2` (blank with no carryover; truncates), the pool amount (title-1 bold, `--text-primary`), and **Edit** (headline, semibold, accent) at the trailing end. Edit is the tap cue; the whole line is the target — never a small button around the text — and it enters Edit mode. There is no chevron: it does not push a screen. The page header is unchanged (title, FY picker, settings cog): Edit is on the Plan line, not in the header, because the header already carries two global controls and the cog keeps its place on every screen.
+One line, full width (min 56px), a grid `auto 1fr auto auto`: "Plan" (title-1 bold), `base + carryover N` in body `--text-2` (blank with no carryover; truncates), the pool amount (title-1 bold, `--text-primary`), and **Edit** (headline, semibold, accent) at the trailing end. Edit is the tap cue; the whole line is the target — never a small button around the text — and it opens the Plan sheet. There is no chevron: it opens a sheet, and a chevron means pushing a screen. The page header is unchanged (title, FY picker, settings cog): Edit is on the Plan line, not in the header, because the header already carries two global controls and the cog keeps its place on every screen. The Plan sheet is `app/plan/PlanSheet.tsx`.
 
-### Plan Edit mode (`app/plan/PlanEditView.tsx`, `components/PctStepper.tsx`, `lib/plan-draft.ts`)
-- **View is read-only.** Every share is plain text; the only accent on the screen is Edit (and Export Plan). Tapping a row opens its sheet (planned / invested / left, Category, Rename Ticker, Remove — no share).
-- **Edit mode is a form on a draft.** The header's FY picker and cog are replaced by **Cancel** (`text-accent`, headline) and **Done** (`Button` secondary): nothing global is reachable mid-edit, and Done stays in the sticky header while a long plan scrolls. The Plan line becomes a typed **Budget** field (`--bg-tertiary`, title-1 bold, right-aligned); carryover stays a read-out under it.
-- Each sleeve is its name (title-1 bold) and a `PctStepper`; each row under it is its name (headline bold) with its amount under it (subheadline, `--text-2`) and a `PctStepper`. A `PctStepper` is `−` / number / `+`: 44px round `--bg-tertiary` buttons, 1 point a tap, the number typed to the 0.1 (title-1 for a sleeve, headline for a row). Below the rows: the sleeve's Unassigned / Over line, then after the sleeves **Plan total** (red over 100), **Add to Plan**, and **Clear Plan** / **Delete Plan** (negative text, with a confirm). View keeps **Export Plan** and **Clear All**.
-- **Nothing is stored until Done.** A row added in Edit mode goes into the draft (shown with a Remove link until saved); Cancel discards everything, added rows included. A refused save keeps Edit mode open and shows the reason in `--c-negative` at the top.
+### Plan editing (#202)
+- **No modes.** The screen is always the same; nothing on it changes shape while editing, and the header keeps the FY picker and the cog. Every share is plain text; the accent on the screen is **Edit**, the row shares, **Add to Plan** and Export Plan.
+- Two `KeyboardSheet`s do the editing, each with Cancel left and Save right: the **Plan sheet** (budget, carryover read-out, a `−` / `%` / `+` stepper per sleeve with its amount, Plan total, Clear / Delete Plan) and the **row sheet** (share stepper and slider, figures, Category, Rename Ticker, Remove from Plan). Remove lives only in the row sheet: there is no swipe-to-remove, since a custom swipe fights iOS's vertical scroll and edge-swipe-back in a PWA.
+- A refused save keeps the sheet open and shows the reason in `--c-negative` under the figures.
 
 ### Gold inputs sheet (Stock Detail for GOLDCASE: `app/bands/[symbol]/GoldInputsSheet.tsx`)
 - A `BottomSheet` (no text field) opened from a **Gold inputs** row that takes the place of the stock-model rows on that screen (Risk Overlay, Snowball, Investability, Financials, Band Computation are absent for it). The row is body label `--text-2`, with the zone (Deep value / Buy / Mid / Trim zone) in `subheadline` `--text-faint` and a `›` before it opens.
