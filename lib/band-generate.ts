@@ -1,7 +1,8 @@
 import { deriveIndexEps, getIndexFeed, getIndexSource } from '@/lib/band-calculator'
 import type { BandResult } from '@/lib/band-calculator'
 import { fetchNseIndex } from '@/lib/nse'
-import { fetchCmp } from '@/lib/market-data'
+import { fetchCmp, fetchGoldPrice, fetchNiftyLevel, fetchWeeklyChart } from '@/lib/market-data'
+import { GOLD_TREND_YAHOO_SYMBOL, type GoldBands, type GoldInputs } from '@/lib/gold-bands'
 import { fetchSp500Pe } from '@/lib/multpl'
 import { ensureStocks } from '@/lib/stock-master'
 import type { StockCategory } from '@/lib/types'
@@ -174,5 +175,64 @@ export function buildFinancialsEditFields(edit: FinancialsEdit, now: string): Re
     roce_3yr_avg: edit.roce3yrAvg,
     mcap: edit.mcap,
     last_updated_at: now,
+  }
+}
+
+// ── Gold ETF (playbook Part E) ───────────────────────────────────────────────────────────────
+
+/**
+ * Everything Part E reads, fetched in one moment so the bands, CMP, Nifty and gold price stored together
+ * agree: GOLDBEES' weekly closes (trend), GOLDCASE's weekly closes and price, Nifty and gold per gram.
+ * Throws with the missing feed named.
+ */
+export async function fetchGoldInputs(symbol: string, userId: string): Promise<GoldInputs> {
+  const instrument = (await ensureStocks([symbol], {}, userId))?.[symbol]
+  if (!instrument) throw new Error(`No instrument master row for ${symbol}`)
+  const [trend, fund, nifty, gold] = await Promise.all([
+    fetchWeeklyChart(GOLD_TREND_YAHOO_SYMBOL, '5y'),
+    fetchWeeklyChart(instrument.yahooSymbol, '1y'),
+    fetchNiftyLevel(),
+    fetchGoldPrice(),
+  ])
+  if (!trend) throw new Error('No GOLDBEES price history')
+  if (!fund) throw new Error(`No ${symbol} price history`)
+  if (nifty == null) throw new Error('No Nifty 50 level')
+  if (!gold) throw new Error('No gold price')
+  return { trend, fund, nifty, goldPerGram: gold.pricePerGram, now: new Date() }
+}
+
+/**
+ * `buy_bands` upsert payload for a gold ETF row. The bands use the stock columns (the MID range runs from
+ * buyHigh to the trim price); the four trend inputs and Nifty are stored beside them so zone, signal and the
+ * MID buy path can be re-derived later without a fetch. Stock-only columns are left untouched.
+ */
+export function buildGoldBandsPayload(args: {
+  userId: string
+  symbol: string
+  bands: GoldBands
+  cmp: number
+  nifty: number
+  goldPerGram: number
+  now: string
+}): Record<string, unknown> {
+  const { userId, symbol, bands, cmp, nifty, goldPerGram, now } = args
+  return {
+    user_id: userId,
+    symbol,
+    anchor_type: 'PE',
+    index_level: nifty,
+    buy_low: bands.buyLow,
+    buy_high: bands.buyHigh,
+    mid_low: bands.buyHigh,
+    mid_high: bands.trim,
+    trim_price: bands.trim,
+    cmp,
+    trend_cmp: bands.trendCmp,
+    trend_ma200w: bands.ma200w,
+    trend_high_52w: bands.high52w,
+    gold_per_gram: goldPerGram,
+    notes: '',
+    last_updated_at: now,
+    generated_at: now,
   }
 }

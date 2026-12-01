@@ -82,6 +82,11 @@ export interface BuyBand {
   risk_multiplier?: number | null
   op_profit_cr?: number | null
   revenue_cr?: number | null
+  /** Gold ETF rows only (playbook Part E): the trend fund's CMP, 200-week average and 52-week high weekly close, and INR per gram. Nifty sits in `index_level`. */
+  trend_cmp?: number | null
+  trend_ma200w?: number | null
+  trend_high_52w?: number | null
+  gold_per_gram?: number | null
 }
 
 export interface BuyBandSnapshot {

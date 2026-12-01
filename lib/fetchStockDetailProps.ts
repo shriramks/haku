@@ -1,9 +1,9 @@
 import {
   getFiscalYears, getAllocations, getTransactions, getBuyBands, getBuyTranches,
   getCurrentFY, getAIKeyStatus, getTransactionsBySymbol, getInvestabilityForSymbol,
-  getLatestSnapshots, getStockPrices, getInrPerUnit,
+  getLatestSnapshots, getStockPrices, getInrPerUnit, getGoldEtfTransactions,
 } from './data'
-import { sleeveBudget } from './sleeves'
+import { sleeveBudget, allocSleeve, GOLD_BAND_SYMBOL } from './sleeves'
 import { getStocks } from './stock-master'
 import { computeStockRows, seqCost } from './compute'
 import type { FiscalYear, StockAllocation, BuyBand, BuyTranche, StockRow, Investability, Transaction, BuyBandSnapshot } from './types'
@@ -73,7 +73,9 @@ export async function fetchStockDetailProps(
         getInrPerUnit([symbol]),
       ])
 
-  const rows = computeStockRows(allocations, transactions, bands, sleeveBudget(fy, 'equity'), undefined, prices, inrRates)
+  // The gold ETF's buys are kept apart from the stock transactions (#197); this FY's count toward its row.
+  const goldEtfTxns = fy && symbol === GOLD_BAND_SYMBOL ? await getGoldEtfTransactions(fy.id) : []
+  const rows = computeStockRows(allocations, [...transactions, ...goldEtfTxns], bands, a => sleeveBudget(fy, allocSleeve(a.kind)), undefined, prices, inrRates)
   const fyRow = rows.find(r => r.symbol === symbol) ?? null
   const allTimePosition = seqCost(symbolTxns as Parameters<typeof seqCost>[0])
 

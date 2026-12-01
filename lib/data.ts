@@ -9,7 +9,7 @@ import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOv
 import { USDINR_PRICE_KEY, type FxRate } from './fx'
 import { getStocks } from './stock-master'
 import { spentBySymbol } from './compute'
-import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST, isGoldEtfSymbol } from './sleeves'
+import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST, isGoldEtfSymbol, GOLD_BAND_SYMBOL } from './sleeves'
 import { fundDisplayName } from './fund-name'
 import { inrPerUnit } from './trade-fx'
 
@@ -71,8 +71,9 @@ export const getFiscalYears = cachedUserScoped(
 )
 
 /**
- * A FY's STOCK allocations, largest first. Stock features (Bands, Stock Detail, tranches, prices) read this, so a
- * PPF or fund row can never reach them; the screens that show every row ask for `getPlanRows` explicitly.
+ * A FY's STOCK allocations, largest first, plus the gold ETF row (GOLDCASE, #199) — it has bands, buy levels and a
+ * price like a stock. Stock features (Bands, Stock Detail, tranches, prices) read this, so a PPF, fund or SGB row can
+ * never reach them; the screens that show every row ask for `getPlanRows` explicitly.
  */
 export const getAllocations = userScoped(
   [],
@@ -82,7 +83,7 @@ export const getAllocations = userScoped(
       .select('id, fy_id, symbol, exchange, kind, allocation_pct, category')
       .eq('user_id', userId)
       .eq('fy_id', fyId)
-      .eq('kind', 'stock')
+      .or(`kind.eq.stock,and(kind.eq.gold,symbol.eq.${GOLD_BAND_SYMBOL})`)
       .order('allocation_pct', { ascending: false })
     return data ?? []
   }
@@ -256,7 +257,7 @@ export const getBuyBands = cachedUserScoped(
   async (userId: string): Promise<BuyBand[]> => {
     const { data } = await createSupabaseServiceClient()
       .from('buy_bands')
-      .select('id, symbol, anchor_type, eps, pat_now, pat_3yr_ago, roce_3yr_avg, mcap, index_level, index_pe, buy_low, buy_high, mid_low, mid_high, trim_price, cmp, week_52_low, week_52_high, last_updated_at, generated_at, is_current, notes, risk_multiplier')
+      .select('id, symbol, anchor_type, eps, pat_now, pat_3yr_ago, roce_3yr_avg, mcap, index_level, index_pe, buy_low, buy_high, mid_low, mid_high, trim_price, cmp, week_52_low, week_52_high, last_updated_at, generated_at, is_current, notes, risk_multiplier, trend_cmp, trend_ma200w, trend_high_52w, gold_per_gram')
       .eq('user_id', userId)
       .order('generated_at', { ascending: false })
     return data ?? []

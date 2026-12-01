@@ -54,7 +54,7 @@ function makeQueryMock() {
   const chain = () => mock
   mock.select = chain
   mock.order = chain
-  mock.or = chain
+  mock.or = (expr: string) => { filterCalls.push(['or', expr]); return mock }
   mock.not = (col: string, op: string, val: string) => { filterCalls.push(['not', col, op, val]); return mock }
   mock.in = (col: string, val: string[]) => { filterCalls.push(['in', col, val]); return mock }
   mock.eq = (col: string, val: string) => { eqCalls.push([col, val]); return mock }
@@ -94,9 +94,9 @@ describe('data.ts — user_id isolation', () => {
     assertUserIdFilter()
   })
 
-  it('getAllocations is stock rows only, so a PPF or fund row can never reach a stock feature', async () => {
+  it('getAllocations is stock rows plus the GOLDCASE row, so a PPF, fund or SGB row can never reach a stock feature', async () => {
     await getAllocations('fy-1')
-    expect((queryMock._eqCalls as [string, string][])).toContainEqual(['kind', 'stock'])
+    expect(queryMock._filterCalls as unknown[][]).toContainEqual(['or', 'kind.eq.stock,and(kind.eq.gold,symbol.eq.GOLDCASE)'])
   })
 
   it('getPlanRows is every row: it does not narrow by kind', async () => {

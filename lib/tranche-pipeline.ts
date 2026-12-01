@@ -9,9 +9,10 @@ import { rowBudget, sleeveBudget } from './sleeves'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   computeTranchePrices, computeTrancheAmounts, stagedDeepCmp, snapPrice, snapUnit,
-  isIndexCategory, convictionMatrix, effectiveBands, getTrancheCap,
+  isIndexCategory, convictionMatrix, effectiveBands, getTrancheCap, type ConvictionParams,
 } from './band-calculator'
 import { computeSnowball } from './snowball'
+import { GOLD_BAND_SYMBOL, GOLD_TICK, goldConviction, goldStoredState, goldZone } from './gold-bands'
 import { fetchYearChart } from './market-data'
 import { ensureStocks } from './stock-master'
 import { getInrPerUnit } from './data'
@@ -39,6 +40,11 @@ export async function generateTranchesForSymbol(
   fyId: string,
   remainingInr?: number | null,
 ): Promise<TrancheGenResult> {
+  // The gold ETF follows playbook Part E: gold sleeve budget, trend zone and signal from the stored inputs,
+  // its own counts and weights, prices on a 0.01 tick. Everything after the conviction step is shared.
+  const isGold = upperSymbol === GOLD_BAND_SYMBOL
+  const tick = isGold ? GOLD_TICK : null
+
   // Fetch allocation (category) and current band (stored computed values + CMP)
   const [{ data: fyAllocMeta }, { data: band, error: bandError }, { data: snapshots }] = await Promise.all([
     supabase.from('stock_allocations')
@@ -46,7 +52,7 @@ export async function generateTranchesForSymbol(
       .eq('user_id', userId).eq('fy_id', fyId).eq('symbol', upperSymbol)
       .maybeSingle(),
     supabase.from('buy_bands')
-      .select('buy_low, buy_high, cmp, mid_low, mid_high, trim_price, risk_multiplier')
+      .select('buy_low, buy_high, cmp, mid_low, mid_high, trim_price, risk_multiplier, index_level, trend_cmp, trend_ma200w, trend_high_52w, gold_per_gram')
       .eq('user_id', userId).eq('symbol', upperSymbol)
       .maybeSingle(),
     supabase.from('buy_band_snapshots')
@@ -107,7 +113,7 @@ export async function generateTranchesForSymbol(
     remaining = Math.max(0, remainingInr)
   } else {
     const allocBudget = (fyAlloc && fy)
-      ? rowBudget(fyAlloc.allocation_pct, sleeveBudget(fy, 'equity'))
+      ? rowBudget(fyAlloc.allocation_pct, sleeveBudget(fy, isGold ? 'gold' : 'equity'))
       : 0
     const netSpent = (txns ?? []).reduce(
       (s: number, t: { trade_type: string; amount: number }) =>
@@ -140,7 +146,7 @@ export async function generateTranchesForSymbol(
   if (inrPerUnit == null) {
     return { ok: false, status: 422, error: `Cannot size tranches for ${upperSymbol}: no ${currency}→INR rate saved. Refresh prices first.` }
   }
-  const stagedCmp = stagedDeepCmp(liveCmp, buyLow, minBuyPrice, currency)
+  const stagedCmp = stagedDeepCmp(liveCmp, buyLow, minBuyPrice, currency, tick)
 
   const deployable = remaining
   const isIndex = isIndexCategory(alloc?.category)
@@ -148,7 +154,7 @@ export async function generateTranchesForSymbol(
   // Compute Snowball signal from stored snapshots and live CMP
   const snap0 = snapshots?.[0] ?? null
   const snap1 = snapshots?.[1] ?? null
-  const snowball = (liveCmp && trimPrice && midLow && midHigh)
+  const snowball = (!isGold && liveCmp && trimPrice && midLow && midHigh)
     ? computeSnowball({
         cmp: liveCmp,
         buyLow, buyHigh,
@@ -161,26 +167,41 @@ export async function generateTranchesForSymbol(
       })
     : null
 
-  const conviction = snowball
-    ? convictionMatrix(snowball.zone, snowball.signal, buyLow, buyHigh)
-    : convictionMatrix('BUY', 'INSUFFICIENT_DATA', buyLow, buyHigh)
+  // Gold: the zone is the live price against the stored bands, the signal and MID buy path come from the stored inputs.
+  let goldView: { zone: ReturnType<typeof goldZone>; signal: string; midPath: boolean } | null = null
+  if (isGold) {
+    const stored = band ? goldStoredState(band) : null
+    if (!stored || !liveCmp || !trimPrice) {
+      return { ok: false, status: 422, error: `Cannot generate tranches for ${upperSymbol}: gold inputs not saved — run Regen Bands first` }
+    }
+    goldView = { zone: goldZone(liveCmp, buyLow, buyHigh, trimPrice), signal: stored.signal, midPath: stored.midPath }
+  }
+
+  const conviction: ConvictionParams & { aroundCmp?: boolean } = goldView
+    ? goldConviction(goldView.zone, goldView.signal as Parameters<typeof goldConviction>[1], goldView.midPath, buyLow, buyHigh)
+    : snowball
+      ? convictionMatrix(snowball.zone, snowball.signal, buyLow, buyHigh)
+      : convictionMatrix('BUY', 'INSUFFICIENT_DATA', buyLow, buyHigh)
 
   if (conviction.trancheCount === 0) {
-    return {
-      ok: true,
-      blocked: true,
-      reason: `No tranches generated — stock is in ${snowball?.zone ?? 'mid/watch'} zone`,
-    }
+    const where = goldView
+      ? (goldView.zone === 'MID' ? 'MID zone with no pullback or ratio exception' : `${goldView.zone} zone`)
+      : `${snowball?.zone ?? 'mid/watch'} zone`
+    return { ok: true, blocked: true, reason: `No tranches generated — ${isGold ? upperSymbol : 'stock'} is in ${where}` }
   }
 
   // A slow-add sleeve (S&P 500) caps the number of buy levels.
   const trancheCap = getTrancheCap(alloc?.category)
   const trancheCount = trancheCap != null ? Math.min(conviction.trancheCount, trancheCap) : conviction.trancheCount
 
-  const prices = computeTranchePrices(
-    buyLow, buyHigh, stagedCmp, trancheCount,
-    fiftyTwoWeekLow, isIndex, conviction.ceilingOverride, conviction.deepExtension, currency,
-  )
+  // Gold MID buy path: two levels at CMP and 5% under it, outside the buy band.
+  const aroundCmp = conviction.aroundCmp === true && liveCmp != null
+  const prices = aroundCmp
+    ? computeTranchePrices(liveCmp! * 0.95, liveCmp!, liveCmp, trancheCount, fiftyTwoWeekLow, false, null, 0.05, currency, tick)
+    : computeTranchePrices(
+        buyLow, buyHigh, stagedCmp, trancheCount,
+        fiftyTwoWeekLow, isIndex, conviction.ceilingOverride, conviction.deepExtension, currency, tick,
+      )
 
   // Sort highest to lowest (index 0 = nearest to market, last = deepest)
   const sortedPrices = [...prices].sort((a, b) => b - a)
@@ -195,8 +216,8 @@ export async function generateTranchesForSymbol(
       .filter(p => p >= priceMin && p <= priceMax)
       .sort((a, b) => b - a)[0]
     if (anchorRaw != null) {
-      const anchor = snapPrice(anchorRaw, currency)
-      const alreadyCovered = sortedPrices.some(p => Math.abs(p - anchor) <= snapUnit(anchor, currency))
+      const anchor = snapPrice(anchorRaw, currency, tick)
+      const alreadyCovered = sortedPrices.some(p => Math.abs(p - anchor) <= snapUnit(anchor, currency, tick))
       if (!alreadyCovered) {
         const closestIdx = sortedPrices.reduce((best, p, i) =>
           Math.abs(p - anchor) < Math.abs(sortedPrices[best] - anchor) ? i : best, 0)
@@ -248,6 +269,6 @@ export async function generateTranchesForSymbol(
     blocked: false,
     tranches: (inserted ?? []) as BuyTranche[],
     warning,
-    debug: { buyLow, buyHigh, liveCmp, stagedCmp, minBuyPrice, fiftyTwoWeekLow, deployable, conviction, zone: snowball?.zone, signal: snowball?.signal },
+    debug: { buyLow, buyHigh, liveCmp, stagedCmp, minBuyPrice, fiftyTwoWeekLow, deployable, conviction, zone: goldView?.zone ?? snowball?.zone, signal: goldView?.signal ?? snowball?.signal },
   }
 }

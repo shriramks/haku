@@ -1,5 +1,5 @@
-import { getFiscalYears, getAllocations, getTransactions, getBuyBands, getCurrentFY, getInvestability, getStockPrices, getInrPerUnit } from '@/lib/data'
-import { sleeveBudget } from '@/lib/sleeves'
+import { getFiscalYears, getAllocations, getTransactions, getGoldEtfTransactions, getBuyBands, getCurrentFY, getInvestability, getStockPrices, getInrPerUnit } from '@/lib/data'
+import { sleeveBudget, allocSleeve } from '@/lib/sleeves'
 import { computeStockRows } from '@/lib/compute'
 import { getStocks } from '@/lib/stock-master'
 import BandsClient from './BandsClient'
@@ -18,18 +18,21 @@ export default async function BandsPage({
   ])
   const fy = getCurrentFY(fiscalYears, fyParam) ?? fiscalYears[fiscalYears.length - 1]
 
-  const [allocations, transactions] = fy
+  // The gold ETF's buys live apart from the stock transactions (#197); the Bands list counts them for its row.
+  const [allocations, stockTxns, goldEtfTxns] = fy
     ? await Promise.all([
         getAllocations(fy.id),
         getTransactions(fy.id),
+        getGoldEtfTransactions(fy.id),
       ])
-    : [[], []]
+    : [[], [], []]
+  const transactions = [...stockTxns, ...goldEtfTxns]
 
   const symbols = allocations.map((a: { symbol: string }) => a.symbol)
   const [investabilities, prices, inrRates] = await Promise.all([getInvestability(symbols), getStockPrices(symbols), getInrPerUnit(symbols)])
 
   const currencies = Object.fromEntries(Object.values(await getStocks(symbols)).map(s => [s.symbol, s.currency]))
-  const rows = computeStockRows(allocations, transactions, bands, sleeveBudget(fy, 'equity'), undefined, prices, inrRates)
+  const rows = computeStockRows(allocations, transactions, bands, a => sleeveBudget(fy, allocSleeve(a.kind)), undefined, prices, inrRates)
   const sorted = [...rows].sort((a, b) => a.symbol.localeCompare(b.symbol))
 
   return (

@@ -17,7 +17,8 @@ import { refreshStockPrices } from '../stock-price-refresh'
 
 function setup(ownedByTable: Record<string, string[]> = {}, upsertError: { message: string } | null = null) {
   const upsert = vi.fn().mockResolvedValue({ error: upsertError })
-  const kindFilters: string[] = []   // tables whose query was narrowed with .eq('kind', 'stock')
+  const kindFilters: string[] = []   // tables whose query was narrowed to stock rows (and the gold ETF row)
+  const filterExprs: string[] = []
   createSupabaseServiceClient.mockReturnValue({
     from: vi.fn((table: string) => ({
       upsert,
@@ -25,16 +26,16 @@ function setup(ownedByTable: Record<string, string[]> = {}, upsertError: { messa
         eq: () => ({
           in: () => {
             const result = { data: (ownedByTable[table] ?? []).map(symbol => ({ symbol })), error: null }
-            // awaitable as is, and also chainable with one more .eq (the plan table's kind filter)
+            // awaitable as is, and also chainable with the plan table's kind filter
             return Object.assign(Promise.resolve(result), {
-              eq: (col: string, val: string) => { if (col === 'kind' && val === 'stock') kindFilters.push(table); return Promise.resolve(result) },
+              or: (expr: string) => { if (expr.includes('kind.eq.stock')) { kindFilters.push(table); filterExprs.push(expr) } return Promise.resolve(result) },
             })
           },
         }),
       }),
     })),
   })
-  return { upsert, kindFilters }
+  return { upsert, kindFilters, filterExprs }
 }
 
 describe('refreshStockPrices', () => {
@@ -72,10 +73,11 @@ describe('refreshStockPrices', () => {
     expect(fetchCmpBatch).toHaveBeenCalledWith([{ symbol: 'TCS', yahooSymbol: 'TCS.NS' }])
   })
 
-  it('counts only stock plan rows as owned: a PPF or fund row is never priced', async () => {
-    const { kindFilters } = setup({ stock_allocations: ['TCS'] })
+  it('counts only stock plan rows and the GOLDCASE row as owned: a PPF, fund or SGB row is never priced', async () => {
+    const { kindFilters, filterExprs } = setup({ stock_allocations: ['TCS'] })
     await refreshStockPrices(['TCS'])
     expect(kindFilters).toEqual(['stock_allocations'])
+    expect(filterExprs).toEqual(['kind.eq.stock,and(kind.eq.gold,symbol.eq.GOLDCASE)'])
   })
 
   it('fetches nothing when no requested symbol is owned', async () => {

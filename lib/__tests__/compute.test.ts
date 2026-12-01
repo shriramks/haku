@@ -374,3 +374,14 @@ describe('mergeByRecency', () => {
     expect(mergeByRecency(a, [])).toBe(a)
   })
 })
+
+describe('computeStockRows — a budget per row (the gold ETF sits in the Gold sleeve, #199)', () => {
+  const alloc = (symbol: string, kind: 'stock' | 'gold') => ({ id: symbol, fy_id: 'fy', symbol, exchange: 'NSE', kind, allocation_pct: 50, category: null }) as never
+  it('applies each row its own sleeve amount when given a function', () => {
+    const rows = computeStockRows([alloc('TCS', 'stock'), alloc('GOLDCASE', 'gold')], [], [], a => (a.kind === 'gold' ? 100_000 : 700_000))
+    expect(rows.map(r => [r.symbol, r.budget])).toEqual([['TCS', 350_000], ['GOLDCASE', 50_000]])
+  })
+  it('a plain number still applies to every row', () => {
+    expect(computeStockRows([alloc('TCS', 'stock')], [], [], 200_000)[0].budget).toBe(100_000)
+  })
+})

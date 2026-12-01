@@ -19,6 +19,8 @@ import TranchesSheet from './TranchesSheet'
 import InvestabilitySheet from './InvestabilitySheet'
 import KeyPromptSheet from './KeyPromptSheet'
 import SnowballSheet from './SnowballSheet'
+import GoldInputsSheet, { GOLD_ZONE_LABEL, goldBandZone } from './GoldInputsSheet'
+import { GOLD_BAND_SYMBOL } from '@/lib/sleeves'
 
 
 interface Props {
@@ -77,6 +79,7 @@ export default function BandDetailClient({
   const [investability, setInvestability]   = useState(initialInvestability)
   const [showRiskModal, setShowRiskModal]   = useState(false)
   const [showSnowball, setShowSnowball]     = useState(false)
+  const [showGoldInputs, setShowGoldInputs] = useState(false)
   const [userId, setUserId]                 = useState<string | null>(null)
 
   useEffect(() => {
@@ -97,6 +100,9 @@ export default function BandDetailClient({
 
   const fyRemaining = fyRow?.remaining ?? 0
   const isIndex = isIndexCategory(allocation?.category)
+  // The gold ETF is banded by playbook Part E, not the stock model: no financials, risk overlay, snowball or scorecard.
+  const isGold = symbol === GOLD_BAND_SYMBOL
+  const goldZoneNow = isGold ? goldBandZone(band, cmp) : null
   const financialSummary = isIndex ? '2 inputs' : '5 inputs'
 
   const snowball = useMemo(() => {
@@ -326,13 +332,13 @@ export default function BandDetailClient({
           </>
         ) : (
           <div className="h-7 rounded-lg flex items-center px-3 mb-4" style={{ background: 'var(--bg-tertiary)' }}>
-            <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>No bands yet — set financials to generate</p>
+            <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>{isGold ? 'No bands yet — Regen Bands' : 'No bands yet — set financials to generate'}</p>
           </div>
         )}
       </div>
 
       {/* ── Risk Overlay row ── */}
-      <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
+      {!isGold && <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
         <button
           onClick={() => setShowRiskModal(true)}
           className="flex items-center justify-between w-full px-4"
@@ -345,10 +351,10 @@ export default function BandDetailClient({
             <span className="text-body text-accent">›</span>
           </div>
         </button>
-      </div>
+      </div>}
 
       {/* ── Snowball row ── */}
-      {allTimeQty > 0 && (
+      {!isGold && allTimeQty > 0 && (
         <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
           <button
             onClick={() => setShowSnowball(true)}
@@ -388,7 +394,7 @@ export default function BandDetailClient({
       )}
 
       {/* ── Investability row ── */}
-      <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
+      {!isGold && <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
         <button
           onClick={() => setShowInvestability(true)}
           className="flex items-center justify-between w-full px-4 py-3"
@@ -425,7 +431,7 @@ export default function BandDetailClient({
             <ChevronRightIcon className="w-4 h-4" style={{ color: 'var(--text-faint)' }} />
           </div>
         </button>
-      </div>
+      </div>}
 
       {genError && <p className="px-4 pt-2 text-subheadline text-negative">{genError}</p>}
 
@@ -445,7 +451,7 @@ export default function BandDetailClient({
             <DetailRow label="Current Value" value={formatINRFullNum(Math.round(allTimeCurrentValue))} />
           )}
           {allTimeQty > 0 && (
-            <DetailRow label="Shares Held" value={String(allTimeQty)} />
+            <DetailRow label={isGold ? 'Units Held' : 'Shares Held'} value={String(allTimeQty)} />
           )}
           {allTimeQty > 0 && allTimeCost > 0 && (
             <DetailRow label="Avg Price" value={formatPriceNum(allTimeCost / allTimeQty)} />
@@ -453,8 +459,24 @@ export default function BandDetailClient({
         </div>
       )}
 
+      {/* ── Gold inputs row → sheet (gold ETF only) ── */}
+      {isGold && (
+        <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
+          <button
+            onClick={() => setShowGoldInputs(true)}
+            className="flex items-center justify-between w-full px-4"
+            style={{ minHeight: 44 }}>
+            <span className="text-body" style={{ color: 'var(--text-2)' }}>Gold inputs</span>
+            <div className="flex items-center gap-2">
+              {goldZoneNow && <span className="text-subheadline" style={{ color: 'var(--text-faint)' }}>{GOLD_ZONE_LABEL[goldZoneNow]}</span>}
+              <span className="text-body text-accent">›</span>
+            </div>
+          </button>
+        </div>
+      )}
+
       {/* ── Financials row → sheet ── */}
-      <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
+      {!isGold && <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
         <button
           onClick={() => setShowFinancials(true)}
           className="flex items-center justify-between w-full px-4"
@@ -467,9 +489,9 @@ export default function BandDetailClient({
             <span className="text-body text-accent">›</span>
           </div>
         </button>
-      </div>
+      </div>}
 
-      <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
+      {!isGold && <div style={{ background: 'var(--bg-primary)', marginTop: 10 }}>
         <button
           onClick={() => setShowComputation(true)}
           className="flex items-center justify-between w-full px-4"
@@ -482,7 +504,7 @@ export default function BandDetailClient({
             <span className="text-body text-accent">›</span>
           </div>
         </button>
-      </div>
+      </div>}
 
       {/* ── Buy Levels row → sheet ── */}
       <div className="px-4" style={{ marginTop: 10 }}>
@@ -501,6 +523,9 @@ export default function BandDetailClient({
           onClose={() => setShowKeyPrompt(false)}
           onSaved={() => setHasKey(true)}
         />
+      )}
+      {showGoldInputs && (
+        <GoldInputsSheet band={band} onClose={() => setShowGoldInputs(false)} />
       )}
       {showFinancials && (
         <FinancialsSheet

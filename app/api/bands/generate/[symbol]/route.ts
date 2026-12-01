@@ -5,7 +5,8 @@ import { calculateBands, checkBandReadiness, deriveBandInputs, getCostOfEquity, 
 import { fetchScreenerData } from '@/lib/screener'
 import { fiscalQuarterLabel } from '@/lib/fy-utils'
 import { generateTranchesForSymbol } from '@/lib/tranche-pipeline'
-import { buildBandsPayload, buildFinancialsPayload, resolveIndexState, type StoredBand } from '@/lib/band-generate'
+import { buildBandsPayload, buildFinancialsPayload, buildGoldBandsPayload, fetchGoldInputs, resolveIndexState, type StoredBand } from '@/lib/band-generate'
+import { computeGoldBands, GOLD_BAND_SYMBOL } from '@/lib/gold-bands'
 import { saveSnapshotIfChanged } from '@/app/actions'
 import type { StockCategory } from '@/lib/types'
 
@@ -132,6 +133,41 @@ async function runBands(c: Ctx, fyId: string | null, refetch: boolean) {
   })
 }
 
+// ── Gold ETF: playbook Part E, fetched live and stored as one snapshot ──────────────────────
+
+async function runGoldBands(c: Pick<Ctx, 'supabase' | 'userId' | 'symbol'>, fyId: string | null) {
+  let inputs
+  try {
+    inputs = await fetchGoldInputs(c.symbol, c.userId)
+  } catch (e: unknown) {
+    return fail(`Failed to fetch gold data: ${e instanceof Error ? e.message : String(e)}`, 502)
+  }
+  // A failed guard writes nothing, so the last good bands stay.
+  const computed = computeGoldBands(inputs)
+  if (!computed.ok) return fail(computed.error, 422)
+
+  const payload = buildGoldBandsPayload({
+    userId: c.userId, symbol: c.symbol, bands: computed.bands, cmp: inputs.fund.price,
+    nifty: inputs.nifty, goldPerGram: inputs.goldPerGram, now: new Date().toISOString(),
+  })
+  const { data: newBand, error } = await c.supabase
+    .from('buy_bands')
+    .upsert(payload, { onConflict: 'user_id,symbol' })
+    .select()
+    .single()
+  if (error) return fail(error.message, 500)
+
+  // As for stocks: buy levels follow the bands just saved, and a blocked or failed run does not fail the regen.
+  let generatedTranches: unknown[] = []
+  if (fyId) {
+    const gen = await generateTranchesForSymbol(c.supabase, c.userId, c.symbol, fyId)
+    if (gen.ok && !gen.blocked) generatedTranches = gen.tranches
+  }
+
+  revalidateTag('buy_bands', {})
+  return NextResponse.json({ symbol: c.symbol, mode: 'bands' as const, band: newBand, result: computed.bands, tranches: generatedTranches })
+}
+
 // ── Route handler ─────────────────────────────────────────────────────────────
 
 export async function POST(
@@ -149,7 +185,7 @@ export async function POST(
 
   const [{ data: userSettings }, { data: alloc }, { data: existingBand }] = await Promise.all([
     supabase.from('user_settings').select('risk_free').eq('user_id', user.id).maybeSingle(),
-    supabase.from('stock_allocations').select('category').eq('user_id', user.id).eq('symbol', upperSymbol).limit(1).single(),
+    supabase.from('stock_allocations').select('category, kind').eq('user_id', user.id).eq('symbol', upperSymbol).limit(1).single(),
     supabase
       .from('buy_bands')
       .select('id, eps, pat_now, pat_3yr_ago, op_profit_cr, revenue_cr, roce_3yr_avg, mcap, index_level, index_pe, cmp, notes, generated_at')
@@ -157,6 +193,11 @@ export async function POST(
       .eq('symbol', upperSymbol)
       .maybeSingle(),
   ])
+
+  if (alloc?.kind === 'gold' && upperSymbol === GOLD_BAND_SYMBOL) {
+    if (action === 'financials') return fail('A gold ETF has no financials step — use Regen Bands.', 400)
+    return runGoldBands({ supabase, userId: user.id, symbol: upperSymbol }, body.fyId ?? null)
+  }
 
   if (!alloc?.category) return fail(`${upperSymbol} not found in your allocations. Add it to a plan first.`, 422)
 

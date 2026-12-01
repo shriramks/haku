@@ -91,13 +91,14 @@ export function spentBySymbol(txns: Pick<FYTxn, 'symbol' | 'trade_type' | 'amoun
 /**
  * One row per stock allocation. `sleeveBudget` is the amount the rows' % apply to: the FY's Equity
  * sleeve (`sleeveBudget(fy, 'equity')` in lib/sleeves.ts) — the whole pool when no sleeves are set.
- * Pass stock rows only (`stockAllocations`); a PPF or fund row is not a stock.
+ * A function picks it per row, for a list that also carries the gold ETF row (Gold sleeve, #199).
+ * Pass stock rows (and the gold ETF row) only; a PPF or fund row is not a stock.
  */
 export function computeStockRows(
   allocations: StockAllocation[],
   transactions: FYTxn[],
   bands: BuyBand[],
-  sleeveBudget: number,
+  sleeveBudget: number | ((alloc: StockAllocation) => number),
   allTimeHoldings?: Record<string, AllTimeHolding>,
   prices: Record<string, StockPriceInfo> = {},
   /** INR per unit of a foreign instrument's quote currency (`inrPerUnit`); a symbol not listed is INR. */
@@ -116,7 +117,7 @@ export function computeStockRows(
     const avgCost = totalBought > 0 ? totalBuyValue / totalBought : 0
     const spent   = spentOf(txns)
 
-    const budget    = rowBudget(alloc.allocation_pct, sleeveBudget)
+    const budget    = rowBudget(alloc.allocation_pct, typeof sleeveBudget === 'function' ? sleeveBudget(alloc) : sleeveBudget)
     const remaining = budget - spent
 
     // FY position at cost — sequential average-cost on FY-filtered txns.
