@@ -157,7 +157,7 @@ describe('buildPortfolio — mutual funds', () => {
 })
 
 describe('buildPortfolio — gold', () => {
-  it('a batch row with meta in place of the 1D figure, and grams in the header', () => {
+  it('a batch row with meta in place of the 1D figure, and the amount invested in the header', () => {
     const d = build(goldInput)
     expect(d.gold.rows).toHaveLength(1)
     const r = d.gold.rows[0]
@@ -166,7 +166,7 @@ describe('buildPortfolio — gold', () => {
     expect(r.day).toBeUndefined()
     expect(r.value).toBeCloseTo(70000)
     expect(r.pnl).toBeCloseTo(10000)
-    expect(d.gold.grams).toBeCloseTo(10)
+    expect(d.gold.invested).toBeCloseTo(60000)
     expect(d.gold.currentValue).toBeCloseTo(70000)
   })
 
@@ -205,6 +205,7 @@ describe('buildPortfolio — listed gold ETF (GOLDCASE)', () => {
     // stocks: AAA 1200 + BBB 950 + CCC at cost 200; gold: SGB 70000 + GOLDCASE 1200
     expect(d.summary.totalCurrent).toBeCloseTo(2350 + 70000 + 1200)
     expect(d.summary.totalInvested).toBeCloseTo(2200 + 60000 + 1000)
+    expect(d.gold.invested).toBeCloseTo(61000)
     expect(d.classes.find(c => c.key === 'gold')!.value).toBeCloseTo(71200)
     expect(d.classes.find(c => c.key === 'equity')!.value).toBeCloseTo(2350)
     expect(d.stocks.currentValue).toBeCloseTo(2350)
@@ -213,7 +214,7 @@ describe('buildPortfolio — listed gold ETF (GOLDCASE)', () => {
   it('works with no SGB and no per-gram price; the Gold section XIRR needs only the ETF flows', () => {
     const d = build(etf)
     expect(d.gold.currentValue).toBeCloseTo(1200)
-    expect(d.gold.grams).toBeNull()
+    expect(d.gold.invested).toBeCloseTo(1000)
     expect(d.gold.gainPct).not.toBeNull()
     expect(d.classes.map(c => c.key)).toEqual(['gold'])
   })

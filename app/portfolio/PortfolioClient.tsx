@@ -4,9 +4,9 @@ import { pieLabelPlacement } from '@/lib/pie-label'
 import React, { useState, useMemo, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { trimZero, fyLabel, monthYear, formatDate } from '@/lib/formatter'
+import { fyLabel, monthYear, formatDate } from '@/lib/formatter'
 import { TxnRow, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
-import { Num, NumUnit } from '@/components/Num'
+import { Num } from '@/components/Num'
 import { HoldingRow } from '@/components/HoldingRow'
 import HoldingsToolbar, { type ToolbarPill } from '@/components/HoldingsToolbar'
 import { DEFAULT_SORT, nextSort, sortHoldings, type SortState } from '@/lib/holdings-sort'
@@ -249,7 +249,7 @@ export default function PortfolioClient({
         {/* Gold */}
         <SectionHeader
           id="sgb" label="Gold"
-          invested={gold.grams !== null ? <NumUnit digits={trimZero(gold.grams)} unit="g" /> : null}
+          invested={gold.invested !== null ? <Num amount={gold.invested} align /> : null}
           gainPct={gold.gainPct}
           currentValue={gold.currentValue}
           open={openSections.has('sgb')}

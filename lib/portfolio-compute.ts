@@ -95,8 +95,8 @@ export interface PortfolioData {
   stocks: SectionHeaderData & { rows: HoldingRowData[] }
   /** `eqPct` = equity's share of MF value, for the Equity / Debt pills. */
   mf: SectionHeaderData & { rows: HoldingRowData[]; eqPct: number }
-  /** Gold's first header figure is grams held, not an amount. */
-  gold: { grams: number | null; gainPct: number | null; currentValue: number | null; rows: HoldingRowData[] }
+  /** Gold's first header figure is the amount invested (SGB + listed gold ETF). */
+  gold: { invested: number | null; gainPct: number | null; currentValue: number | null; rows: HoldingRowData[] }
   ppf: SectionHeaderData
   epf: SectionHeaderData
 }
@@ -341,7 +341,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       eqPct: mfCurrentValue > 0 ? Math.round(mfEquity / mfCurrentValue * 100) : 0,
     },
     gold: {
-      grams: totalGoldGrams > 0 ? totalGoldGrams : null,
+      invested: sgbInvested + etfInvested > 0 ? sgbInvested + etfInvested : null,
       gainPct: goldSectionXirr !== null ? goldSectionXirr * 100 : null,
       currentValue: goldCurrentValue > 0 ? goldCurrentValue : null,
       rows: goldRows,

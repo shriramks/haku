@@ -295,7 +295,7 @@ The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it ope
 
 **Region lens.** The same money cut by region: India vs US, as a stacked bar with share of total and amount.
 
-- **Listed gold ETF (#197).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) but is Gold everywhere it is summed: a row in the Portfolio Gold section valued units × CMP (never per gram), part of the Gold class and the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of Stocks, Dividends and the Equity pie. Gold section XIRR runs over SGB and ETF flows together; the grams figure stays SGB-only.
+- **Listed gold ETF (#197).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) but is Gold everywhere it is summed: a row in the Portfolio Gold section valued units × CMP (never per gram), part of the Gold class and the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of Stocks, Dividends and the Equity pie. Gold section XIRR runs over SGB and ETF flows together; the Gold header's first figure is the amount invested across both (batch rows keep their grams).
 - **Region rule:** Indian stocks, gold / SGB, PPF and EPF are India. A stock's region is the `region` of its `stocks` master row (`india`, or `us` for VUAA) — never inferred from its name. A mutual fund is US when its scheme name
   contains the whole word "US" (or "U.S."), "S&P" (any spacing / `&amp;` / "S and P" / "SnP"), or
   "Nasdaq" — `mfRegion` in `lib/exposure.ts`. Everything else is India. Overseas funds that carry none
