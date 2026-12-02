@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getTransactionsBySymbol, getStockPrices, getBuyBands, getUsdInrRate } from '@/lib/data'
+import { getUserId, getTransactionsBySymbol, getStockPrices, getBuyBands, getUsdInrRate } from '@/lib/data'
 import { getStocks } from '@/lib/stock-master'
 import { resolveCmp } from '@/lib/stock-prices'
 import StockDetailClient from './StockDetailClient'
@@ -12,9 +11,7 @@ export default async function StockDetailPage({
 }) {
   const { symbol } = await params
 
-  const sb = await createSupabaseServerClient()
-  const { data: { session } } = await sb.auth.getSession()
-  if (!session) redirect('/login')
+  if (!(await getUserId())) redirect('/login')
 
   const [transactions, stockPrices, bands, stocks] = await Promise.all([
     getTransactionsBySymbol(symbol),

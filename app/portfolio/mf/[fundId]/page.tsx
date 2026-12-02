@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getMFFunds, getMFTransactions, getMFNavs } from '@/lib/data'
+import { getUserId, getMFFunds, getMFTransactions, getMFNavs } from '@/lib/data'
 import MFFundDetailClient from './MFFundDetailClient'
 
 export default async function MFFundDetailPage({
@@ -10,9 +9,7 @@ export default async function MFFundDetailPage({
 }) {
   const { fundId } = await params
 
-  const sb = await createSupabaseServerClient()
-  const { data: { session } } = await sb.auth.getSession()
-  if (!session) redirect('/login')
+  if (!(await getUserId())) redirect('/login')
 
   // Both come from lib/data.ts's unstable_cache-wrapped getters — filtering in
   // memory here avoids a fresh, uncached DB round trip on every fund-detail visit.

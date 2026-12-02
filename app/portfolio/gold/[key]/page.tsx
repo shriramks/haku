@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getSGBTransactions, getGoldPrice } from '@/lib/data'
+import { getUserId, getSGBTransactions, getGoldPrice } from '@/lib/data'
 import { keyForSGBTransaction } from '@/lib/sgb-compute'
 import GoldDetailClient from './GoldDetailClient'
 
@@ -11,9 +10,7 @@ export default async function GoldDetailPage({
 }) {
   const { key } = await params
 
-  const sb = await createSupabaseServerClient()
-  const { data: { session } } = await sb.auth.getSession()
-  if (!session) redirect('/login')
+  if (!(await getUserId())) redirect('/login')
 
   const [sgbTransactions, goldPrice] = await Promise.all([getSGBTransactions(), getGoldPrice()])
   const transactions = sgbTransactions.filter(t => keyForSGBTransaction(t) === key)

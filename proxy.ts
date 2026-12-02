@@ -1,5 +1,6 @@
 import { type CookieOptions, createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { verifiedUserId } from '@/lib/verified-user'
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
@@ -21,15 +22,15 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  // getSession() decodes JWT locally — no network call.
-  // Sufficient for redirect gating; data queries enforce user_id in DB.
-  const { data: { session } } = await supabase.auth.getSession()
+  // The same check the pages use (and it refreshes an expired session). A looser one here would bounce a
+  // rejected cookie between /login and /allocation.
+  const userId = await verifiedUserId(supabase.auth)
   const path = request.nextUrl.pathname
 
-  if (!session && path !== '/login') {
+  if (!userId && path !== '/login') {
     return NextResponse.redirect(new URL('/login', request.url))
   }
-  if (session && path === '/login') {
+  if (userId && path === '/login') {
     return NextResponse.redirect(new URL('/allocation', request.url))
   }
 

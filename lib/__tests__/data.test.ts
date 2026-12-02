@@ -27,9 +27,7 @@ vi.mock('next/cache', () => ({
 vi.mock('../supabase-server', () => ({
   createSupabaseServerClient: vi.fn().mockResolvedValue({
     auth: {
-      getSession: vi.fn().mockResolvedValue({
-        data: { session: { user: { id: TEST_USER_ID } } },
-      }),
+      getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: TEST_USER_ID } } }),
     },
   }),
 }))
@@ -318,7 +316,7 @@ describe('data.ts — cached fetcher specs', () => {
 describe('data.ts — signed out', () => {
   function signedOut() {
     vi.mocked(createSupabaseServerClient).mockResolvedValueOnce({
-      auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) },
+      auth: { getClaims: vi.fn().mockResolvedValue({ data: null }) },
     } as never)
   }
 

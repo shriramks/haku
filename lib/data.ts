@@ -3,6 +3,7 @@ import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createSupabaseServerClient } from './supabase-server'
 import { createSupabaseServiceClient } from './supabase-service'
+import { verifiedUserId } from './verified-user'
 import { GOLD_PRICE_KEY, type StockPriceInfo } from './stock-prices'
 import type { FiscalYear, StockAllocation, Transaction, FYTxn, BuyBand, BuyTranche, Investability, DividendTransaction, BuyBandSnapshot } from './types'
 import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOverride, EPFTransaction } from './portfolio-types'
@@ -37,8 +38,7 @@ export { getCurrentFY } from './fy-utils'
 
 export const getUserId = cache(async (): Promise<string | null> => {
   const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-  return session?.user.id ?? null
+  return verifiedUserId(supabase.auth)
 })
 
 /** Per-request dedupe + signed-out guard: `fn` runs with the user id, or the caller gets `fallback`. */
