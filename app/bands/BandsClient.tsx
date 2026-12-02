@@ -11,6 +11,7 @@ import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
 import { RowShell, RowSymbol } from '@/components/StockListRow'
 import { priceFormatter } from '@/lib/formatter'
+import { resolveCmp, type StockPriceInfo } from '@/lib/resolve-cmp'
 import { revalidateBuyBands, refreshStockPrices } from '@/app/actions'
 
 // Mini 3-zone band bar for list rows (deep · buy · mid — no trim zone, matches BandBar)
@@ -56,11 +57,14 @@ interface Props {
   investabilities: { symbol: string; investable: boolean; total_score: number }[]
   /** Quote currency by symbol; a symbol not listed is INR. */
   currencies: Record<string, string>
+  /** Saved prices by symbol; shown ahead of the band's own, as on Portfolio. */
+  savedPrices: Record<string, StockPriceInfo>
 }
 
-export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYears, selectedFY, investabilities, currencies }: Props) {
+export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYears, selectedFY, investabilities, currencies, savedPrices }: Props) {
   const router = useRouter()
   const [bands, setBands] = useState(initialBands)
+  const [prices, setPrices] = useState(savedPrices)
   const [week52, setWeek52] = useState<Record<string, { low: number | null; high: number | null }>>(() => {
     const init: Record<string, { low: number | null; high: number | null }> = {}
     for (const b of initialBands) {
@@ -86,6 +90,11 @@ export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYea
     const sb = getSupabaseBrowser()
 
     if (data.prices) {
+      const fetchedAt = new Date().toISOString()
+      setPrices(prev => ({
+        ...prev,
+        ...Object.fromEntries(Object.entries(data.prices as Record<string, number>).map(([sym, cmp]) => [sym, { cmp, prevClose: null, fetchedAt }])),
+      }))
       setBands(prev => prev.map(b => {
         const price = (data.prices as Record<string, number>)[b.symbol]
         return price != null ? { ...b, cmp: price } : b
@@ -115,15 +124,12 @@ export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYea
     setRefreshingAll(true)
     setActionError('')
     try {
-      // Index bands are the ones with a stored index_pe. For them, CMP and PE must
-      // refresh together — regen bands (fresh CMP+PE) instead of a CMP-only patch,
-      // so they can never sit in the fresh-CMP / stale-PE broken state. Stocks take
-      // the cheap CMP-only path.
+      // Every symbol's price is saved. Index bands (a stored index_pe) are then regenerated
+      // too: their CMP and PE must move together, never fresh CMP against a stale PE.
       const indexSet = new Set(bands.filter(b => b.index_pe != null).map(b => b.symbol))
       const indexSyms = rows.map(r => r.symbol).filter(s => indexSet.has(s))
-      const stockSyms = rows.map(r => r.symbol).filter(s => !indexSet.has(s))
 
-      await fetchAndSaveCmp(stockSyms)
+      await fetchAndSaveCmp(rows.map(r => r.symbol))
 
       for (const symbol of indexSyms) {
         const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
@@ -297,7 +303,7 @@ export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYea
           // effectiveBands applies the risk overlay so the list bar matches
           // detail/tranches — never read raw buy_low/buy_high here.
           const { buyLow, buyHigh, midHigh, trimPrice } = effectiveBands(band ?? null)
-          const cmp       = band?.cmp ?? null
+          const cmp       = resolveCmp(row.symbol, prices, band?.cmp)
           const hasBands  = buyLow != null && trimPrice != null
 
           return (

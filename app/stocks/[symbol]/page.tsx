@@ -11,7 +11,7 @@ export default async function StockDetailPage({
   const { symbol } = await params
   const { fy: fyParam } = await searchParams
 
-  const { fy, fyRow, band, allocation, tranches, allTimeQty, allTimeCost, hasKey, investability, symbolTxns, initialSnapshot, initialPriorSnapshot, currency, inrPerUnit } =
+  const { fy, fyRow, band, allocation, tranches, allTimeQty, allTimeCost, hasKey, investability, symbolTxns, initialSnapshot, initialPriorSnapshot, currency, inrPerUnit, inrRate, savedPrices } =
     await fetchStockDetailProps(symbol, fyParam)
 
   const backHref = fyParam ? `/allocation?fy=${encodeURIComponent(fyParam)}` : '/allocation'
@@ -37,6 +37,8 @@ export default async function StockDetailPage({
         initialPriorSnapshot={initialPriorSnapshot}
         currency={currency}
         inrPerUnit={inrPerUnit}
+        inrRate={inrRate}
+        initialPrices={savedPrices}
       />
     </>
   )

@@ -45,6 +45,7 @@ export default async function BandsPage({
         selectedFY={fy ?? null}
         investabilities={investabilities}
         currencies={currencies}
+        savedPrices={prices}
       />
     </>
   )

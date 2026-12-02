@@ -3,7 +3,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import { isIndexCategory, isBandStale, effectiveBands } from '@/lib/band-calculator'
-import { formatINRFullNum, formatPriceNum, priceFormatter } from '@/lib/formatter'
+import { formatINRFullNum, formatPriceNum, priceFormatter, trimZero } from '@/lib/formatter'
+import { resolveCmp, type StockPriceInfo } from '@/lib/resolve-cmp'
 import type { BuyBand, BuyTranche, StockAllocation, StockCategory, StockRow, Investability, Transaction, BuyBandSnapshot } from '@/lib/types'
 import { computeSnowball, signalLabel, signalColor } from '@/lib/snowball'
 import type { Signal } from '@/lib/snowball'
@@ -41,6 +42,9 @@ interface Props {
   /** Quote currency of this instrument's prices and INR per unit of it (1 for INR). */
   currency?: string
   inrPerUnit?: number
+  /** INR per unit for the rupee value; null when there is no rate, so no value is shown. */
+  inrRate: number | null
+  initialPrices: Record<string, StockPriceInfo>
   initialSnapshot: BuyBandSnapshot | null
   initialPriorSnapshot: BuyBandSnapshot | null
 }
@@ -51,7 +55,7 @@ export default function BandDetailClient({
   tranches: initialTranches,
   fyId, fyLabel, backHref, backLabel, initialHasKey,
   initialInvestability,
-  symbolTxns, currency = 'INR', inrPerUnit = 1,
+  symbolTxns, currency = 'INR', inrPerUnit = 1, inrRate, initialPrices,
   initialSnapshot, initialPriorSnapshot,
 }: Props) {
   const router = useRouter()
@@ -59,7 +63,8 @@ export default function BandDetailClient({
   const [band, setBand]               = useState(initialBand)
   const [allocation]                  = useState(initialAllocation)
   const [tranches, setTranches]       = useState(initialTranches)
-  const [cmp, setCmp]                 = useState(initialBand?.cmp ?? null)
+  const [prices, setPrices]           = useState(initialPrices)
+  const cmp = resolveCmp(symbol, prices, band?.cmp)
   const [week52, setWeek52]           = useState<{ low: number | null; high: number | null }>({
     low: initialBand?.week_52_low ?? null,
     high: initialBand?.week_52_high ?? null,
@@ -122,8 +127,8 @@ export default function BandDetailClient({
     })
   }, [cmp, adjBuyLow, adjBuyHigh, adjMidLow, adjMidHigh, adjTrimPrice, initialSnapshot, initialPriorSnapshot])
 
-  const allTimeCurrentValue = cmp != null && allTimeQty > 0
-    ? Math.round(allTimeQty) * cmp
+  const allTimeCurrentValue = cmp != null && inrRate !== null && allTimeQty > 0
+    ? allTimeQty * cmp * inrRate
     : null
 
   async function refreshCMP() {
@@ -135,7 +140,7 @@ export default function BandDetailClient({
       if (price == null) throw new Error('fetch failed')
       const week52Low = quote?.week52[symbol]?.low
       const week52High = quote?.week52[symbol]?.high
-      setCmp(price)
+      setPrices({ [symbol]: { cmp: price, prevClose: null, fetchedAt: new Date().toISOString() } })
       setWeek52({ low: week52Low ?? null, high: week52High ?? null })
       const sb = getSupabaseBrowser()
       if (band) {
@@ -183,7 +188,6 @@ export default function BandDetailClient({
         setGenError(json.error ?? 'Generation failed')
       } else if (json.band) {
         setBand(json.band)
-        setCmp(json.band.cmp ?? cmp)
         if (action === 'bands' && json.tranches?.length > 0) setTranches(json.tranches)
         if (action === 'financials') router.refresh()
       }
@@ -453,7 +457,7 @@ export default function BandDetailClient({
             <DetailRow label="Current Value" value={formatINRFullNum(Math.round(allTimeCurrentValue))} />
           )}
           {allTimeQty > 0 && (
-            <DetailRow label={isGold ? 'Units Held' : 'Shares Held'} value={String(allTimeQty)} />
+            <DetailRow label={isGold ? 'Units Held' : 'Shares Held'} value={trimZero(allTimeQty, 3)} />
           )}
           {allTimeQty > 0 && allTimeCost > 0 && (
             <DetailRow label="Avg Price" value={formatPriceNum(allTimeCost / allTimeQty)} />

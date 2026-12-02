@@ -6,6 +6,7 @@ import {
 import { sleeveBudget, allocSleeve, GOLD_BAND_SYMBOL } from './sleeves'
 import { getStocks } from './stock-master'
 import { computeStockRows, seqCost } from './compute'
+import type { StockPriceInfo } from './resolve-cmp'
 import type { FiscalYear, StockAllocation, BuyBand, BuyTranche, StockRow, Investability, Transaction, BuyBandSnapshot } from './types'
 
 export interface StockDetailProps {
@@ -23,7 +24,12 @@ export interface StockDetailProps {
   initialPriorSnapshot: BuyBandSnapshot | null
   /** Quote currency of the symbol's prices, and INR per unit of it (1 for INR). */
   currency: string
+  /** For sizing buy levels; 1 when a foreign symbol has no saved rate. */
   inrPerUnit: number
+  /** For showing a rupee value: null when a foreign symbol has no saved rate. */
+  inrRate: number | null
+  /** The symbol's saved price, if any — the client shows it through `resolveCmp`. */
+  savedPrices: Record<string, StockPriceInfo>
 }
 
 /**
@@ -104,5 +110,7 @@ export async function fetchStockDetailProps(
     currency,
     // A foreign symbol with no saved rate falls back to 1; tranche generation already refuses to size without one.
     inrPerUnit: (inrRates as Record<string, number | null>)[symbol] ?? 1,
+    inrRate: Object.hasOwn(inrRates, symbol) ? (inrRates as Record<string, number | null>)[symbol] : 1,
+    savedPrices: prices as Record<string, StockPriceInfo>,
   }
 }
