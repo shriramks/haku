@@ -1,7 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
-import { revalidateBuyBands } from '@/app/actions'
+import { setRiskMultiplier } from '@/app/actions'
 import type { BuyBand } from '@/lib/types'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
@@ -13,30 +12,25 @@ export default function RiskOverlaySheet({ band, onClose }: {
 }) {
   const [value, setValue] = useState(band?.risk_multiplier != null ? String(band.risk_multiplier) : '')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const parsed = parseFloat(value.trim())
   const isValid = Number.isFinite(parsed) && parsed > 0 && parsed < 1
   const showWarning = value.trim() !== '' && !isValid
 
-  async function save() {
+  async function write(multiplier: number | null) {
     if (!band) return
     setSaving(true)
-    const multiplier = isValid ? parsed : null
-    await getSupabaseBrowser()
-      .from('buy_bands').update({ risk_multiplier: multiplier }).eq('id', band.id)
-    await revalidateBuyBands()
+    setError(null)
+    const res = await setRiskMultiplier(band.id, multiplier).catch(() => ({ error: 'Network error — try again' }))
     setSaving(false)
-    onClose()
+    if (res.error) setError(res.error)
+    else onClose()
   }
 
-  async function removeOverlay() {
-    if (!band) return
-    setSaving(true)
-    await getSupabaseBrowser()
-      .from('buy_bands').update({ risk_multiplier: null }).eq('id', band.id)
-    await revalidateBuyBands()
-    setSaving(false)
-    onClose()
+  /** Blank clears the overlay; a value outside 0–1 is not saved. */
+  function save() {
+    if (!showWarning) write(isValid ? parsed : null)
   }
 
   return (
@@ -45,7 +39,7 @@ export default function RiskOverlaySheet({ band, onClose }: {
         title="Risk Overlay"
         left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
         right={
-          <button onClick={save} disabled={saving}
+          <button onClick={save} disabled={saving || showWarning}
             className="text-accent text-headline font-semibold disabled:opacity-40" style={{ minHeight: 44 }}>
             {saving ? '…' : 'Save'}
           </button>
@@ -72,11 +66,12 @@ export default function RiskOverlaySheet({ band, onClose }: {
             Enter a value between 0 and 1. Leave blank to clear overlay.
           </p>
         )}
+        {error && <p role="alert" className="text-subheadline mt-1.5 text-negative">{error}</p>}
       </div>
       {band?.risk_multiplier != null && band.risk_multiplier !== 1 && (
         <div className="px-5">
           <button
-            onClick={removeOverlay}
+            onClick={() => write(null)}
             disabled={saving}
             className="w-full py-3 rounded-xl text-body font-medium text-negative disabled:opacity-40"
             style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>

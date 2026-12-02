@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { decrypt } from '@/lib/encrypt'
+import { GATE_KEYS } from '@/lib/investability'
 
 const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
 
@@ -80,12 +81,6 @@ Return ONLY this JSON, no markdown, no explanation:
   "g10_capital_discipline": 0, "g10_capital_discipline_r": "one sentence rationale"
 }`
 }
-
-const GATE_KEYS = [
-  'g1_moat', 'g2_owner_earnings', 'g3_capital_efficiency', 'g4_innovation',
-  'g5_execution_track', 'g6_sector_winds', 'g7_governance', 'g8_supply_regulatory',
-  'g9_market_cap', 'g10_capital_discipline',
-] as const
 
 export async function POST(
   _req: NextRequest,

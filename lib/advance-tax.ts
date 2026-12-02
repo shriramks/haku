@@ -197,7 +197,7 @@ export interface LiabilityAsOfInputs {
  * after the cutoff, it just omits them from the returned realised gains.
  *
  * Gold/bucket-gathering logic lives in `gatherBucketedGains()` (tax-compute.ts)
- * — shared with the tax page and carryforward reconciliation. Only 'etf' lots
+ * — shared with the tax page and capital loss carryforward. Only 'etf' lots
  * are taxed, folded into the debt bucket; 'sgb' and 'physical' are excluded
  * entirely (#79.b: no resolved rate for gold's own LTCG threshold within the
  * equity/debt-only bucket model).

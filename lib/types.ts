@@ -156,15 +156,7 @@ export interface AdvanceTaxPaidRow {
   mar: number
 }
 
-export interface CarryForwardDbRow {
-  id: string
-  fy_id: string
-  loss_type: 'short' | 'long'
-  remaining: number
-}
-
 // ── Derived / UI types ───────────────────────────────────────────────────────
-
 
 export const ALL_CATEGORIES = [
   'Nifty 50 Index',

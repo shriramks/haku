@@ -4,7 +4,7 @@ import { mfAssetClass, groupBy, netStockQty, goldEtfAsGoldTxns } from '@/lib/tax
 import { resolveCmp } from '@/lib/stock-prices'
 import { getStocks } from '@/lib/stock-master'
 import { inrTransactions } from '@/lib/trade-fx'
-import type { AdvanceTaxPaidRow, CarryForwardDbRow } from '@/lib/types'
+import type { AdvanceTaxPaidRow } from '@/lib/types'
 import TaxClient from './TaxClient'
 
 export default async function TaxPage() {
@@ -23,7 +23,6 @@ export default async function TaxPage() {
     goldEtfTxns,
     dividends,
     { data: advanceTaxPaid },
-    { data: carryForward },
   ] = await Promise.all([
     getFiscalYears(),
     getTransactions(),
@@ -34,7 +33,6 @@ export default async function TaxPage() {
     getGoldEtfTransactions(),
     getAllDividends(),
     userId ? svc.from('advance_tax_paid').select('id, fy_id, jun, sep, dec, mar').eq('user_id', userId) : empty,
-    userId ? svc.from('capital_loss_carryforward').select('id, fy_id, loss_type, remaining').eq('user_id', userId) : empty,
   ])
 
   const currentFY = getCurrentFY(fiscalYears) ?? null
@@ -87,7 +85,6 @@ export default async function TaxPage() {
         sgbTxns={sgbTxns}
         dividends={dividends}
         advanceTaxPaid={(advanceTaxPaid ?? []) as AdvanceTaxPaidRow[]}
-        carryForward={(carryForward ?? []) as CarryForwardDbRow[]}
       />
     </>
   )

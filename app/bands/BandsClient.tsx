@@ -1,7 +1,6 @@
 'use client'
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import type { StockRow, BuyBand, FiscalYear } from '@/lib/types'
 import { effectiveBands } from '@/lib/band-calculator'
 import FYPicker from '@/components/FYPicker'
@@ -12,7 +11,7 @@ import SheetHeader from '@/components/SheetHeader'
 import { RowShell, RowSymbol } from '@/components/StockListRow'
 import { priceFormatter } from '@/lib/formatter'
 import { resolveCmp, type StockPriceInfo } from '@/lib/resolve-cmp'
-import { revalidateBuyBands, refreshStockPrices } from '@/app/actions'
+import { revalidateBuyBands, refreshBandPrices } from '@/app/actions'
 
 // Mini 3-zone band bar for list rows (deep · buy · mid — no trim zone, matches BandBar)
 function MiniBar({ buyLow, buyHigh, midHigh, cmp }: {
@@ -70,30 +69,6 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, inve
   const [savingRiskFree, setSavingRiskFree] = useState(false)
   const [riskFreeError, setRiskFreeError] = useState('')
 
-  // Fetches CMP + 52W for the given symbols and persists to stock_prices + buy_bands.
-  async function fetchAndSaveCmp(symbols: string[]) {
-    if (symbols.length === 0) return
-    // Server action: fetches the prices and saves them to stock_prices (shared with Portfolio, #151).
-    const data = await refreshStockPrices(symbols)
-    if (!data) return
-    const sb = getSupabaseBrowser()
-
-    // One DB update per symbol combining both price and week52 fields
-    const prices = data.prices as Record<string, number> | undefined
-    const week52 = data.week52 as Record<string, { low: number | null; high: number | null }> | undefined
-    const allSymbols = new Set([...Object.keys(prices ?? {}), ...Object.keys(week52 ?? {})])
-    await Promise.all(
-      Array.from(allSymbols).map(sym => {
-        const patch: Record<string, unknown> = {}
-        if (prices?.[sym] != null)                                  { patch.cmp = prices[sym] }
-        if (week52?.[sym]?.low != null || week52?.[sym]?.high != null) { patch.week_52_low = week52![sym].low; patch.week_52_high = week52![sym].high }
-        if (Object.keys(patch).length === 0) return Promise.resolve()
-        return sb.from('buy_bands').update(patch).eq('symbol', sym)
-      })
-    )
-    await revalidateBuyBands()
-  }
-
   async function refreshAllCMP() {
     setRefreshingAll(true)
     setActionError('')
@@ -101,20 +76,26 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, inve
       // Every symbol's price is saved. Index bands (a stored index_pe) are then regenerated
       // too: their CMP and PE must move together, never fresh CMP against a stale PE.
       const indexSet = new Set(bands.filter(b => b.index_pe != null).map(b => b.symbol))
-      const indexSyms = rows.map(r => r.symbol).filter(s => indexSet.has(s))
+      const { failed } = await refreshBandPrices(rows.map(r => r.symbol))
+      const notRefreshed = new Set(failed)
 
-      await fetchAndSaveCmp(rows.map(r => r.symbol))
-
-      for (const symbol of indexSyms) {
-        await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
+      for (const symbol of rows.map(r => r.symbol).filter(s => indexSet.has(s) && !notRefreshed.has(s))) {
+        const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'bands' }),
         })
+        if (!res.ok) notRefreshed.add(symbol)
       }
-      if (indexSyms.length > 0) {
-        await revalidateBuyBands()
-        router.refresh()
+      await revalidateBuyBands()
+      router.refresh()
+
+      if (notRefreshed.size > 0) {
+        setActionError(
+          notRefreshed.size === 1
+            ? `Failed to refresh CMP for ${[...notRefreshed][0]}`
+            : `Failed to refresh CMP for ${notRefreshed.size} stocks`
+        )
       }
     } catch {
       setActionError('Failed to refresh CMP for all stocks')

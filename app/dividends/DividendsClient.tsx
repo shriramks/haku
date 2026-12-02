@@ -42,6 +42,7 @@ export default function DividendsClient({
   const [bulkUpToDate, setBulkUpToDate] = useState(false)
   const [bulkFetchError, setBulkFetchError] = useState(false)
   const [bulkSaving, setBulkSaving] = useState(false)
+  const [bulkSaveError, setBulkSaveError] = useState<string | null>(null)
 
   // All-dividends aggregates (for filter sheet lists)
   const symbolExchanges = new Map<string, string>()
@@ -103,6 +104,7 @@ export default function DividendsClient({
     setBulkRefreshing(true)
     setBulkUpToDate(false)
     setBulkFetchError(false)
+    setBulkSaveError(null)
 
     const symbolList = [...txnsBySymbol.keys()].filter(sym => netStockQty(txnsBySymbol.get(sym) ?? []) > 0)
     const exchangeFor = (sym: string) =>
@@ -164,9 +166,11 @@ export default function DividendsClient({
       .filter(r => r.shares > 0)
     if (toSave.length === 0) { setBulkConfirmItems(null); return }
     setBulkSaving(true)
-    await saveDividends(toSave)
+    setBulkSaveError(null)
+    const { error } = await saveDividends(toSave).catch(() => ({ error: 'Network error — try again' }))
     setBulkSaving(false)
-    setBulkConfirmItems(null)
+    if (error) setBulkSaveError(error)
+    else setBulkConfirmItems(null)
   }
 
   const bulkSaveCount = bulkConfirmItems?.filter(
@@ -504,6 +508,8 @@ export default function DividendsClient({
               </button>
             }
           />
+
+          {bulkSaveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{bulkSaveError}</p>}
 
           <div className="overflow-y-auto" style={{ maxHeight: '55vh' }}>
             {bulkConfirmItems.map((item, idx) => {

@@ -31,6 +31,7 @@ export default function StockDividends({
   const [confirmItems, setConfirmItems] = useState<ConfirmItem[] | null>(null)
   const [upToDate, setUpToDate] = useState(false)
   const [fetchError, setFetchError] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   function sharesAtDate(date: string): number {
@@ -41,6 +42,7 @@ export default function StockDividends({
     setRefreshing(true)
     setUpToDate(false)
     setFetchError(false)
+    setSaveError(null)
     try {
       const res = await fetch(`/api/dividends/fetch/${encodeURIComponent(symbol)}`)
       if (!res.ok) {
@@ -82,9 +84,11 @@ export default function StockDividends({
       .filter(r => r.shares > 0)
     if (toSave.length === 0) { setConfirmItems(null); return }
     setSaving(true)
-    await saveDividends(toSave)
+    setSaveError(null)
+    const { error } = await saveDividends(toSave).catch(() => ({ error: 'Network error — try again' }))
     setSaving(false)
-    setConfirmItems(null)
+    if (error) setSaveError(error)
+    else setConfirmItems(null)
   }
 
   const totalAmount = dividends.reduce((s, d) => s + d.amount, 0)
@@ -185,6 +189,8 @@ export default function StockDividends({
               </button>
             }
           />
+
+          {saveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{saveError}</p>}
 
           {/* Scrollable rows */}
           <div className="overflow-y-auto" style={{ maxHeight: '55vh' }}>

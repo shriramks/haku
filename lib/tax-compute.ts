@@ -331,7 +331,7 @@ export function computeGoldEtfGains(
 
 // ── Bucketed gains (equity/debt) ────────────────────────────────────────────
 // Shared by the tax page, the advance-tax liability projection, and
-// carryforward reconciliation — all three need the same realised-gains-split
+// capital loss carryforward — all three need the same realised-gains-split
 // for a date range. Stock + equity MF go to `equity`; debt MF + gold ETF sold
 // (not held to maturity) share `debt`, since post-Budget-2024 they carry the
 // same rate mechanics (see lib/tax-liability.ts). SGB and physical gold have

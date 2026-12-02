@@ -239,7 +239,7 @@ export function dividendTDS(dividendIncome: number): number {
 }
 
 // ── Carryforward ledger ─────────────────────────────────────────────────────
-// One row per FY per loss_type in `capital_loss_carryforward`. `remaining`
+// One row per FY per loss type (lib/tax-carryforward.ts). `remaining`
 // decrements FIFO — oldest FY first, since losses expire after 8 years and
 // the oldest ones are closest to that — as later years' set-off absorbs them.
 

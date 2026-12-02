@@ -1,24 +1,11 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
+import { saveInvestability } from '@/app/actions'
+import type { GateKey, GateScores } from '@/lib/investability'
 import type { Investability } from '@/lib/types'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
 import { ChevronRightIcon } from '@/components/icons'
-
-type GateKey =
-  | 'g1_moat'
-  | 'g2_owner_earnings'
-  | 'g3_capital_efficiency'
-  | 'g4_innovation'
-  | 'g5_execution_track'
-  | 'g6_sector_winds'
-  | 'g7_governance'
-  | 'g8_supply_regulatory'
-  | 'g9_market_cap'
-  | 'g10_capital_discipline'
-
-type GateScores = Record<GateKey, number>
 
 const GATES: Array<{ key: GateKey; label: string; desc: string; hardVeto?: boolean }> = [
   { key: 'g1_moat',               label: 'Moat',               desc: 'Durable competitive advantage (5–10y)' },
@@ -42,9 +29,8 @@ function emptyGates(): GateScores {
   }
 }
 
-export default function InvestabilitySheet({ symbol, userId, initialInvestability, onClose, onSaved }: {
+export default function InvestabilitySheet({ symbol, initialInvestability, onClose, onSaved }: {
   symbol: string
-  userId: string | null
   initialInvestability: Investability | null
   onClose: () => void
   onSaved: () => void
@@ -66,6 +52,10 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
   const [genError, setGenError] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const [saveError, setSaveError] = useState<string | null>(null)
+  /** The edit not yet sent: closing the sheet sends it first. */
+  const unsavedRef = useRef<{ scores: GateScores; rationale: Record<string, string> } | null>(null)
+
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current)
   }, [])
@@ -77,32 +67,47 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
     const next = { ...gates, [key]: Math.max(0, Math.min(5, gates[key] + dir)) }
     setGates(next)
     if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => persist(next, rationale), 800)
+    unsavedRef.current = { scores: next, rationale }
+    timerRef.current = setTimeout(() => persist(), 800)
   }
 
-  async function persist(scores: GateScores, rat: Record<string, string>) {
-    if (!userId) return
-    const total  = Object.values(scores).reduce((s, v) => s + v, 0)
-    const invest = total >= 20 && scores.g7_governance > 0
-    const { data } = await getSupabaseBrowser()
-      .from('investability')
-      .upsert({
-        user_id: userId,
-        symbol,
-        ...scores,
-        total_score: total,
-        investable: invest,
-        rationale: rat,
-        assessed_at: new Date().toISOString(),
-      }, { onConflict: 'user_id,symbol' })
-      .select()
-      .single()
-    if (data) onSaved()
+  const sendingRef = useRef<Promise<boolean>>(Promise.resolve(true))
+
+  /** Sends the latest edit after any save already on its way. False if it was not saved; it stays unsent. */
+  function persist(): Promise<boolean> {
+    sendingRef.current = sendingRef.current.then(send)
+    return sendingRef.current
+  }
+
+  async function send(): Promise<boolean> {
+    const edit = unsavedRef.current
+    if (!edit) return true
+    if (timerRef.current) clearTimeout(timerRef.current)
+    unsavedRef.current = null
+    setSaveError(null)
+    const { error } = await saveInvestability(symbol, edit.scores, edit.rationale)
+      .catch(() => ({ error: 'Network error — try again' }))
+    if (error) {
+      unsavedRef.current ??= edit
+      setSaveError(error)
+      return false
+    }
+    onSaved()
+    return true
+  }
+
+  /** Closes once any pending edit is saved; a failed save keeps the sheet open with the reason. */
+  async function close() {
+    if (await persist()) onClose()
   }
 
   async function generate() {
     setGenerating(true)
     setGenError(null)
+    // The new scores replace any edit still waiting to be sent.
+    if (timerRef.current) clearTimeout(timerRef.current)
+    unsavedRef.current = null
+    setSaveError(null)
     try {
       const res = await fetch(`/api/investability/generate/${symbol}`, { method: 'POST' })
       const json = await res.json()
@@ -127,7 +132,7 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
   }
 
   return (
-    <BottomSheet onClose={onClose} className="overflow-y-auto max-h-[90vh]">
+    <BottomSheet onClose={close} className="overflow-y-auto max-h-[90vh]">
       <SheetHeader
         title={
           <div className="flex flex-col items-center" style={{ gap: 1 }}>
@@ -136,7 +141,7 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
           </div>
         }
         left={null}
-        right={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Done</button>}
+        right={<button onClick={close} className="text-accent text-headline" style={{ minHeight: 44 }}>Done</button>}
       />
         <div className="flex items-center justify-between px-5 py-4">
           <div>
@@ -186,6 +191,7 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
           <ChevronRightIcon className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
         </button>
 
+        {saveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{saveError}</p>}
         {genError && (
           <p className="px-5 pt-3 text-subheadline text-negative">{genError}</p>
         )}

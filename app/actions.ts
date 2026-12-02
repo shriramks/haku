@@ -4,7 +4,8 @@ import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { getUserId, getTransactions, getGoldEtfTransactions, getLatestSnapshot } from '@/lib/data'
 import { fiscalQuarterLabel } from '@/lib/fy-utils'
-import { refreshStockPrices as refreshStockPricesImpl, type RefreshedStockPrices } from '@/lib/stock-price-refresh'
+import { refreshStockPrices as refreshStockPricesImpl } from '@/lib/stock-price-refresh'
+import { GATE_KEYS, type GateScores } from '@/lib/investability'
 import { mergeByRecency } from '@/lib/compute'
 import { validateChanges, type PlanChanges } from '@/lib/plan-save'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
@@ -58,13 +59,81 @@ export async function revalidateBuyBands() {
   expireTag('buy_bands')
 }
 
-/** Bands "Refresh CMP": fetches the symbols' latest prices server-side and saves them to
- * stock_prices (#151). stock_prices is uncached; revalidatePath purges the client router
- * cache so Portfolio / stock detail show the new price on the next visit. */
-export async function refreshStockPrices(symbols: string[]): Promise<RefreshedStockPrices | null> {
-  const result = await refreshStockPricesImpl(symbols)
-  if (result) revalidatePath('/', 'layout')
-  return result
+/**
+ * Bands "Refresh CMP": fetches the symbols' latest prices server-side, saves them to stock_prices (#151) and
+ * copies them onto the caller's band rows. `createMissing` (stock detail) makes the band row if there is none.
+ * `failed` lists the symbols whose price was not fetched or not saved. stock_prices is uncached; revalidatePath
+ * purges the client router cache so Portfolio / stock detail show the new price.
+ */
+export async function refreshBandPrices(
+  symbols: string[], { createMissing = false }: { createMissing?: boolean } = {},
+): Promise<{ failed: string[] }> {
+  const userId = await getUserId()
+  const quotes = userId ? await refreshStockPricesImpl(symbols) : null
+  if (!userId || !quotes) return { failed: symbols }
+  const sb = createSupabaseServiceClient()
+  const saved = await Promise.all(symbols.map(async symbol => {
+    const price = quotes.prices[symbol]
+    if (price == null) return false
+    const week52 = quotes.week52[symbol]
+    const patch = { cmp: price, ...(week52?.low != null || week52?.high != null ? { week_52_low: week52.low, week_52_high: week52.high } : {}) }
+    const updated = await sb.from('buy_bands').update(patch).eq('user_id', userId).eq('symbol', symbol).select('id')
+    if (updated.error) return false
+    if (updated.data?.length || !createMissing) return true
+    const created = await sb.from('buy_bands').upsert({ user_id: userId, symbol, anchor_type: 'PE', ...patch }, { onConflict: 'user_id,symbol' })
+    return !created.error
+  }))
+  expireTag('buy_bands')
+  revalidatePath('/', 'layout')
+  return { failed: symbols.filter((_, i) => !saved[i]) }
+}
+
+/** Risk Overlay on one band: a multiplier between 0 and 1, or null to clear it. */
+export async function setRiskMultiplier(bandId: string, multiplier: number | null): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  if (multiplier !== null && !(multiplier > 0 && multiplier < 1)) return { error: 'Enter a value between 0 and 1' }
+  const { data, error } = await createSupabaseServiceClient()
+    .from('buy_bands').update({ risk_multiplier: multiplier }).eq('id', bandId).eq('user_id', userId).select('id').single()
+  if (error || !data) return { error: 'Could not save' }
+  expireTag('buy_bands')
+  return { error: null }
+}
+
+/** Investability scores edited by hand. */
+export async function saveInvestability(
+  symbol: string, scores: GateScores, rationale: Record<string, string>,
+): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const gates = GATE_KEYS.map(k => [k, scores[k]] as const)
+  if (!isValidStockSymbol(symbol) || gates.some(([, v]) => !Number.isInteger(v) || v < 0 || v > 5)) return { error: 'Could not save' }
+  const total = gates.reduce((s, [, v]) => s + v, 0)
+  const { error } = await createSupabaseServiceClient().from('investability').upsert({
+    user_id: userId, symbol, ...Object.fromEntries(gates),
+    total_score: total, investable: total >= 20 && scores.g7_governance > 0,
+    rationale, assessed_at: new Date().toISOString(),
+  }, { onConflict: 'user_id,symbol' })
+  if (error) return { error: 'Could not save' }
+  revalidatePath('/', 'layout')
+  return { error: null }
+}
+
+/** One advance tax instalment; the other three keep their stored values. */
+export async function saveAdvanceTaxPaid(
+  fyId: string, instalment: 'jun' | 'sep' | 'dec' | 'mar', amount: number,
+): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  if (!['jun', 'sep', 'dec', 'mar'].includes(instalment) || !(amount >= 0 && Number.isFinite(amount))) return { error: 'Enter a valid amount' }
+  const sb = createSupabaseServiceClient()
+  const fy = await sb.from('fiscal_years').select('id').eq('id', fyId).eq('user_id', userId).single()
+  if (fy.error || !fy.data) return { error: 'Could not save' }
+  const { error } = await sb.from('advance_tax_paid')
+    .upsert({ user_id: userId, fy_id: fyId, [instalment]: amount }, { onConflict: 'user_id,fy_id' })
+  if (error) return { error: 'Could not save' }
+  revalidatePath('/', 'layout')
+  return { error: null }
 }
 
 export interface InstrumentLookup {
@@ -193,16 +262,19 @@ export async function loadAllStockTransactions(): Promise<Transaction[]> {
 /** Batch-upserts dividend rows (keyed on user_id + symbol + ex_date) */
 export async function saveDividends(
   rows: Pick<DividendTransaction, 'symbol' | 'exchange' | 'ex_date' | 'per_share' | 'shares'>[]
-): Promise<void> {
+): Promise<{ error: string | null }> {
   const userId = await getUserId()
-  if (!userId || rows.length === 0) return
-  await createSupabaseServiceClient()
+  if (!userId) return { error: 'Not signed in' }
+  if (rows.length === 0) return { error: null }
+  const { error } = await createSupabaseServiceClient()
     .from('dividend_transactions')
     .upsert(
       rows.map(r => ({ ...r, user_id: userId })),
       { onConflict: 'user_id,symbol,ex_date' }
     )
+  if (error) return { error: 'Could not save dividends' }
   expireTag('dividend_transactions')
+  return { error: null }
 }
 
 type SnapFields = Pick<BuyBandSnapshot, 'pat_now' | 'pat_3yr_ago' | 'op_profit_cr' | 'revenue_cr' | 'g_computed' | 'op_margin'>

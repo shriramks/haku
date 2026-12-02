@@ -1,17 +1,17 @@
 'use client'
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import type { FiscalYear, Transaction, DividendTransaction, AdvanceTaxPaidRow, CarryForwardDbRow } from '@/lib/types'
+import type { FiscalYear, Transaction, DividendTransaction, AdvanceTaxPaidRow } from '@/lib/types'
 import type { MFund, MFTransaction, SGBTransaction } from '@/lib/portfolio-types'
 import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldEtfGains, mfAssetClass, groupBy, netStockQty } from '@/lib/tax-compute'
 import type { RealisedGain, UnrealisedPosition } from '@/lib/tax-compute'
 import { bucketGains, applySetOff, computeTax, dividendTDS, sumCarryForward, SURCHARGE_RATE } from '@/lib/tax-liability'
-import type { CarryForwardRow, Bucket, SurchargeBracket } from '@/lib/tax-liability'
+import type { Bucket, SurchargeBracket } from '@/lib/tax-liability'
 import { advanceTaxMilestones, computeInstalments, buildLedger, summariseInstalments, shouldSuppressInstalments, buildLiabilityAsOf } from '@/lib/advance-tax'
 import type { InstalmentResult, LedgerRow, MilestoneKey, AdvanceTaxPaid } from '@/lib/advance-tax'
-import { planCarryForwardReconciliation } from '@/lib/tax-reconcile'
+import { computeCarryForward } from '@/lib/tax-carryforward'
+import { saveAdvanceTaxPaid } from '@/app/actions'
 import { todayISO, formatINRFine } from '@/lib/formatter'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import { usePersistedState } from '@/lib/use-persisted-state'
 import FYPicker from '@/components/FYPicker'
@@ -36,7 +36,6 @@ interface Props {
   sgbTxns:        SGBTransaction[]
   dividends:      DividendTransaction[]
   advanceTaxPaid: AdvanceTaxPaidRow[]
-  carryForward:   CarryForwardDbRow[]
 }
 
 const BUCKET_ORDER: Bucket[] = ['equityLTCG', 'equitySTCG', 'debtLTCG', 'debtSTCG', 'foreignLTCG', 'foreignSTCG']
@@ -46,7 +45,7 @@ const BUCKET_LABEL: Record<Bucket, string> = {
 }
 
 export default function TaxClient({
-  fiscalYears, currentFY, stockTxns, foreignTxns, mfFunds, mfTxns, mfNavs, cmps, sgbTxns, dividends, advanceTaxPaid: paidRows, carryForward: cfRows,
+  fiscalYears, currentFY, stockTxns, foreignTxns, mfFunds, mfTxns, mfNavs, cmps, sgbTxns, dividends, advanceTaxPaid: paidRows,
 }: Props) {
   const router = useRouter()
   const [selectedId, setSelectedId]   = useState(currentFY?.id)
@@ -56,8 +55,6 @@ export default function TaxClient({
   const [surchargeBracket, setSurchargeBracket] = usePersistedState<SurchargeBracket>('haku_tax_surcharge', DEFAULT_SURCHARGE_BRACKET,
     (v): v is SurchargeBracket => v === 'NONE' || v === 'S10' || v === 'S15' || v === 'S25')
   const [expanded, setExpanded]       = useState<Set<SectionKey>>(new Set(['advance']))
-
-  const reconcileRef            = useRef(false)
 
   const [editingMilestone, setEditingMilestone] = useState<InstalmentResult | null>(null)
 
@@ -75,45 +72,9 @@ export default function TaxClient({
   const mfMap    = useMemo(() => groupBy(mfTxns,    t => t.fund_id),   [mfTxns])
   const goldMap  = useMemo(() => groupBy(sgbTxns,   t => t.gold_type), [sgbTxns])
 
-  const fyById = useMemo(() => new Map(fiscalYears.map(fy => [fy.id, fy])), [fiscalYears])
-  const carryForwardLibRows: CarryForwardRow[] = useMemo(() =>
-    cfRows.map(r => ({ id: r.id, fyStartDate: fyById.get(r.fy_id)?.start_date ?? '', lossType: r.loss_type, remaining: r.remaining })),
-    [cfRows, fyById])
-
-  // Reconcile the carryforward ledger once per load — chains every closed FY
-  // that has no row yet, oldest first, so incoming carryforward is correct
-  // regardless of which FYs were viewed before. See lib/tax-reconcile.ts.
-  useEffect(() => {
-    if (reconcileRef.current) return
-    reconcileRef.current = true
-
-    const plan = planCarryForwardReconciliation({
-      fiscalYears, existingRows: carryForwardLibRows, stockMap, mfMap, mfFunds, goldMap, foreignMap, asOfToday: todayISO(),
-    })
-    if (plan.decrements.length === 0 && plan.upserts.length === 0) return
-
-    async function persist() {
-      const sb = getSupabaseBrowser()
-      const { data: { user } } = await sb.auth.getUser()
-      if (!user) return
-
-      for (const dec of plan.decrements) {
-        await sb.from('capital_loss_carryforward').update({ remaining: dec.newRemaining }).eq('id', dec.id)
-      }
-
-      const byFyStart = new Map(fiscalYears.map(fy => [fy.start_date, fy.id]))
-      for (const u of plan.upserts) {
-        const fyId = byFyStart.get(u.fyStartDate)
-        if (!fyId) continue
-        await sb.from('capital_loss_carryforward')
-          .upsert({ user_id: user.id, fy_id: fyId, loss_type: u.lossType, amount: u.amount, remaining: u.remaining }, { onConflict: 'user_id,fy_id,loss_type' })
-      }
-
-      router.refresh()
-    }
-    persist()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const carryForwardLibRows = useMemo(() =>
+    computeCarryForward({ fiscalYears, stockMap, mfMap, mfFunds, goldMap, foreignMap, asOfToday: todayISO() }),
+    [fiscalYears, stockMap, mfMap, mfFunds, goldMap, foreignMap])
 
   const fyRange = useMemo(() => selectedFY ? { start: selectedFY.start_date, end: selectedFY.end_date } : null, [selectedFY])
 
@@ -286,14 +247,9 @@ export default function TaxClient({
     return { unrealisedLoss }
   }, [fyRange, stockMap, mfMap, mfFunds, cmps, mfNavs])
 
-  async function savePaid(fy: FiscalYear, key: MilestoneKey, amount: number) {
-    const sb = getSupabaseBrowser()
-    const { data: { user } } = await sb.auth.getUser()
-    if (!user) return
-    // Only the edited instalment is sent, so the others keep their stored values.
-    await sb.from('advance_tax_paid')
-      .upsert({ user_id: user.id, fy_id: fy.id, [key]: amount }, { onConflict: 'user_id,fy_id' })
-    router.refresh()
+  /** The reason it was not saved, or null. */
+  async function savePaid(fy: FiscalYear, key: MilestoneKey, amount: number): Promise<string | null> {
+    return (await saveAdvanceTaxPaid(fy.id, key, amount).catch(() => ({ error: 'Network error — try again' }))).error
   }
 
   return (
@@ -387,10 +343,11 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
   result: InstalmentResult
   row:    LedgerRow
   onClose: () => void
-  onSave: (amount: number) => Promise<void>
+  onSave: (amount: number) => Promise<string | null>
 }) {
   const [value, setValue]   = useState(result.ownPaid ? String(result.ownPaid) : '')
   const [saving, setSaving] = useState(false)
+  const [error, setError]   = useState<string | null>(null)
 
   // Lock body scroll while the sheet is open — matches AddTxnModal. Without
   // this, iOS auto-scrolls the page to keep the focused input visible at the
@@ -409,9 +366,11 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
 
   async function handleSave() {
     setSaving(true)
-    await onSave(parseFloat(value) || 0)
+    setError(null)
+    const err = await onSave(parseFloat(value) || 0)
     setSaving(false)
-    onClose()
+    if (err) setError(err)
+    else onClose()
   }
 
   return (
@@ -436,6 +395,7 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
           autoFocus
         />
       </div>
+      {error && <p role="alert" className="px-5 pb-3 text-subheadline text-negative">{error}</p>}
     </KeyboardSheet>
   )
 }

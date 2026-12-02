@@ -1,7 +1,6 @@
 'use client'
 import { useState, useEffect, useMemo, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import { isIndexCategory, isBandStale, effectiveBands } from '@/lib/band-calculator'
 import { formatINRFullNum, formatPriceNum, priceFormatter, trimZero } from '@/lib/formatter'
 import { resolveCmp, type StockPriceInfo } from '@/lib/resolve-cmp'
@@ -10,7 +9,7 @@ import { computeSnowball, signalLabel, signalColor } from '@/lib/snowball'
 import type { Signal } from '@/lib/snowball'
 import BandBar from '@/components/BandBar'
 import { RefreshIcon, SparkleIcon, ChevronRightIcon } from '@/components/icons'
-import { revalidateBuyBands, refreshStockPrices, addBuyTranche, updateBuyTranche, deleteBuyTranche, clearBuyTranches } from '@/app/actions'
+import { refreshBandPrices, addBuyTranche, updateBuyTranche, deleteBuyTranche, clearBuyTranches } from '@/app/actions'
 import UserMenu from '@/components/UserMenu'
 import { DetailRow } from '@/components/detail-rows'
 import RiskOverlaySheet from './RiskOverlaySheet'
@@ -80,13 +79,6 @@ export default function BandDetailClient({
   const [showRiskModal, setShowRiskModal]   = useState(false)
   const [showSnowball, setShowSnowball]     = useState(false)
   const [showGoldInputs, setShowGoldInputs] = useState(false)
-  const [userId, setUserId]                 = useState<string | null>(null)
-
-  useEffect(() => {
-    getSupabaseBrowser().auth.getSession()
-      .then(({ data }) => setUserId(data.session?.user?.id ?? null))
-  }, [])
-
   // effectiveBands is the single source of truth for the risk overlay — the same
   // helper the tranche route uses, so display bands, snowball, and generated buy
   // levels all reflect the multiplier identically.
@@ -128,37 +120,17 @@ export default function BandDetailClient({
 
   async function refreshCMP() {
     setRefreshing(true)
+    setGenError('')
     try {
-      // Server action: fetches the price and saves it to stock_prices (shared with Portfolio, #151).
-      const quote = await refreshStockPrices([symbol])
-      const price = quote?.prices[symbol]
-      if (price == null) throw new Error('fetch failed')
-      const week52Low = quote?.week52[symbol]?.low
-      const week52High = quote?.week52[symbol]?.high
-      const sb = getSupabaseBrowser()
-      if (band) {
-        await sb.from('buy_bands').update({
-          cmp: price,
-          week_52_low: week52Low ?? null,
-          week_52_high: week52High ?? null,
-        }).eq('id', band.id)
-        await revalidateBuyBands()
-      } else {
-        const { data: { user } } = await sb.auth.getUser()
-        if (user) {
-          await sb.from('buy_bands').upsert({
-            user_id: user.id, symbol, anchor_type: 'PE',
-            cmp: price,
-          }, { onConflict: 'user_id,symbol' })
-          await revalidateBuyBands()
-        }
-      }
+      const { failed } = await refreshBandPrices([symbol], { createMissing: true })
+      if (failed.length > 0) setGenError('Failed to refresh CMP')
       // Bundling: for index ETFs, CMP and PE must move together. After refreshing
       // CMP (+52wk), regen bands with a fresh CMP+PE pair so the band can never be
       // in the broken state of fresh CMP vs stale PE. Cheap (one NSE call).
-      if (isIndex) await runBandAction('bands')
+      else if (isIndex) await runBandAction('bands')
+      else reload()
     } catch {
-      // silently fail
+      setGenError('Failed to refresh CMP')
     } finally {
       setRefreshing(false)
     }
@@ -565,7 +537,6 @@ export default function BandDetailClient({
       {showInvestability && (
         <InvestabilitySheet
           symbol={symbol}
-          userId={userId}
           initialInvestability={investability}
           onClose={() => setShowInvestability(false)}
           onSaved={reload}
