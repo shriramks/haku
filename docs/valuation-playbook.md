@@ -469,11 +469,12 @@ is in, determined by CMP vs. band boundaries, and (2) the Snowball signal, which
 reflects fundamental quality (growth momentum, margin trend).
 
 SINGLE PIPELINE
-  One implementation (lib/tranche-pipeline.ts) generates buy levels for both
-  entry points — the Buy Levels sheet and Regen Bands. Risk overlay, snowball,
-  conviction matrix, staged-deep cap, 52-week floor, weighted amounts, and
-  recent-transaction anchoring all apply identically in both. Never re-implement
-  a subset of these steps at a call site.
+  One implementation (lib/tranche-pipeline.ts) generates buy levels, and only
+  when Generate is tapped in the Buy Levels sheet. Regen Bands and Refresh CMP
+  never rebuild levels, so levels can sit outside newer bands until the next
+  Generate. Risk overlay, snowball, conviction matrix, staged-deep cap, 52-week
+  floor, weighted amounts, and recent-transaction anchoring are steps of the
+  pipeline. Never re-implement a subset of them at a call site.
 
 ZONES
   DEEP_VALUE  CMP < buyLow

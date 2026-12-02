@@ -26,11 +26,11 @@ export default function TranchesSheet({ symbol, tranches, remaining, budget, has
   genError: string
   signal: Signal | null
   zone: Zone | null
-  onAdd: (symbol: string, qty: number, price: number) => Promise<void>
-  onDelete: (id: string) => void
-  onUpdate: (id: string, qty: number, price: number) => Promise<void>
+  onAdd: (symbol: string, qty: number, price: number) => Promise<boolean>
+  onDelete: (id: string) => Promise<boolean>
+  onUpdate: (id: string, qty: number, price: number) => Promise<boolean>
   onGenerate: () => void
-  onClear: () => Promise<void>
+  onClear: () => Promise<boolean>
   onClose: () => void
 }) {
   const showPill = signal != null && signal !== 'INSUFFICIENT_DATA'

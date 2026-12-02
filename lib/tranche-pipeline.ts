@@ -1,11 +1,7 @@
-// Buy-level (tranche) generation pipeline — the single implementation shared by
-// the Buy Levels route (/api/tranches/generate) and Regen Bands
-// (/api/bands/generate). Every step — risk overlay, snowball, conviction matrix,
-// staged-deep cap, 52-week floor, weighted amounts, anchor pinning — runs
-// identically for both entry points; never re-implement a subset at a call site.
+// Buy-level (tranche) generation pipeline, behind the Buy Levels sheet's Generate
+// (/api/tranches/generate). Nothing else builds levels: Regen Bands only saves bands.
 
 import { expireTag } from './expire-tag'
-import { rowBudget, sleeveBudget } from './sleeves'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   computeTranchePrices, computeTrancheAmounts, stagedDeepCmp, snapPrice, snapUnit,
@@ -15,7 +11,7 @@ import { computeSnowball } from './snowball'
 import { GOLD_BAND_SYMBOL, GOLD_TICK, goldConviction, goldStoredState, goldZone } from './gold-bands'
 import { fetchYearChart } from './market-data'
 import { ensureStocks } from './stock-master'
-import { getFiscalYears, getInrPerUnit } from './data'
+import { getInrPerUnit } from './data'
 import type { BuyTranche, StockCategory } from './types'
 
 export type TrancheGenResult =
@@ -24,11 +20,10 @@ export type TrancheGenResult =
   | { ok: true; blocked: false; tranches: BuyTranche[]; warning: string | null; debug: Record<string, unknown> }
 
 /**
- * Regenerates buy tranches for a symbol in a FY: deletes the existing rows and
- * inserts the new plan, then revalidates the buy_tranches cache tag.
+ * Replaces a symbol's buy levels for a FY. The new rows are saved before the old ones are removed, so a failed save
+ * keeps the old levels.
  *
- * `remainingInr`, when provided by the client (the row's Left on screen), is used as the deployable
- * budget directly. Otherwise it is worked out the same way: allocation budget − FY buys + FY sells.
+ * `remainingInr` is the deployable budget: the row's Left on screen.
  *
  * Blocked outcomes (mid/watch/trim zone) make no DB changes.
  */
@@ -37,7 +32,7 @@ export async function generateTranchesForSymbol(
   userId: string,
   upperSymbol: string,
   fyId: string,
-  remainingInr?: number | null,
+  remainingInr: number,
 ): Promise<TrancheGenResult> {
   // The gold ETF follows playbook Part E: gold sleeve budget, trend zone and signal from the stored inputs,
   // its own counts and weights, prices on a 0.01 tick. Everything after the conviction step is shared.
@@ -94,32 +89,6 @@ export async function generateTranchesForSymbol(
     return { ok: false, status: 422, error: `Cannot generate tranches for ${upperSymbol}: ${why}` }
   }
 
-  // Compute remaining budget for this stock in this FY
-  const [fy, { data: fyAlloc }, { data: txns }] = await Promise.all([
-    getFiscalYears().then(years => years.find(y => y.id === fyId) ?? null),
-    supabase.from('stock_allocations')
-      .select('allocation_pct')
-      .eq('user_id', userId).eq('fy_id', fyId).eq('symbol', upperSymbol)
-      .maybeSingle(),
-    supabase.from('transactions')
-      .select('trade_type, amount')
-      .eq('user_id', userId).eq('symbol', upperSymbol)
-      .eq('fy_id', fyId),
-  ])
-
-  let remaining: number
-  if (remainingInr != null) {
-    remaining = Math.max(0, remainingInr)
-  } else {
-    const allocBudget = (fyAlloc && fy)
-      ? rowBudget(fyAlloc.allocation_pct, sleeveBudget(fy, isGold ? 'gold' : 'equity'))
-      : 0
-    const netSpent = (txns ?? []).reduce(
-      (s: number, t: { trade_type: string; amount: number }) =>
-        s + (t.trade_type === 'buy' ? t.amount : -t.amount), 0)
-    remaining = Math.max(0, allocBudget - netSpent)
-  }
-
   // Fetch all-time buy transactions for this symbol — used for staged buy pricing
   const { data: allSymbolBuys } = await supabase
     .from('transactions')
@@ -147,7 +116,7 @@ export async function generateTranchesForSymbol(
   }
   const stagedCmp = stagedDeepCmp(liveCmp, buyLow, minBuyPrice, currency, tick)
 
-  const deployable = remaining
+  const deployable = Math.max(0, remainingInr)
   const isIndex = isIndexCategory(alloc?.category)
 
   // Compute Snowball signal from stored snapshots and live CMP
@@ -228,11 +197,14 @@ export async function generateTranchesForSymbol(
 
   const amounts = computeTrancheAmounts(deployable, sortedPrices.length, conviction.weightMode)
 
-  await supabase.from('buy_tranches')
-    .delete()
+  const { data: previous, error: previousError } = await supabase
+    .from('buy_tranches')
+    .select('id')
     .eq('user_id', userId)
     .eq('symbol', upperSymbol)
     .eq('fy_id', fyId)
+
+  if (previousError) return { ok: false, status: 500, error: previousError.message }
 
   const trancheRows = sortedPrices.map((price, i) => {
     const amt = amounts[i] ?? 0
@@ -254,6 +226,12 @@ export async function generateTranchesForSymbol(
   if (error) return { ok: false, status: 500, error: error.message }
 
   expireTag('buy_tranches')
+
+  const previousIds = (previous ?? []).map((t: { id: string }) => t.id)
+  if (previousIds.length > 0) {
+    const { error: removeError } = await supabase.from('buy_tranches').delete().eq('user_id', userId).in('id', previousIds)
+    if (removeError) return { ok: false, status: 500, error: 'New levels saved, but the old ones were not removed. Generate again.' }
+  }
 
   // Reachability warning: flag if >50% of tranches are >15% below CMP
   const farCount = liveCmp

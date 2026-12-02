@@ -40,7 +40,6 @@ export default async function BandsPage({
       <BandsClient
         rows={sorted}
         bands={bands}
-        fyId={fy?.id ?? ''}
         fiscalYears={fiscalYears}
         selectedFY={fy ?? null}
         investabilities={investabilities}

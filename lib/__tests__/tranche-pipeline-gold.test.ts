@@ -6,9 +6,7 @@ const { ensureStocks, fetchYearChart, getInrPerUnit } = vi.hoisted(() => ({
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 vi.mock('../stock-master', () => ({ ensureStocks }))
 vi.mock('../market-data', () => ({ fetchYearChart }))
-// Gold sleeve 10% of 1,000,000 = 100,000 (equity 70% would make the same row 350,000)
-const FY = { id: 'fy1', total_budget_inr: 1_000_000, carryover_inr: 0, equity_pct: 70, debt_pct: 20, gold_pct: 10 }
-vi.mock('../data', () => ({ getInrPerUnit, getFiscalYears: async () => [FY] }))
+vi.mock('../data', () => ({ getInrPerUnit }))
 
 import { generateTranchesForSymbol } from '../tranche-pipeline'
 
@@ -47,15 +45,15 @@ describe('generateTranchesForSymbol — gold ETF (playbook Part E)', () => {
 
   const run = (over?: Parameters<typeof fakeSupabase>[0]) => {
     const f = fakeSupabase(over)
-    return generateTranchesForSymbol(f.client, 'u1', 'GOLDCASE', 'fy1').then(result => ({ result, inserted: f.inserted }))
+    return generateTranchesForSymbol(f.client, 'u1', 'GOLDCASE', 'fy1', 50_000).then(result => ({ result, inserted: f.inserted }))
   }
 
-  it('BUY zone, ratio 2.9 (add slowly): 3-level plan on the 0.01 tick, sized from the GOLD sleeve budget', async () => {
+  it('BUY zone, ratio 2.9 (add slowly): 3-level plan on the 0.01 tick, sized from Left', async () => {
     const { result, inserted } = await run()
     if (!result.ok || result.blocked) throw new Error(JSON.stringify(result))
     // CMP 20 inside 19.2..21; the 3% minimum gap fits two levels in that range
     expect(result.tranches.map(t => t.price)).toEqual([20, 19.2])
-    // gold sleeve 100,000 x row 50% = 50,000, equal weights: 25,000 each, qty at the level price
+    // 50,000 left, equal weights: 25,000 each, qty at the level price
     expect(inserted.map(t => t.qty)).toEqual([Math.round(25_000 / 20), Math.round(25_000 / 19.2)])
     expect(result.debug).toMatchObject({ zone: 'BUY', signal: 'ADD_SLOWLY' })
   })

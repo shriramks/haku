@@ -34,17 +34,16 @@ function setup(alloc: { category: string | null; kind: string } | null) {
   return { upsert }
 }
 
-const post = (symbol: string, body: object = { fyId: 'fy1', action: 'bands' }) =>
+const post = (symbol: string, body: object = { action: 'bands' }) =>
   POST(new Request('http://x', { method: 'POST', body: JSON.stringify(body) }) as never, { params: Promise.resolve({ symbol }) })
 
 describe('POST /api/bands/generate/[symbol] — gold ETF', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     fetchGoldInputs.mockResolvedValue(goodInputs())
-    generateTranchesForSymbol.mockResolvedValue({ ok: true, blocked: false, tranches: [{ price: 20 }], warning: null, debug: {} })
   })
 
-  it('banding GOLDCASE needs no stock category: it stores one buy_bands snapshot and regenerates the buy levels', async () => {
+  it('banding GOLDCASE needs no stock category: it stores one buy_bands snapshot and leaves the buy levels alone', async () => {
     const { upsert } = setup({ category: null, kind: 'gold' })
     const res = await post('goldcase')
     expect(res.status).toBe(200)
@@ -53,11 +52,11 @@ describe('POST /api/bands/generate/[symbol] — gold ETF', () => {
       user_id: 'u1', symbol: 'GOLDCASE', buy_low: 19.2, buy_high: 21, mid_low: 21, mid_high: 30, trim_price: 30, cmp: 20,
       index_level: 26_100, gold_per_gram: 9_000, trend_ma200w: 100,
     })
-    expect(generateTranchesForSymbol).toHaveBeenCalledWith(expect.anything(), 'u1', 'GOLDCASE', 'fy1')
+    expect(generateTranchesForSymbol).not.toHaveBeenCalled()
     expect(revalidateTag).toHaveBeenCalledWith('buy_bands', { expire: 0 })
     const json = await res.json()
     expect(json.band.symbol).toBe('GOLDCASE')
-    expect(json.tranches).toEqual([{ price: 20 }])
+    expect(json.tranches).toBeUndefined()
   })
 
   it('a failed Part E guard writes nothing and keeps the last bands', async () => {

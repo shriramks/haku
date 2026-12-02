@@ -51,7 +51,6 @@ function MiniBar({ buyLow, buyHigh, midHigh, cmp }: {
 interface Props {
   rows: StockRow[]
   bands: BuyBand[]
-  fyId: string
   fiscalYears: FiscalYear[]
   selectedFY: FiscalYear | null
   investabilities: { symbol: string; investable: boolean; total_score: number }[]
@@ -61,7 +60,7 @@ interface Props {
   savedPrices: Record<string, StockPriceInfo>
 }
 
-export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYears, selectedFY, investabilities, currencies, savedPrices }: Props) {
+export default function BandsClient({ rows, bands: initialBands, fiscalYears, selectedFY, investabilities, currencies, savedPrices }: Props) {
   const router = useRouter()
   const [bands, setBands] = useState(initialBands)
   const [prices, setPrices] = useState(savedPrices)
@@ -135,7 +134,7 @@ export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYea
         const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fyId, action: 'bands' }),
+          body: JSON.stringify({ action: 'bands' }),
         })
         const json = await res.json()
         if (res.ok && json.band) {
@@ -165,7 +164,7 @@ export default function BandsClient({ rows, bands: initialBands, fyId, fiscalYea
         const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fyId, action: 'bands' }),
+          body: JSON.stringify({ action: 'bands' }),
         })
         const json = await res.json()
         if (!res.ok || !json.band) {

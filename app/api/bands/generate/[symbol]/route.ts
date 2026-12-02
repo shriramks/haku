@@ -4,7 +4,6 @@ import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { calculateBands, checkBandReadiness, deriveBandInputs, getCostOfEquity, isIndexCategory } from '@/lib/band-calculator'
 import { fetchScreenerData } from '@/lib/screener'
 import { fiscalQuarterLabel } from '@/lib/fy-utils'
-import { generateTranchesForSymbol } from '@/lib/tranche-pipeline'
 import { buildBandsPayload, buildFinancialsPayload, buildGoldBandsPayload, fetchGoldInputs, resolveIndexState, type StoredBand } from '@/lib/band-generate'
 import { computeGoldBands, GOLD_BAND_SYMBOL } from '@/lib/gold-bands'
 import { saveSnapshotIfChanged } from '@/app/actions'
@@ -65,9 +64,9 @@ async function runFinancials(c: Ctx) {
   })
 }
 
-// ── `bands`: compute prices from the stored inputs, store, regenerate tranches ───────────────
+// ── `bands`: compute prices from the stored inputs, store (buy levels are left alone) ───────────────
 
-async function runBands(c: Ctx, fyId: string | null, refetch: boolean) {
+async function runBands(c: Ctx, refetch: boolean) {
   const { existingBand } = c
 
   // Index bands fetch fresh CMP+PE by default; manual recompute (FinancialsSheet
@@ -108,15 +107,6 @@ async function runBands(c: Ctx, fyId: string | null, refetch: boolean) {
     .single()
   if (upsertError) return fail(upsertError.message, 500)
 
-  // Regenerate buy levels through the shared pipeline so they reflect the bands
-  // just computed (the pipeline re-reads the upserted row). Blocked or failed
-  // generation is non-fatal here — the band regen itself succeeded.
-  let generatedTranches: unknown[] = []
-  if (fyId) {
-    const gen = await generateTranchesForSymbol(c.supabase, c.userId, c.symbol, fyId)
-    if (gen.ok && !gen.blocked) generatedTranches = gen.tranches
-  }
-
   expireTag('buy_bands')
 
   const asOf = existingBand?.notes ?? ''
@@ -129,13 +119,12 @@ async function runBands(c: Ctx, fyId: string | null, refetch: boolean) {
       : { eps, patNow: stored.pat_now, pat3yrAgo: stored.pat_3yr_ago, roce3yrAvg: stored.roce_3yr_avg, mcap: stored.mcap, g, growthSource, ke: c.ke, asOf },
     band: newBand,
     result,
-    tranches: generatedTranches,
   })
 }
 
 // ── Gold ETF: playbook Part E, fetched live and stored as one snapshot ──────────────────────
 
-async function runGoldBands(c: Pick<Ctx, 'supabase' | 'userId' | 'symbol'>, fyId: string | null) {
+async function runGoldBands(c: Pick<Ctx, 'supabase' | 'userId' | 'symbol'>) {
   let inputs
   try {
     inputs = await fetchGoldInputs(c.symbol, c.userId)
@@ -157,15 +146,8 @@ async function runGoldBands(c: Pick<Ctx, 'supabase' | 'userId' | 'symbol'>, fyId
     .single()
   if (error) return fail(error.message, 500)
 
-  // As for stocks: buy levels follow the bands just saved, and a blocked or failed run does not fail the regen.
-  let generatedTranches: unknown[] = []
-  if (fyId) {
-    const gen = await generateTranchesForSymbol(c.supabase, c.userId, c.symbol, fyId)
-    if (gen.ok && !gen.blocked) generatedTranches = gen.tranches
-  }
-
   expireTag('buy_bands')
-  return NextResponse.json({ symbol: c.symbol, mode: 'bands' as const, band: newBand, result: computed.bands, tranches: generatedTranches })
+  return NextResponse.json({ symbol: c.symbol, mode: 'bands' as const, band: newBand, result: computed.bands })
 }
 
 // ── Route handler ─────────────────────────────────────────────────────────────
@@ -176,7 +158,7 @@ export async function POST(
 ) {
   const { symbol } = await params
   const upperSymbol = symbol.toUpperCase()
-  const body = await req.json().catch(() => ({})) as { fyId?: string; action?: GenerateAction; refetch?: boolean }
+  const body = await req.json().catch(() => ({})) as { action?: GenerateAction; refetch?: boolean }
   const action: GenerateAction = body.action === 'financials' ? 'financials' : 'bands'
 
   const supabase = await createSupabaseServerClient()
@@ -196,7 +178,7 @@ export async function POST(
 
   if (alloc?.kind === 'gold' && upperSymbol === GOLD_BAND_SYMBOL) {
     if (action === 'financials') return fail('A gold ETF has no financials step — use Regen Bands.', 400)
-    return runGoldBands({ supabase, userId: user.id, symbol: upperSymbol }, body.fyId ?? null)
+    return runGoldBands({ supabase, userId: user.id, symbol: upperSymbol })
   }
 
   if (!alloc?.category) return fail(`${upperSymbol} not found in your allocations. Add it to a plan first.`, 422)
@@ -212,5 +194,5 @@ export async function POST(
     existingBand,
   }
 
-  return action === 'financials' ? runFinancials(ctx) : runBands(ctx, body.fyId ?? null, body.refetch !== false)
+  return action === 'financials' ? runFinancials(ctx) : runBands(ctx, body.refetch !== false)
 }

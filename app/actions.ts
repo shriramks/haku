@@ -14,7 +14,7 @@ import { tradeFxRate } from '@/lib/trade-fx'
 import { isValidStockSymbol } from '@/lib/stock-master'
 import { deriveBandInputs, isIndexCategory } from '@/lib/band-calculator'
 import { buildFinancialsEditFields, type FinancialsEdit } from '@/lib/band-generate'
-import type { StockAllocation, Transaction, FYTxn, DividendTransaction, BuyBandSnapshot, BuyBand, FiscalYear } from '@/lib/types'
+import type { StockAllocation, Transaction, FYTxn, DividendTransaction, BuyBandSnapshot, BuyBand, BuyTranche, FiscalYear } from '@/lib/types'
 
 export async function revalidateFiscalYears() {
   expireTag('fiscal_years')
@@ -129,8 +129,59 @@ export async function registerInstrument(
   return { exchange: row.exchange, name: row.name, error: null }
 }
 
-export async function revalidateBuyTranches() {
+// ── Buy level writes ─────────────────────────────────────────────────────────
+// Hand edits to `buy_tranches`. A row that was not written is an error, never a silent success.
+
+const TRANCHE_COLUMNS = 'id, symbol, qty, price, sort_order, fy_id, created_at'
+
+export async function addBuyTranche(
+  input: { symbol: string; fy_id: string; qty: number; price: number; sort_order: number }
+): Promise<{ row: BuyTranche; error: null } | { row: null; error: string }> {
+  const userId = await getUserId()
+  if (!userId) return { row: null, error: 'Not signed in' }
+  const { symbol, fy_id, qty, price, sort_order } = input
+  if (!isValidStockSymbol(symbol) || !fy_id) return { row: null, error: 'Could not save' }
+  if (!positive(qty) || !positive(price)) return { row: null, error: 'Enter quantity and price' }
+  const { data, error } = await createSupabaseServiceClient()
+    .from('buy_tranches')
+    .insert({ user_id: userId, symbol, fy_id, qty, price, sort_order })
+    .select(TRANCHE_COLUMNS)
+    .single()
+  if (error || !data) return { row: null, error: 'Could not save' }
   expireTag('buy_tranches')
+  return { row: data as BuyTranche, error: null }
+}
+
+export async function updateBuyTranche(id: string, qty: number, price: number): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  if (!positive(qty) || !positive(price)) return { error: 'Enter quantity and price' }
+  const { data, error } = await createSupabaseServiceClient()
+    .from('buy_tranches').update({ qty, price }).eq('id', id).eq('user_id', userId).select('id').single()
+  if (error || !data) return { error: 'Could not save' }
+  expireTag('buy_tranches')
+  return { error: null }
+}
+
+export async function deleteBuyTranche(id: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const { error } = await createSupabaseServiceClient()
+    .from('buy_tranches').delete().eq('id', id).eq('user_id', userId)
+  if (error) return { error: 'Could not delete' }
+  expireTag('buy_tranches')
+  return { error: null }
+}
+
+/** Removes every level of a symbol in a FY (Clear all). */
+export async function clearBuyTranches(symbol: string, fyId: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const { error } = await createSupabaseServiceClient()
+    .from('buy_tranches').delete().eq('user_id', userId).eq('symbol', symbol).eq('fy_id', fyId)
+  if (error) return { error: 'Could not delete' }
+  expireTag('buy_tranches')
+  return { error: null }
 }
 
 /** Fetch allocations for a FY — used by PlanClient on FY switch */

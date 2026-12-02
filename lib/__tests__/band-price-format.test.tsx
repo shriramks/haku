@@ -6,7 +6,7 @@ import TrancheSection from '../../components/TrancheSection'
 import type { BuyTranche } from '../types'
 
 // A ₹20 fund with a 1-paisa tick (GOLDCASE): the band labels and tranche prices must not round to whole rupees.
-const noop = async () => {}
+const noop = async () => true
 /** Server rendering separates adjacent text with comment markers; the reader sees one string. */
 const strip = (html: string) => html.replace(/<!-- -->/g, '')
 const tr = (id: string, price: number, qty: number): BuyTranche => ({ id, symbol: 'GOLDCASE', fy_id: 'fy', qty, price, sort_order: 1 } as BuyTranche)
@@ -21,7 +21,7 @@ describe('prices under ₹100 on Bands', () => {
   it('a tranche at the current price reads as the current price, not a rounded one', () => {
     const html = renderToString(
       <TrancheSection symbol="GOLDCASE" tranches={[tr('a', 19.52, 2401), tr('b', 18.54, 2473)]} remaining={93_743} budget={93_743}
-        hasBands cmp={19.52} onAdd={noop} onDelete={() => {}} onUpdate={noop} onGenerate={() => {}} onClear={noop} generating={false} />)
+        hasBands cmp={19.52} onAdd={noop} onDelete={noop} onUpdate={noop} onGenerate={() => {}} onClear={noop} generating={false} />)
     expect(strip(html)).toContain('₹19.52')
     expect(strip(html)).toContain('₹18.54')
     expect(html).toContain('At CMP')
@@ -30,7 +30,7 @@ describe('prices under ₹100 on Bands', () => {
   it('a stock above ₹100 stays whole rupees, with no thousands comma under 10,000', () => {
     const html = renderToString(
       <TrancheSection symbol="X" tranches={[tr('a', 2450.4, 10)]} remaining={100_000} budget={100_000}
-        hasBands cmp={2600} onAdd={noop} onDelete={() => {}} onUpdate={noop} onGenerate={() => {}} onClear={noop} generating={false} />)
+        hasBands cmp={2600} onAdd={noop} onDelete={noop} onUpdate={noop} onGenerate={() => {}} onClear={noop} generating={false} />)
     expect(strip(html)).toContain('₹2450')
     expect(html).not.toContain('2,450')
   })

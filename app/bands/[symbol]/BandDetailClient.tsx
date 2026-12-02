@@ -10,7 +10,7 @@ import { computeSnowball, signalLabel, signalColor } from '@/lib/snowball'
 import type { Signal } from '@/lib/snowball'
 import BandBar from '@/components/BandBar'
 import { RefreshIcon, SparkleIcon, ChevronRightIcon } from '@/components/icons'
-import { revalidateBuyBands, revalidateBuyTranches, refreshStockPrices } from '@/app/actions'
+import { revalidateBuyBands, refreshStockPrices, addBuyTranche, updateBuyTranche, deleteBuyTranche, clearBuyTranches } from '@/app/actions'
 import UserMenu from '@/components/UserMenu'
 import { DetailRow } from '@/components/detail-rows'
 import RiskOverlaySheet from './RiskOverlaySheet'
@@ -74,7 +74,7 @@ export default function BandDetailClient({
   const [refreshingFinancials, setRefreshingFinancials] = useState(false)
   const [genError, setGenError]             = useState('')
   const [generatingTranches, setGeneratingTranches] = useState(false)
-  const [trancheGenError, setTrancheGenError]       = useState('')
+  const [trancheError, setTrancheError]       = useState('')
   const [hasKey, setHasKey]                 = useState(initialHasKey)
   const [showKeyPrompt, setShowKeyPrompt]   = useState(false)
   const [showFinancials, setShowFinancials] = useState(false)
@@ -181,14 +181,13 @@ export default function BandDetailClient({
       const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fyId, action, refetch }),
+        body: JSON.stringify({ action, refetch }),
       })
       const json = await res.json()
       if (!res.ok) {
         setGenError(json.error ?? 'Generation failed')
       } else if (json.band) {
         setBand(json.band)
-        if (action === 'bands' && json.tranches?.length > 0) setTranches(json.tranches)
         if (action === 'financials') router.refresh()
       }
     } catch {
@@ -213,7 +212,7 @@ export default function BandDetailClient({
 
   async function generateTranches() {
     setGeneratingTranches(true)
-    setTrancheGenError('')
+    setTrancheError('')
     try {
       const res = await fetch(`/api/tranches/generate/${encodeURIComponent(symbol)}`, {
         method: 'POST',
@@ -222,46 +221,58 @@ export default function BandDetailClient({
       })
       const json = await res.json()
       if (!res.ok) {
-        setTrancheGenError(json.error ?? 'Generation failed')
+        setTrancheError(json.error ?? 'Generation failed')
       } else if (json.blocked) {
-        setTrancheGenError(json.reason ?? 'No tranches — stock is outside the buy zone')
+        setTrancheError(json.reason ?? 'No tranches — stock is outside the buy zone')
       } else if (json.tranches?.length > 0) {
         setTranches(json.tranches)
       } else {
-        setTrancheGenError('No tranches returned — check remaining budget')
+        setTrancheError('No tranches returned — check remaining budget')
       }
     } catch {
-      setTrancheGenError('Network error — try again')
+      setTrancheError('Network error — try again')
     }
     setGeneratingTranches(false)
   }
 
-  async function addTranche(qty: number, price: number) {
-    if (!userId) return
-    const { data } = await getSupabaseBrowser().from('buy_tranches').insert({
-      user_id: userId, symbol, qty, price,
-      sort_order: tranches.length + 1, fy_id: fyId,
-    }).select().single()
-    if (data) setTranches(prev => [...prev, data].sort((a, b) => b.price - a.price))
-    await revalidateBuyTranches()
+  /** Runs a buy level write; a failure shows in the sheet and leaves the list as it was. */
+  async function writeTranches(write: () => Promise<{ error: string | null }>): Promise<boolean> {
+    setTrancheError('')
+    const { error } = await write().catch(() => ({ error: 'Network error — try again' }))
+    if (error) setTrancheError(error)
+    return !error
   }
 
-  async function updateTranche(id: string, qty: number, price: number) {
-    setTranches(prev => prev.map(t => t.id === id ? { ...t, qty, price } : t))
-    await getSupabaseBrowser().from('buy_tranches').update({ qty, price }).eq('id', id)
-    await revalidateBuyTranches()
+  function addTranche(qty: number, price: number) {
+    return writeTranches(async () => {
+      const res = await addBuyTranche({ symbol, fy_id: fyId, qty, price, sort_order: tranches.length + 1 })
+      if (res.row) setTranches(prev => [...prev, res.row].sort((a, b) => b.price - a.price))
+      return res
+    })
   }
 
-  async function deleteTranche(id: string) {
-    await getSupabaseBrowser().from('buy_tranches').delete().eq('id', id)
-    setTranches(prev => prev.filter(t => t.id !== id))
-    await revalidateBuyTranches()
+  function updateTranche(id: string, qty: number, price: number) {
+    return writeTranches(async () => {
+      const res = await updateBuyTranche(id, qty, price)
+      if (!res.error) setTranches(prev => prev.map(t => t.id === id ? { ...t, qty, price } : t))
+      return res
+    })
   }
 
-  async function clearAllTranches() {
-    await getSupabaseBrowser().from('buy_tranches').delete().eq('symbol', symbol).eq('fy_id', fyId)
-    setTranches([])
-    await revalidateBuyTranches()
+  function deleteTranche(id: string) {
+    return writeTranches(async () => {
+      const res = await deleteBuyTranche(id)
+      if (!res.error) setTranches(prev => prev.filter(t => t.id !== id))
+      return res
+    })
+  }
+
+  function clearAllTranches() {
+    return writeTranches(async () => {
+      const res = await clearBuyTranches(symbol, fyId)
+      if (!res.error) setTranches([])
+      return res
+    })
   }
 
   return (
@@ -566,7 +577,7 @@ export default function BandDetailClient({
           currency={currency}
           inrPerUnit={inrPerUnit}
           generating={generatingTranches}
-          genError={trancheGenError}
+          genError={trancheError}
           signal={snowball?.signal ?? null}
           zone={snowball?.zone ?? null}
           onAdd={(_sym, qty, price) => addTranche(qty, price)}

@@ -18,11 +18,11 @@ export default function TrancheSection({
   /** Quote currency of the tranche prices, and INR per unit of it (1 for INR). */
   currency?: string
   inrPerUnit?: number
-  onAdd: (symbol: string, qty: number, price: number) => Promise<void>
-  onDelete: (id: string) => void
-  onUpdate: (id: string, qty: number, price: number) => Promise<void>
+  onAdd: (symbol: string, qty: number, price: number) => Promise<boolean>
+  onDelete: (id: string) => Promise<boolean>
+  onUpdate: (id: string, qty: number, price: number) => Promise<boolean>
   onGenerate: () => void
-  onClear: () => Promise<void>
+  onClear: () => Promise<boolean>
   generating: boolean
   hideHeader?: boolean
 }) {
@@ -83,7 +83,7 @@ export default function TrancheSection({
             <TrancheInputRow
               maxAmount={remaining - plannedTotal}
               inrPerUnit={inrPerUnit}
-              onSave={async (qty, price) => { await onAdd(symbol, qty, price); setEditingId(null) }}
+              onSave={async (qty, price) => { if (await onAdd(symbol, qty, price)) setEditingId(null) }}
               onCancel={() => setEditingId(null)}
             />
           </div>
@@ -96,8 +96,8 @@ export default function TrancheSection({
                   initialPrice={String(t.price)}
                   maxAmount={remaining - plannedTotal + t.qty * t.price * inrPerUnit}
                   inrPerUnit={inrPerUnit}
-                  onSave={async (qty, price) => { await onUpdate(t.id, qty, price); setEditingId(null) }}
-                  onDelete={() => { onDelete(t.id); setEditingId(null) }}
+                  onSave={async (qty, price) => { if (await onUpdate(t.id, qty, price)) setEditingId(null) }}
+                  onDelete={async () => { if (await onDelete(t.id)) setEditingId(null) }}
                   onCancel={() => setEditingId(null)}
                 />
               : <TrancheRow tranche={t} cmp={cmp} currency={currency} inrPerUnit={inrPerUnit} onEdit={() => setEditingId(editingId === t.id ? null : t.id)} />

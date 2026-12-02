@@ -11,12 +11,13 @@ export async function POST(
   const { fyId, remainingInr } = await req.json().catch(() => ({})) as { fyId?: string; remainingInr?: number }
 
   if (!fyId) return NextResponse.json({ error: 'fyId required' }, { status: 400 })
+  if (!Number.isFinite(remainingInr)) return NextResponse.json({ error: 'remainingInr required' }, { status: 400 })
 
   const supabase = await createSupabaseServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const result = await generateTranchesForSymbol(supabase, user.id, upperSymbol, fyId, remainingInr)
+  const result = await generateTranchesForSymbol(supabase, user.id, upperSymbol, fyId, remainingInr!)
 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
 
