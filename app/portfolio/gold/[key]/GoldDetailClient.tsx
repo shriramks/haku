@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation'
 import { formatINRFull, formatPriceNum, formatPnLFull, trimPct, getGainColor } from '@/lib/formatter'
 import UserMenu from '@/components/UserMenu'
 import EmptyState from '@/components/EmptyState'
-import { aggregateSGBBatch, goldDisplayName, goldMeta } from '@/lib/sgb-compute'
+import { allocateSGBBatches, goldDisplayName, goldMeta } from '@/lib/sgb-compute'
 import { TxnRow, sgbToDisplayTxn } from '@/components/EditableTxnRow'
 import type { SGBTransaction } from '@/lib/portfolio-types'
 
 interface Props {
   batchKey: string
+  /** Every gold transaction, not just this batch's: a sale can draw from several batches. */
   transactions: SGBTransaction[]
   goldPrice: number | null   // INR per gram, from stock_prices (null until the first Prices tap on Portfolio)
 }
@@ -31,14 +32,18 @@ export default function GoldDetailClient({ batchKey, transactions: initialTransa
   function updateTxn(u: SGBTransaction) { setTransactions(prev => prev.map(t => t.id === u.id ? u : t)) }
   function deleteTxn(id: string)        { setTransactions(prev => prev.filter(t => t.id !== id)) }
 
+  // Gone once its last purchase is deleted or moved to another month: shown empty until the user leaves.
   const batch = useMemo(
-    () => aggregateSGBBatch(batchKey, transactions, goldPrice),
+    () => allocateSGBBatches(transactions, goldPrice).find(b => b.key === batchKey) ?? {
+      key: batchKey, transactions: [], grams: 0, invested: 0, maturityDate: null,
+      currentValue: null, gain: null, xirr: null, goldType: 'sgb' as const, name: null,
+    },
     [batchKey, transactions, goldPrice]
   )
 
   const sortedTxns = useMemo(
-    () => [...transactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date)),
-    [transactions]
+    () => [...batch.transactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date)),
+    [batch]
   )
   const grouped = useMemo(() => groupByMonth(sortedTxns), [sortedTxns])
 
