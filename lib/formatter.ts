@@ -1,6 +1,6 @@
 // Indian currency compact formatting: "1.32 L", "2.4 cr", "8.4 K" (thin space before unit)
 
-import { fyEndYear } from './fy-utils'
+import { fyEndYear, fyName } from './fy-utils'
 
 const CR  = 1_00_00_000
 const LAC = 1_00_000
@@ -158,10 +158,10 @@ export function previousMonth(dateStr: string): string {
     : `${year}-${String(month - 1).padStart(2, '0')}`
 }
 
-/** Infer FY label from a date: Apr–Mar cycle → "FY25" */
+/** The short name of the FY containing `date` (see `fyName`). */
 export function fyLabel(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date
-  return `FY${(fyEndYear(d) % 100).toString().padStart(2, '0')}`
+  return fyName(fyEndYear(d) - 1)
 }
 
 export const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

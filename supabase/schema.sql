@@ -11,11 +11,11 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 -- TABLES
 -- ══════════════════════════════════════════════════════════════
 
--- Fiscal years (Apr–Mar cycle, e.g. FY26 = 2025-04-01 → 2026-03-31)
+-- Fiscal years (Apr–Mar cycle, named by the year they start in: FY26 = 2026-04-01 → 2027-03-31)
 CREATE TABLE IF NOT EXISTS fiscal_years (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id          UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    label            TEXT NOT NULL,              -- "FY26"
+    label            TEXT NOT NULL,              -- "FY26" (starts April 2026)
     start_date       DATE NOT NULL,
     end_date         DATE NOT NULL,
     total_budget_inr NUMERIC(14,2) NOT NULL DEFAULT 0,

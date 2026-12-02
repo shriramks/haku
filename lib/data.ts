@@ -14,6 +14,7 @@ import { todayISO } from './formatter'
 import { ppfDeposited, withCarryover, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST } from './sleeves'
 import { stockPlanRows } from './plan-rows'
 import { fundDisplayName } from './fund-name'
+import { fyHasTrades } from './fy-trades'
 import { inrPerUnit } from './trade-fx'
 
 // cache()         — deduplicates within a single request (per-render)
@@ -224,6 +225,13 @@ export async function getFYPPFDeposits(fyId: string): Promise<number> {
   const [years, ppf] = await Promise.all([getPlanYears(), getPPFTransactions()])
   const fy = years.find(f => f.id === fyId)
   return fy ? ppfDeposited(ppf, fy.start_date, fy.end_date) : 0
+}
+
+/** Whether the FY has trades, so its plan cannot be deleted or cleared. True when it could not be checked. */
+export async function getFYHasTrades(fy: Pick<FiscalYear, 'start_date' | 'end_date'>): Promise<boolean> {
+  const userId = await getUserId()
+  if (!userId) return true
+  return (await fyHasTrades(createSupabaseServiceClient(), userId, fy)) ?? true
 }
 
 export const getTransactionsBySymbol = cachedUserScoped(

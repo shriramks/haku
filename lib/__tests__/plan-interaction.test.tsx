@@ -9,8 +9,7 @@ import type { FiscalYear, StockAllocation } from '../types'
 // a row. The server actions and the browser Supabase client are replaced; everything the user touches is real.
 const actions = vi.hoisted(() => ({
   savePlan: vi.fn(),
-  revalidateAllocations: vi.fn(async () => {}),
-  revalidateFiscalYears: vi.fn(async () => {}),
+  deletePlan: vi.fn(async () => ({ error: null as string | null })),
   copyAllocations: vi.fn(async () => ({ error: null })),
   updatePlanRowCategory: vi.fn(async () => ({ error: null as string | null })),
   removePlanRow: vi.fn(async () => ({ error: null as string | null })),
@@ -42,7 +41,7 @@ const ACTIVITY = { INFY: bought(225_000), NIFTYBEES: bought(215_000), PPF: bough
 
 const user = userEvent.setup()
 const renderPlan = (fy: FiscalYear = FY, rows: StockAllocation[] = ROWS) =>
-  render(<PlanClient fiscalYears={[fy]} fy={fy} allocations={rows} activity={ACTIVITY} fyHasTxns={false} />)
+  render(<PlanClient fiscalYears={[fy]} fy={fy} allocations={rows} activity={ACTIVITY} fyHasTrades={false} />)
 const rowButton = (symbol: string) => screen.getByText(symbol).closest('button') as HTMLButtonElement
 
 beforeEach(() => { localStorage.clear() })
@@ -57,7 +56,7 @@ describe('Plan screen', () => {
   })
 
   it('a sale shows on the row sheet and adds to Left', async () => {
-    render(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS} activity={{ INFY: { bought: 0, sold: 70_000, held: 0 } }} fyHasTxns={false} />)
+    render(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS} activity={{ INFY: { bought: 0, sold: 70_000, held: 0 } }} fyHasTrades={false} />)
     expect(within(rowButton('INFY')).getByText('3.5')).toBeTruthy()   // left: 2.8 L plan + 70 K sold
     await user.click(rowButton('INFY'))
     expect(screen.getByText('Sold')).toBeTruthy()
@@ -98,7 +97,7 @@ describe('Plan screen', () => {
     expect(actions.removePlanRow).toHaveBeenCalledWith('d')
     await waitFor(() => expect(screen.queryByText('Remove from Plan')).toBeNull())
     // What the revalidation sends back: the screen holds no copy of the rows.
-    rerender(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS.filter(r => r.id !== 'd')} activity={ACTIVITY} fyHasTxns={false} />)
+    rerender(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS.filter(r => r.id !== 'd')} activity={ACTIVITY} fyHasTrades={false} />)
     expect(screen.queryByText('GOLDCASE')).toBeNull()
   })
 
@@ -173,6 +172,42 @@ describe('Plan screen', () => {
     renderPlan()
     await user.click(screen.getByText('Add to Plan'))
     expect(screen.getByText('Type')).toBeTruthy()
+  })
+
+  it('deletes a year with no trades after a confirm, and forgets it as the remembered year', async () => {
+    localStorage.setItem('haku_fy', FY.label)
+    renderPlan()
+    await user.click(screen.getByText('Edit'))
+    await user.click(screen.getByText('Delete Plan'))
+    expect(actions.deletePlan).not.toHaveBeenCalled()
+    await user.click(screen.getByText('Delete', { selector: 'button' }))
+    expect(actions.deletePlan).toHaveBeenCalledWith(FY.id)
+    await waitFor(() => expect(screen.queryByText('FY27 Plan')).toBeNull())
+    expect(localStorage.getItem('haku_fy')).toBeNull()
+  })
+
+  it('a refused delete keeps the Plan sheet open with the reason', async () => {
+    actions.deletePlan.mockResolvedValueOnce({ error: 'Could not delete' })
+    renderPlan()
+    await user.click(screen.getByText('Edit'))
+    await user.click(screen.getByText('Delete Plan'))
+    await user.click(screen.getByText('Delete', { selector: 'button' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not delete')
+    expect(screen.getByText('FY27 Plan')).toBeTruthy()
+  })
+
+  it('a year with trades offers neither Delete Plan nor Clear All', async () => {
+    render(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS} activity={ACTIVITY} fyHasTrades />)
+    expect(screen.queryByText('Clear All')).toBeNull()
+    await user.click(screen.getByText('Edit'))
+    expect(screen.queryByText('Delete Plan')).toBeNull()
+    expect(screen.queryByText('Clear Plan')).toBeNull()
+  })
+
+  it('offers the next year from the picker when there is only one', async () => {
+    renderPlan()
+    await user.click(screen.getByText('FY27', { selector: 'button' }))
+    expect(screen.getByText('New fiscal year')).toBeTruthy()
   })
 
   describe('Unassigned line', () => {

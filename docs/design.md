@@ -364,7 +364,7 @@ One line, full width (min 56px), a grid `auto 1fr auto auto`: "Plan" (title-1 bo
 
 ### Plan editing (#202)
 - **No modes.** The screen is always the same; nothing on it changes shape while editing, and the header keeps the FY picker and the cog. Every share is plain text; the accent on the screen is **Edit**, the row shares, **Add to Plan** and Export Plan.
-- Two `KeyboardSheet`s do the editing, each with Cancel left and Save right: the **Plan sheet** (budget, carryover read-out, a `−` / `%` / `+` stepper per sleeve with its amount, Plan total, Clear / Delete Plan) and the **row sheet** (share stepper and slider, figures, Category, Rename Ticker, Remove from Plan). Remove lives only in the row sheet: there is no swipe-to-remove, since a custom swipe fights iOS's vertical scroll and edge-swipe-back in a PWA.
+- Two `KeyboardSheet`s do the editing, each with Cancel left and Save right: the **Plan sheet** (budget, carryover read-out, a `−` / `%` / `+` stepper per sleeve with its amount, Plan total, Delete Plan on a year without trades) and the **row sheet** (share stepper and slider, figures, Category, Rename Ticker, Remove from Plan). Remove lives only in the row sheet: there is no swipe-to-remove, since a custom swipe fights iOS's vertical scroll and edge-swipe-back in a PWA.
 - A refused save keeps the sheet open and shows the reason in `--c-negative` under the figures.
 
 ### Gold inputs sheet (Stock Detail for GOLDCASE: `app/bands/[symbol]/GoldInputsSheet.tsx`)

@@ -8,7 +8,7 @@ vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient }))
 vi.mock('@/lib/data', () => ({ getUserId }))
 vi.mock('@/lib/stock-master', async orig => ({ ...(await orig<typeof import('@/lib/stock-master')>()), ensureStocks }))
 
-import { createPlan, renameSymbol } from '@/app/actions'
+import { createPlan, deletePlan, renameSymbol } from '@/app/actions'
 
 type Result = { data?: unknown; error?: unknown }
 
@@ -18,7 +18,7 @@ function setup(results: Result[], rpcResult: Result = {}) {
   const remove = vi.fn()
   const b: Record<string, unknown> = {}
   const next = () => Promise.resolve({ data: null, error: null, ...results.shift() })
-  for (const m of ['select', 'eq', 'insert']) b[m] = () => b
+  for (const m of ['select', 'eq', 'gte', 'lte', 'limit', 'insert']) b[m] = () => b
   b.delete = () => { remove(); return b }
   b.single = b.maybeSingle = next
   b.then = (resolve: (v: unknown) => void) => next().then(resolve)
@@ -71,5 +71,37 @@ describe('createPlan', () => {
     const { remove } = setup([{ data: null }, { data: fy }, { data: split }, { data: rows }, {}], { error: { message: 'boom' } })
     expect(await createPlan(input)).toEqual({ fy: null, error: 'Failed to create plan' })
     expect(remove).toHaveBeenCalled()
+  })
+})
+
+describe('deletePlan', () => {
+  const dates = { data: { start_date: '2026-04-01', end_date: '2027-03-31' } }
+  const none = { data: [] }
+
+  it('deletes a year with nothing dated in it', async () => {
+    const { remove } = setup([dates, none, none, none, none, {}])
+    expect(await deletePlan('fy')).toEqual({ error: null })
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(revalidateTag).toHaveBeenCalledWith('fiscal_years', { expire: 0 })
+  })
+
+  it.each(['stock', 'mutual fund', 'SGB', 'PPF'])('refuses a year with a %s entry', async kind => {
+    const checks: Result[] = [none, none, none, none]
+    checks[['stock', 'mutual fund', 'SGB', 'PPF'].indexOf(kind)] = { data: [{ id: 't' }] }
+    const { remove } = setup([dates, ...checks])
+    expect(await deletePlan('fy')).toEqual({ error: 'This year has trades' })
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('deletes nothing when the trades cannot be checked', async () => {
+    const { remove } = setup([dates, none, { data: null, error: { message: 'boom' } }, none, none])
+    expect(await deletePlan('fy')).toEqual({ error: 'Could not delete' })
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('says so when the delete itself fails, and expires nothing', async () => {
+    setup([dates, none, none, none, none, { error: { message: 'boom' } }])
+    expect(await deletePlan('fy')).toEqual({ error: 'Could not delete' })
+    expect(revalidateTag).not.toHaveBeenCalled()
   })
 })

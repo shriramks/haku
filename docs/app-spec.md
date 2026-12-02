@@ -78,6 +78,11 @@ drives unrealised P&L on the bands screen, not the allocation screen.
 **`qty` and `avgCost` are all-time** (using all transactions, not FY-filtered).
 They are only used for unrealised P&L calculations, not for the allocation screen.
 
+#### FY names
+
+A FY is named by the calendar year it starts in: April 2026 – March 2027 is **FY26** (`fyName` in `lib/fy-utils.ts`).
+Yearly writes the same year as `FY 26-27`.
+
 #### A trade's FY is its date
 
 A transaction counts in the FY (Apr–Mar) that contains its trade date, for every
@@ -264,12 +269,17 @@ transaction history for a stock filter the Transactions tab.
 **Sleeves (#180):** the three sleeves are always listed (a sleeve at 0% with no rows is just a header and does nothing when tapped). Section open/closed is remembered per device (`haku_plan_<sleeve>`). The model, defaults and formula are in "Plan sleeves (#180)" above.
 
 **Editing the plan (#202, replacing #194's Edit mode):** there are no modes, no draft and no Cancel / Done header; the FY picker and settings cog stay. Two sheets, each saved with its own Save:
-- The **Plan** line at the top (budget + carryover, the pool, and **Edit**) is one full-width tap target that opens the **Plan sheet**: the FY budget, the read-only carryover from the prior FY, the Equity / Debt / Gold split (steppers of 1 point, or typed, each with its amount at the live budget + carryover), the Plan total and Clear / Delete Plan.
+- The **Plan** line at the top (budget + carryover, the pool, and **Edit**) is one full-width tap target that opens the **Plan sheet**: the FY budget, the read-only carryover from the prior FY, the Equity / Debt / Gold split (steppers of 1 point, or typed, each with its amount at the live budget + carryover), the Plan total and Delete Plan.
 - Tapping a **row** opens the **row sheet**: the row's share (stepper and slider), the figures (Planned / Sold / Bought / Left, Was and Now, and the sleeve total), Category, Rename Ticker and **Remove from Plan** (with a confirm; transactions are kept). Removing a row is only done here. Category, Rename and Remove save at once; the share saves with Save.
 
 Every save of the pool, a row's share or an added row is **one database transaction** (`savePlan` -> `save_plan`): it all applies or none of it does, and a refusal (a missing budget, a duplicate symbol, a value out of range) keeps the sheet open with the reason. Nothing is blocked otherwise — a total over 100 shows red and saves.
 
-**Rename Ticker** (NSE stock rows): Save asks "Rename X to Y?" first. The rename moves every year's plan rows, trades, bands, buy levels, investability and dividends to the new symbol, or nothing. It is refused when the new symbol has no NSE quote or already has data. A failed Category, Remove, Clear All, copy or New Plan says so where it was tapped.
+**Years:** the FY picker's **New fiscal year** adds one; on Plan the picker shows even with only one year. A year
+with trades (any stock, gold ETF, mutual fund, SGB or PPF entry dated in it; not physical gold, EPF or dividends) has
+no Delete Plan and no Clear All: its budget, split and single rows stay editable. Any other year can be deleted, which
+removes its rows, buy levels and advance tax paid, and later years' carryover is worked out without it.
+
+**Rename Ticker** (NSE stock rows): Save asks "Rename X to Y?" first. The rename moves every year's plan rows, trades, bands, buy levels, investability and dividends to the new symbol, or nothing. It is refused when the new symbol has no NSE quote or already has data. A failed Category, Remove, Clear All, copy, New Plan or Delete Plan says so where it was tapped.
 
 **Failed saves** are shown where they happened and the sheet stays open: advance tax paid, risk overlay (a value outside 0–1 is not saved), investability scores (Done sends a pending edit first), dividends, and Refresh CMP (names the stock, or counts them).
 

@@ -10,9 +10,14 @@ export function getCurrentFY(fiscalYears: FiscalYear[], fyParam?: string): Fisca
   ) ?? fiscalYears[fiscalYears.length - 1]
 }
 
-/** Indian FY runs Apr–Mar. Returns the calendar year the FY containing `d` ends in (e.g. 2025 for FY25). */
+/** Indian FY runs Apr–Mar. Returns the calendar year the FY containing `d` ends in (e.g. 2026 for Apr 2025 – Mar 2026). */
 export function fyEndYear(d: Date): number {
   return (d.getMonth() + 1) >= 4 ? d.getFullYear() + 1 : d.getFullYear()
+}
+
+/** A FY's short name, from the calendar year it starts in: Apr 2026 – Mar 2027 is "FY26". */
+export function fyName(startYear: number): string {
+  return `FY${String(startYear % 100).padStart(2, '0')}`
 }
 
 /** Start/end ISO dates of the FY containing the given date. */

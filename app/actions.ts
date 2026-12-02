@@ -3,7 +3,8 @@ import { revalidatePath } from 'next/cache'
 import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { getUserId, getTransactions, getGoldEtfTransactions, getLatestSnapshot } from '@/lib/data'
-import { fiscalQuarterLabel } from '@/lib/fy-utils'
+import { fiscalQuarterLabel, fyName } from '@/lib/fy-utils'
+import { fyHasTrades } from '@/lib/fy-trades'
 import { refreshStockPrices as refreshStockPricesImpl } from '@/lib/stock-price-refresh'
 import { GATE_KEYS, type GateScores } from '@/lib/investability'
 import { mergeByRecency } from '@/lib/compute'
@@ -18,16 +19,6 @@ import { deriveBandInputs, isIndexCategory } from '@/lib/band-calculator'
 import { buildFinancialsEditFields, type FinancialsEdit } from '@/lib/band-generate'
 import { ALL_CATEGORIES, type StockCategory } from '@/lib/types'
 import type { Transaction, DividendTransaction, BuyBandSnapshot, BuyBand, BuyTranche, FiscalYear } from '@/lib/types'
-
-export async function revalidateFiscalYears() {
-  expireTag('fiscal_years')
-}
-
-/** stock_allocations is uncached server-side, so there's no tag to bust — but the client router cache (staleTimes)
- * would otherwise serve the old Allocation/Bands pages for up to 30s. revalidatePath purges it. */
-export async function revalidateAllocations() {
-  revalidatePath('/', 'layout')
-}
 
 /**
  * Plan Edit mode's Done (#194): saves the budget, the sleeve split, every changed row % and every added row in one
@@ -509,6 +500,28 @@ export async function clearPlanRows(fyId: string): Promise<{ error: string | nul
   return { error: null }
 }
 
+/**
+ * Delete Plan: only a FY with no trades. One delete of the FY row; the database removes its plan rows, buy levels and
+ * advance tax paid with it, so it all goes or none of it does.
+ */
+export async function deletePlan(fyId: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const failed = { error: 'Could not delete' }
+  const sb = createSupabaseServiceClient()
+  const fy = await sb.from('fiscal_years').select('start_date, end_date').eq('id', fyId).eq('user_id', userId).single()
+  if (fy.error || !fy.data) return failed
+  const traded = await fyHasTrades(sb, userId, fy.data)
+  if (traded === null) return failed
+  if (traded) return { error: 'This year has trades' }
+  const { error } = await sb.from('fiscal_years').delete().eq('id', fyId).eq('user_id', userId)
+  if (error) return failed
+  expireTag('fiscal_years')
+  expireTag('buy_tranches')
+  revalidatePath('/', 'layout')
+  return { error: null }
+}
+
 const FY_COLUMNS = 'id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct'
 
 /** Writes another FY's rows and sleeve split into `toFy`, which keeps its budget: one `save_plan` transaction. */
@@ -559,7 +572,7 @@ export async function createPlan(
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return { fy: null, error: 'Select a fiscal year' }
   if (!positive(budget)) return { fy: null, error: 'Enter a valid budget' }
   const failed = { fy: null, error: 'Failed to create plan' }
-  const label = `FY${String(year).slice(-2)}`
+  const label = fyName(year)
   const sb = createSupabaseServiceClient()
   const found = await sb.from('fiscal_years').select(FY_COLUMNS).eq('user_id', userId).eq('label', label).maybeSingle()
   if (found.error) return failed

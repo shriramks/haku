@@ -18,7 +18,8 @@ export default function FYPicker({ fiscalYears, selectedFY, onSelect, onNew }: P
 
   useEffect(() => setMounted(true), [])
 
-  if (fiscalYears.length <= 1) return null
+  // With one year there is nothing to switch to, but a screen that can add the next one still needs the picker.
+  if (!fiscalYears.length || (fiscalYears.length === 1 && !onNew)) return null
 
   const sheet = open && mounted && createPortal(
     <BottomSheet onClose={() => setOpen(false)}>

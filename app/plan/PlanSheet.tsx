@@ -19,14 +19,16 @@ export interface PlanSave {
  * The one place the plan's pool is edited: the FY budget and how it splits across Equity / Debt / Gold. Nothing is
  * blocked — a split over 100 shows red and still saves. Carryover is read-only context (it is computed, not typed).
  */
-export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDeleteFY }: {
+export function PlanSheet({ fy, fyHasTrades, prevFYLabel, onClose, onSave, onDelete }: {
   fy: FiscalYear
-  fyHasTxns: boolean
+  /** A year with trades cannot be deleted. */
+  fyHasTrades: boolean
   prevFYLabel?: string
   onClose: () => void
   /** Resolves to an error message to show here, or null once saved. */
   onSave: (patch: PlanSave) => Promise<string | null>
-  onDeleteFY: () => void
+  /** Resolves to the reason nothing was deleted, or null once deleted. */
+  onDelete: () => Promise<string | null>
 }) {
   const [budgetInput, setBudgetInput] = useState(String(fy.total_budget_inr))
   const [vals, setVals] = useState<Record<Sleeve, number>>({
@@ -35,6 +37,7 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const carryover = fy.carryover_inr ?? 0
   const budget = parseFloat(budgetInput) || 0
@@ -49,6 +52,14 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
     const err = await onSave({ total_budget_inr: budget, equity_pct: vals.equity, debt_pct: vals.debt, gold_pct: vals.gold })
     if (err) setError(err)
     setSaving(false)
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    setError(null)
+    const err = await onDelete()
+    if (err) { setError(err); setConfirmDelete(false) }
+    setDeleting(false)
   }
 
   const circle = { width: 44, height: 44, background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }
@@ -97,24 +108,26 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
           ))}
         </div>
         <PlanFigures rows={[{ label: 'Plan total', now: { pct: total }, gap: true, tone: true }]} />
-        {error && <div className="px-5 py-3"><p className="text-body text-negative">{error}</p></div>}
+        {error && <div className="px-5 py-3"><p role="alert" className="text-body text-negative">{error}</p></div>}
 
-        <div className="px-5 pt-2">
-          {confirmDelete ? (
-            <ConfirmButtons
-              message={fyHasTxns ? 'Clear allocations?' : 'Delete this plan?'}
-              cancelLabel="No" confirmLabel={fyHasTxns ? 'Clear' : 'Delete'}
-              onCancel={() => setConfirmDelete(false)} onConfirm={onDeleteFY}
-              variant="negative"
-            />
-          ) : (
-            <button onClick={() => setConfirmDelete(true)}
-              className="w-full py-3 rounded-xl text-body font-medium text-negative"
-              style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>
-              {fyHasTxns ? 'Clear Plan' : 'Delete Plan'}
-            </button>
-          )}
-        </div>
+        {!fyHasTrades && (
+          <div className="px-5 pt-2">
+            {confirmDelete ? (
+              <ConfirmButtons
+                message="Delete this plan?"
+                cancelLabel="No" confirmLabel="Delete"
+                onCancel={() => setConfirmDelete(false)} onConfirm={handleDelete}
+                variant="negative" loading={deleting}
+              />
+            ) : (
+              <button onClick={() => setConfirmDelete(true)}
+                className="w-full py-3 rounded-xl text-body font-medium text-negative"
+                style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>
+                Delete Plan
+              </button>
+            )}
+          </div>
+        )}
     </KeyboardSheet>
   )
 }

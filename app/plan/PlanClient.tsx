@@ -17,9 +17,10 @@ import { fundDisplayName } from '@/lib/fund-name'
 import type { MfSchemeResult } from '@/lib/mf-schemes'
 import UserMenu from '@/components/UserMenu'
 import FYPicker from '@/components/FYPicker'
+import { fyName } from '@/lib/fy-utils'
 import { getStockName } from '@/lib/stock-names'
 import { isNseExchange } from '@/lib/instrument'
-import { revalidateFiscalYears, revalidateAllocations, savePlan, copyAllocations, updatePlanRowCategory, removePlanRow, clearPlanRows, createPlan, renameSymbol, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
+import { savePlan, copyAllocations, updatePlanRowCategory, removePlanRow, clearPlanRows, createPlan, deletePlan, renameSymbol, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
@@ -36,11 +37,11 @@ interface Props {
   allocations: StockAllocation[]
   /** Each row's buys and sells in the FY, by symbol. */
   activity: Record<string, RowActivity>
-  /** A stock or gold ETF trade is dated in the FY — decides delete vs reset. */
-  fyHasTxns: boolean
+  /** Something is dated in the FY, so it can be neither deleted nor cleared. */
+  fyHasTrades: boolean
 }
 
-export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, activity, fyHasTxns }: Props) {
+export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, activity, fyHasTrades }: Props) {
   // Everything shown comes from the server render: a save revalidates it, and switching FY changes the URL.
   const router = useRouter()
   const [loading, startSwitch] = useTransition()
@@ -48,26 +49,18 @@ export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, a
   const pickerFY = loading ? picked : selectedFY
   const [showNewPlan, setShowNewPlan] = useState(false)
 
-  async function deleteFY() {
-    if (!selectedFY) return
-    const sb = getSupabaseBrowser()
-
-    await Promise.all([
-      sb.from('stock_allocations').delete().eq('fy_id', selectedFY.id),
-      sb.from('buy_tranches').delete().eq('fy_id', selectedFY.id),
-    ])
-
-    if (fyHasTxns) {
-      // Reset budget but keep the FY row — transactions stay linked
-      await sb.from('fiscal_years').update({ total_budget_inr: 0 }).eq('id', selectedFY.id)
-    } else {
-      // No transactions — safe to fully delete
-      await sb.from('fiscal_years').delete().eq('id', selectedFY.id)
+  /** Resolves to the reason the plan was not deleted, or null once it is gone. */
+  async function deleteFY(): Promise<string | null> {
+    if (!selectedFY) return null
+    const { error } = await deletePlan(selectedFY.id).catch(() => ({ error: 'Network error — try again' }))
+    if (error) return error
+    // The bottom nav links to the remembered year: forget it if it is the one deleted.
+    if (localStorage.getItem('haku_fy') === selectedFY.label) {
+      localStorage.removeItem('haku_fy')
+      window.dispatchEvent(new Event('haku_fy_change'))
     }
-
-    await revalidateFiscalYears()
-    await revalidateAllocations()
-    if (!fyHasTxns) router.replace('/plan')   // the year in the URL is gone
+    router.replace('/plan')
+    return null
   }
 
   function switchFY(fy: FiscalYear) {
@@ -89,7 +82,7 @@ export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, a
         loading={loading}
         totalBudget={totalBudget}
         activity={activity}
-        fyHasTxns={fyHasTxns}
+        fyHasTrades={fyHasTrades}
         onSwitchFY={switchFY}
         onNewPlan={() => setShowNewPlan(true)}
         onDeleteFY={deleteFY}
@@ -110,7 +103,7 @@ export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, a
 // ── Plan Tab ──────────────────────────────────────────────────────────────────
 
 function PlanTab({
-  fiscalYears, selectedFY, pickerFY, allocations, loading, totalBudget, activity, fyHasTxns,
+  fiscalYears, selectedFY, pickerFY, allocations, loading, totalBudget, activity, fyHasTrades,
   onSwitchFY, onNewPlan, onDeleteFY,
 }: {
   fiscalYears: FiscalYear[]
@@ -121,12 +114,13 @@ function PlanTab({
   loading: boolean
   totalBudget: number
   activity: Record<string, RowActivity>
-  fyHasTxns: boolean
+  fyHasTrades: boolean
   onSwitchFY: (fy: FiscalYear) => void
   onNewPlan: () => void
-  onDeleteFY: () => void
+  onDeleteFY: () => Promise<string | null>
 }) {
-  const [showPlanSheet, setShowPlanSheet] = useState(false)
+  /** The FY the Plan sheet was opened on, so it never carries over to another year (as after a delete). */
+  const [planSheetFor, setPlanSheetFor] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const editingAlloc = allocations.find(a => a.id === editingId) ?? null
   const [showAdd, setShowAdd] = useState(false)
@@ -136,6 +130,7 @@ function PlanTab({
   const [copying, setCopying] = useState(false)
   const [clearError, setClearError] = useState<string | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
+  const confirmingClear = confirmClear && !fyHasTrades
   const sortedFYs = [...fiscalYears].sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime())
   const currentFYIdx = sortedFYs.findIndex(fy => fy.id === selectedFY?.id)
   const prevFY = currentFYIdx > 0 ? sortedFYs[currentFYIdx - 1] : null
@@ -165,7 +160,7 @@ function PlanTab({
 
   async function savePool(pool: PlanSave): Promise<string | null> {
     const err = await save({ pool })
-    if (!err) setShowPlanSheet(false)
+    if (!err) setPlanSheetFor(null)
     return err
   }
 
@@ -296,7 +291,7 @@ function PlanTab({
           {/* Plan line: the pool in one line. The middle says what it is made of; Edit, at the trailing end, is the cue and
               the whole line is the target. It opens the Plan sheet (budget and split). */}
           <div className="pt-2">
-            <button onClick={() => setShowPlanSheet(true)}
+            <button onClick={() => setPlanSheetFor(selectedFY.id)}
               className="w-full grid px-4 tap-row text-left" style={{ gridTemplateColumns: 'auto 1fr auto auto', columnGap: 12, minHeight: 56, alignItems: 'baseline', alignContent: 'center' }}>
               <span className="text-title-1 font-bold">Plan</span>
               <span className="text-body tabnum truncate" style={{ color: 'var(--text-2)' }}>
@@ -356,7 +351,7 @@ function PlanTab({
               })()}
 
               {/* Add row */}
-              {!confirmClear && (
+              {!confirmingClear && (
                 <button onClick={() => { setAddStart(undefined); setShowAdd(true) }}
                   className="w-full flex items-center gap-3 px-4 py-3.5 tap-row mt-5">
                   <div className="w-6 h-6 rounded-full bg-positive flex items-center justify-center flex-shrink-0">
@@ -383,7 +378,7 @@ function PlanTab({
                     className="w-full text-left px-4 py-4 text-body text-accent tap-row">
                     Export Plan
                   </button>
-                  {!confirmClear ? (
+                  {fyHasTrades ? null : !confirmingClear ? (
                     <button onClick={() => setConfirmClear(true)}
                       className="w-full text-left px-4 py-4 text-body text-negative tap-row">
                       Clear All
@@ -441,14 +436,14 @@ function PlanTab({
         />
       )}
 
-      {showPlanSheet && selectedFY && (
+      {selectedFY && planSheetFor === selectedFY.id && (
         <PlanSheet
           fy={selectedFY}
-          fyHasTxns={fyHasTxns}
+          fyHasTrades={fyHasTrades}
           prevFYLabel={prevFY?.label}
-          onClose={() => setShowPlanSheet(false)}
+          onClose={() => setPlanSheetFor(null)}
           onSave={savePool}
-          onDeleteFY={() => { setShowPlanSheet(false); onDeleteFY() }}
+          onDelete={async () => { const err = await onDeleteFY(); if (!err) setPlanSheetFor(null); return err }}
         />
       )}
 
@@ -1011,10 +1006,8 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
   const yearRange = [currentYear - 1, currentYear, currentYear + 1, currentYear + 2, currentYear + 3]
   const existingLabels = new Set(existingFYs.map(f => f.label))
 
-  const fyLabel = (yr: number) => `FY${String(yr).slice(-2)}`
-
   const [selectedYear, setSelectedYear] = useState<number | null>(() => {
-    return yearRange.find(y => !existingLabels.has(fyLabel(y))) ?? null
+    return yearRange.find(y => !existingLabels.has(fyName(y))) ?? null
   })
   const [budget, setBudget]             = useState('')
   const [copyStocks, setCopyStocks]     = useState(true)
@@ -1023,7 +1016,7 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
   const [sourceFY, setSourceFY]         = useState<FiscalYear | null>(null)
   const [sourceAllocs, setSourceAllocs] = useState<StockAllocation[]>([])
 
-  const label = selectedYear ? fyLabel(selectedYear) : ''
+  const label = selectedYear ? fyName(selectedYear) : ''
 
   // When the user picks a year, find the chronologically prior FY and fetch its allocations
   useEffect(() => {
@@ -1077,7 +1070,7 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
             <p className="text-subheadline mb-2" style={{ color: 'var(--text-muted)' }}>Fiscal Year</p>
             <div className="flex gap-2 flex-wrap">
               {yearRange.map(yr => {
-                const taken = existingLabels.has(fyLabel(yr))
+                const taken = existingLabels.has(fyName(yr))
                 const active = selectedYear === yr
                 return (
                   <button key={yr} type="button"
