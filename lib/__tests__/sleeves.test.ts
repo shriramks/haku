@@ -12,7 +12,6 @@ describe('fyPool', () => {
   it('is the budget plus carryover', () => expect(fyPool(FY)).toBe(2_000_000))
   it('treats a null carryover as zero', () => expect(fyPool({ total_budget_inr: 500, carryover_inr: 0 })).toBe(500))
   it('is zero with no FY', () => { expect(fyPool(null)).toBe(0); expect(fyPool(undefined)).toBe(0) })
-  it('counts a negative (over-invested) carryover', () => expect(fyPool({ total_budget_inr: 1000, carryover_inr: -300 })).toBe(700))
 })
 
 describe('sleevePct', () => {
@@ -114,8 +113,11 @@ describe('withCarryover', () => {
   it('money from sales (net deployment below zero) adds to the next total', () => {
     expect(carried({ a: -200_000, b: 2_200_000 }, '2026-12-01')).toEqual([0, 1_200_000, 0])
   })
-  it('is negative when over-invested', () => {
-    expect(carried({ a: 1_100_000 }, '2025-06-01', years.slice(0, 2))).toEqual([0, -100_000])
+  it('carries nothing when over-invested, and takes nothing off the years after', () => {
+    expect(carried({ a: 1_200_000, b: 900_000 }, '2026-12-01')).toEqual([0, 0, 100_000])
+  })
+  it('judges over-investment against the pool, carryover included', () => {
+    expect(carried({ a: 700_000, b: 1_200_000 }, '2026-12-01')).toEqual([0, 300_000, 100_000])
   })
   it('carries nothing until the previous FY has ended', () => {
     expect(carried({ a: 700_000 }, '2025-03-31')).toEqual([0, 0, 0])

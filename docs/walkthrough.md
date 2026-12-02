@@ -237,7 +237,7 @@ At the end of a fiscal year, tap **+ Add Plan** in the Plan tab.
 - Enter the new FY label (e.g. `FY27` for Apr 2027 – Mar 2028)
 - Set a new budget
 - Optionally **copy stocks** from your current plan — allocation %s and categories carry over
-- Carryover is computed automatically: unspent budget per stock flows into the new plan as a bonus on top of the new budget
+- Carryover is computed automatically: what the previous year's whole plan left unspent is added to the new budget, once that year has ended. Investing over the plan carries nothing
 
 The previous plan stays accessible via the FY selector in the Plan and Buy Bands tabs.
 

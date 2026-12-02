@@ -101,7 +101,7 @@ What a FY leaves unspent moves into the next year's **total**, which is then spl
 Nothing is carried per holding.
 
 `pool = budget + carryover`
-`carryover = previous FY's pool - everything the previous FY deployed, net of sales`
+`carryover = max(0, previous FY's pool - everything the previous FY deployed, net of sales)`
 
 - Deployed = every stock and gold ETF buy less sell (in the plan or not, so selling an unplanned holding counts
   here), PPF deposits, and mutual fund and SGB buys less sells. Physical gold is left out.
@@ -109,7 +109,8 @@ Nothing is carried per holding.
   correcting an earlier year's transaction moves later totals. The old `fiscal_years.unallocated_carryover_inr`
   column is not read.
 - Applies only once the previous FY has ended. The first FY has none.
-- Negative when over-invested: the next total is smaller.
+- Never negative. Investing over the pool is fine and carries nothing; it is not taken off any later year. "Over" is
+  judged on the year's whole pool, not row by row.
 
 ---
 
@@ -253,7 +254,7 @@ transaction history for a stock filter the Transactions tab.
 **Purpose:** FY setup — set the pool, split it into sleeves, set each row's share, review carryover.
 
 **Priority order:**
-1. FY selector + **Plan** (the pool: FY budget + carryover), one line: `Plan`, then `base + carryover N` (or `− carryover N`; empty when there is none), then the pool amount in the accent colour
+1. FY selector + **Plan** (the pool: FY budget + carryover), one line: `Plan`, then `base + carryover N` (empty when there is none), then the pool amount in the accent colour
 2. **Sleeves** — Equity, Debt, Gold — each a collapsible section: its name, its share of the pool, what its rows have **Invested** and what is **Left** (both summed over its rows, as Allocation's section headers). Tapping anywhere on the header collapses or expands it (the caret rotates); the share is plain text, and a sleeve with no rows has nothing to open
 3. **Rows** inside each sleeve, one line each: name, its share of the sleeve (blue — the thing you set), **Invested** (muted; the cost of this FY's buys still held) and **Left** (Planned − bought + sold; red and signed when negative, and the word **No funds** in red when nothing is planned for the row, e.g. its sleeve is at 0%). No company name and no per-row carryover split (carryover is stated once, under Plan). No caret on a row — the row taps (Portfolio's convention); the caret is only on a section header, where it means collapse
 4. Investability gates (per stock)

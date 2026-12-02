@@ -94,8 +94,8 @@ export function ppfDeposited(
 
 /**
  * Every FY with its carryover: what the FY before it left unspent — its pool (budget plus its own carryover) less
- * its net deployment (`deployedBy`, by FY id). Nothing carries until that FY has ended, and the first FY has none.
- * Negative when over-invested.
+ * its net deployment (`deployedBy`, by FY id), judged on the whole pool. Investing over the pool carries nothing; it
+ * is never taken off a later FY. Nothing carries until that FY has ended, and the first FY has none.
  */
 export function withCarryover<T extends Pick<FiscalYear, 'id' | 'start_date' | 'end_date' | 'total_budget_inr'>>(
   years: T[],
@@ -105,7 +105,7 @@ export function withCarryover<T extends Pick<FiscalYear, 'id' | 'start_date' | '
   const out: (T & { carryover_inr: number })[] = []
   for (const fy of [...years].sort((a, b) => a.start_date.localeCompare(b.start_date))) {
     const prev = out[out.length - 1]
-    const carryover_inr = prev && prev.end_date < today ? fyPool(prev) - (deployedBy[prev.id] ?? 0) : 0
+    const carryover_inr = prev && prev.end_date < today ? Math.max(0, fyPool(prev) - (deployedBy[prev.id] ?? 0)) : 0
     out.push({ ...fy, carryover_inr })
   }
   return out

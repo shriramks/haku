@@ -301,7 +301,7 @@ function PlanTab({
               <span className="text-title-1 font-bold">Plan</span>
               <span className="text-body tabnum truncate" style={{ color: 'var(--text-2)' }}>
                 {carryover !== 0 && prevFY && (
-                  <><Num amount={totalBudget} /> {carryover < 0 ? '−' : '+'} carryover <Num amount={Math.abs(carryover)} /></>
+                  <><Num amount={totalBudget} /> + carryover <Num amount={carryover} /></>
                 )}
               </span>
               <span className="text-title-1 font-bold tabnum"><Num amount={effectiveBudget} /></span>

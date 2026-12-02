@@ -7,7 +7,7 @@ export interface FiscalYear {
   start_date: string   // "YYYY-MM-DD"
   end_date: string
   total_budget_inr: number
-  /** What the previous FY left unspent (negative if over-invested). Computed from transactions, never stored (`withCarryover`). */
+  /** What the previous FY left unspent (0 if over-invested, never negative). Computed from transactions, never stored (`withCarryover`). */
   carryover_inr: number
   deploy_capital_inr: number | null
   /** Sleeve split of the pool, in % (#180). An FY with no split set is all Equity (100 / 0 / 0). */
