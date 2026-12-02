@@ -1,9 +1,8 @@
 'use client'
 import { useState } from 'react'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import { formatDate, formatPriceNum, formatPriceFineNum, formatUsd } from '@/lib/formatter'
 import { updateStockTransaction, deleteStockTransaction } from '@/app/actions'
-import { revalidateMFTransactions, revalidateSGBTransactions, revalidatePPFTransactions, revalidateEPFTransactions } from '@/app/portfolio/actions'
+import { updateMFTransaction, updateGoldTransaction, updatePPFTransaction, updateEPFTransaction, deletePortfolioTransaction } from '@/app/portfolio/actions'
 import { Num } from '@/components/Num'
 import type { Transaction } from '@/lib/types'
 import type { MFTransaction, SGBTransaction, PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
@@ -235,6 +234,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   onSavedEPF: (updated: EPFTransaction) => void
 }) {
   const [activeEdit, setActiveEdit] = useState<ActiveEdit | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const stock = txn.rawStock
   const mf    = txn.rawMF
@@ -243,6 +243,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   const epf   = txn.rawEPF
 
   function openEdit() {
+    setError(null)
     if (stock) {
       setActiveEdit({ kind: 'stock', qty: String(stock.quantity), price: String(stock.price), rate: stock.fx_rate !== 1 ? String(stock.fx_rate) : null, date: stock.trade_date, saving: false, confirming: false })
     } else if (mf) {
@@ -258,76 +259,64 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
 
   function cancelEdit() { setActiveEdit(null) }
 
+  /** A failed write leaves the row open, with the reason, and the list unchanged. */
+  function fail(message: string) {
+    setError(message)
+    setActiveEdit(prev => prev ? { ...prev, saving: false } : null)
+  }
+
   async function doDelete() {
     if (txn.asset === 'stock') {
-      // Server action — invalidates the 'transactions' cache tag
-      await deleteStockTransaction(txn.id)
+      const res = await deleteStockTransaction(txn.id).catch(() => ({ error: 'Could not delete' }))
+      if (res.error) return fail(res.error)
     } else {
-      const table =
-        txn.asset === 'mf'   ? 'mf_transactions' :
-        txn.asset === 'gold' ? 'sgb_transactions' :
-        txn.asset === 'ppf'  ? 'ppf_transactions' :
-                               'epf_transactions'
-      await getSupabaseBrowser().from(table).delete().eq('id', txn.id)
-      // Client-side write bypasses server actions — bust the matching cache tag directly.
-      if (txn.asset === 'mf')   await revalidateMFTransactions()
-      if (txn.asset === 'gold') await revalidateSGBTransactions()
-      if (txn.asset === 'ppf')  await revalidatePPFTransactions()
-      if (txn.asset === 'epf')  await revalidateEPFTransactions()
+      const res = await deletePortfolioTransaction(txn.asset, txn.id).catch(() => ({ error: 'Could not delete' }))
+      if (res.error) return fail(res.error)
     }
     onDelete(txn.id, txn.asset)
   }
 
-  async function save() {
-    if (!activeEdit) return
-    setActiveEdit(prev => prev ? { ...prev, saving: true } : null)
+  /** Writes the open edit and hands the saved row up. Returns the reason if nothing was written. */
+  async function write(edit: ActiveEdit): Promise<string | null> {
+    if (edit.kind === 'stock' && stock) {
+      const qty   = parseFloat(edit.qty)
+      const price = parseFloat(edit.price)
+      const rate  = edit.rate !== null ? parseFloat(edit.rate) : 1
+      const { error } = await updateStockTransaction(txn.id, { quantity: qty, price, trade_date: edit.date, fx_rate: rate })
+      if (!error) onSavedStock({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: edit.date, amount: qty * price * rate })
+      return error
 
-    if (activeEdit.kind === 'stock' && stock) {
-      const qty   = parseFloat(activeEdit.qty)
-      const price = parseFloat(activeEdit.price)
-      const rate  = activeEdit.rate !== null ? parseFloat(activeEdit.rate) : 1
-      if (!qty || !price || !rate || !activeEdit.date) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      const { error } = await updateStockTransaction(txn.id, { quantity: qty, price, trade_date: activeEdit.date, fx_rate: rate })
-      if (error) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      onSavedStock({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: activeEdit.date, amount: qty * price * rate })
+    } else if (edit.kind === 'mf' && mf) {
+      const res = await updateMFTransaction(txn.id, { units: parseFloat(edit.units), nav: parseFloat(edit.nav), trade_date: edit.date })
+      if (res.row) onSavedMF(res.row)
+      return res.error
 
-    } else if (activeEdit.kind === 'mf' && mf) {
-      const units = parseFloat(activeEdit.units)
-      const nav   = parseFloat(activeEdit.nav)
-      if (!units || !nav || !activeEdit.date) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      const patch = { units, nav, trade_date: activeEdit.date, amount: units * nav }
-      await getSupabaseBrowser().from('mf_transactions').update(patch).eq('id', txn.id)
-      await revalidateMFTransactions()
-      onSavedMF({ ...mf, ...patch })
+    } else if (edit.kind === 'sgb' && sgb) {
+      const res = await updateGoldTransaction(txn.id, { grams: parseFloat(edit.grams), price_per_gram: parseFloat(edit.price_per_gram), trade_date: edit.date, name: edit.name || null })
+      if (res.row) onSavedSGB(res.row)
+      return res.error
 
-    } else if (activeEdit.kind === 'sgb' && sgb) {
-      const grams          = parseFloat(activeEdit.grams)
-      const price_per_gram = parseFloat(activeEdit.price_per_gram)
-      if (!grams || !price_per_gram || !activeEdit.date) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      const patch = { grams, price_per_gram, trade_date: activeEdit.date, name: activeEdit.name || null, amount: grams * price_per_gram }
-      await getSupabaseBrowser().from('sgb_transactions').update(patch).eq('id', txn.id)
-      await revalidateSGBTransactions()
-      onSavedSGB({ ...sgb, ...patch })
+    } else if (edit.kind === 'ppf' && ppf) {
+      const res = await updatePPFTransaction(txn.id, { amount: parseFloat(edit.amount), trade_date: edit.date, trade_type: edit.trade_type, notes: edit.notes })
+      if (res.row) onSavedPPF(res.row)
+      return res.error
 
-    } else if (activeEdit.kind === 'ppf' && ppf) {
-      const amount = parseFloat(activeEdit.amount)
-      if (!amount || !activeEdit.date) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      const patch = { amount, trade_date: activeEdit.date, trade_type: activeEdit.trade_type, notes: activeEdit.notes }
-      await getSupabaseBrowser().from('ppf_transactions').update(patch).eq('id', txn.id)
-      await revalidatePPFTransactions()
-      onSavedPPF({ ...ppf, ...patch })
-
-    } else if (activeEdit.kind === 'epf' && epf) {
-      const amount = parseFloat(activeEdit.amount)
-      if (!amount || !activeEdit.date) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      const wage_month = activeEdit.trade_type === 'deposit' && activeEdit.wage_month ? `${activeEdit.wage_month}-01` : null
-      const patch = { amount, trade_date: activeEdit.date, wage_month, trade_type: activeEdit.trade_type, notes: activeEdit.notes }
-      await getSupabaseBrowser().from('epf_transactions').update(patch).eq('id', txn.id)
-      await revalidateEPFTransactions()
-      onSavedEPF({ ...epf, ...patch })
+    } else if (edit.kind === 'epf' && epf) {
+      const wage_month = edit.trade_type === 'deposit' && edit.wage_month ? `${edit.wage_month}-01` : null
+      const res = await updateEPFTransaction(txn.id, { amount: parseFloat(edit.amount), trade_date: edit.date, wage_month, trade_type: edit.trade_type, notes: edit.notes })
+      if (res.row) onSavedEPF(res.row)
+      return res.error
     }
+    return null
+  }
 
-    setActiveEdit(null)
+  async function save() {
+    if (!activeEdit || saveDisabled) return
+    setError(null)
+    setActiveEdit(prev => prev ? { ...prev, saving: true } : null)
+    const failed = await write(activeEdit).catch(() => 'Could not save')
+    if (failed) fail(failed)
+    else setActiveEdit(null)
   }
 
   // ── Computed amount preview while editing ──
@@ -349,12 +338,12 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   const signedEditAmount = editDirection === 'in' ? editAmount : editDirection === 'out' ? -editAmount : editAmount
 
   const saveDisabled = !activeEdit || activeEdit.saving || (() => {
-    if (activeEdit.kind === 'stock') return !activeEdit.qty || !activeEdit.price || activeEdit.rate === '' || !activeEdit.date
-    if (activeEdit.kind === 'mf')    return !activeEdit.units || !activeEdit.nav || !activeEdit.date
-    if (activeEdit.kind === 'sgb')   return !activeEdit.grams || !activeEdit.price_per_gram || !activeEdit.date
-    if (activeEdit.kind === 'ppf')   return !activeEdit.amount || !activeEdit.date
-    if (activeEdit.kind === 'epf')   return !activeEdit.amount || !activeEdit.date
-    return true
+    const blank = (v: string) => !parseFloat(v)
+    if (!activeEdit.date) return true
+    if (activeEdit.kind === 'stock') return blank(activeEdit.qty) || blank(activeEdit.price) || (activeEdit.rate !== null && blank(activeEdit.rate))
+    if (activeEdit.kind === 'mf')    return blank(activeEdit.units) || blank(activeEdit.nav)
+    if (activeEdit.kind === 'sgb')   return blank(activeEdit.grams) || blank(activeEdit.price_per_gram)
+    return blank(activeEdit.amount)
   })()
 
   const canEdit = !!(stock || mf || sgb || ppf || epf)
@@ -541,6 +530,8 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
             </div>
           </>
         )}
+
+        {error && <p role="alert" className="text-negative text-body text-center mb-2">{error}</p>}
 
         <EditActions
           confirming={activeEdit.confirming}

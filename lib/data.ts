@@ -25,12 +25,9 @@ import { inrPerUnit } from './trade-fx'
 //   getBuyTranches  : 2 min    — on-demand revalidated via expireTag('buy_tranches') on generate
 //   getTransactions / getTransactionsBySymbol : 1 hour — all writes go through
 //     server actions in app/actions.ts which expireTag('transactions')
-//   getMFFunds / getMFTransactions : 1 hour — writes go through app/portfolio/actions.ts
-//     (expireTag('mf_funds' / 'mf_transactions')); the client-side edit/delete paths in
-//     TransactionsClient.tsx call revalidateMFTransactions() right after writing, PlanClient-style
-//   getSGBTransactions / getPPFTransactions / getPPFOverride / getEPFTransactions : 1 hour —
-//     same pattern as MF: writes go through app/portfolio/actions.ts (expireTag), and
-//     TransactionsClient.tsx's client-side edit/delete paths call the matching revalidate*() action
+//   getMFFunds / getMFTransactions / getSGBTransactions / getPPFTransactions / getPPFOverride /
+//     getEPFTransactions : 1 hour — all writes go through server actions in app/portfolio/actions.ts,
+//     which expireTag the table's tag
 //   getFxRates / getUsdInrRate : no cache on purpose (fx_rates is written by the Prices refresh route)
 //   getMFNavs / getStockPrices / getGoldPrice : no cache on purpose — a Prices-button refresh must show on the next render
 //   everything else : no cross-request cache — mutated client-side without server invalidation paths

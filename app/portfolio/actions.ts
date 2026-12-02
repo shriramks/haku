@@ -84,12 +84,15 @@ export async function addMFTransaction(
   return { ok: true }
 }
 
-/** Called right after a client-side edit/delete of an mf_transactions row (TransactionsClient.tsx) — that write bypasses this file's server actions, so the mf_transactions cache tag needs an explicit bust. */
-export async function revalidateMFTransactions() {
-  expireTag('mf_transactions')
-}
-
 // ── Gold (SGB / Physical) ─────────────────────────────────────────────────
+
+/** An SGB purchase matures eight years on; a sale or physical gold has no maturity. */
+function sgbMaturity(goldType: string, tradeType: string, tradeDate: string): string | null {
+  if (goldType !== 'sgb' || tradeType !== 'buy') return null
+  const d = new Date(tradeDate)
+  d.setFullYear(d.getFullYear() + 8)
+  return d.toISOString().split('T')[0]
+}
 
 export async function addGoldTransaction(
   goldType: 'sgb' | 'physical',
@@ -102,17 +105,10 @@ export async function addGoldTransaction(
   const userId = await getUserId()
   if (!userId) return { error: 'Not authenticated' }
 
-  let maturityDate: string | null = null
-  if (goldType === 'sgb' && tradeType === 'buy') {
-    const d = new Date(tradeDate)
-    d.setFullYear(d.getFullYear() + 8)
-    maturityDate = d.toISOString().split('T')[0]
-  }
-
   const sb = await createSupabaseServerClient()
   const { error } = await sb.from('sgb_transactions').insert({
     user_id: userId, trade_date: tradeDate, trade_type: tradeType,
-    grams, price_per_gram: pricePerGram, maturity_date: maturityDate,
+    grams, price_per_gram: pricePerGram, maturity_date: sgbMaturity(goldType, tradeType, tradeDate),
     gold_type: goldType, name,
   })
 
@@ -120,11 +116,6 @@ export async function addGoldTransaction(
   expireTag('sgb_transactions')
   revalidatePath('/portfolio')
   return { ok: true }
-}
-
-/** Called right after a client-side edit/delete of an sgb_transactions row (TransactionsClient.tsx). */
-export async function revalidateSGBTransactions() {
-  expireTag('sgb_transactions')
 }
 
 // ── PPF ───────────────────────────────────────────────────────────────────────
@@ -146,16 +137,6 @@ export async function addPPFTransaction(
   expireTag('ppf_transactions')
   revalidatePath('/portfolio')
   return { ok: true }
-}
-
-/**
- * Called right after a client-side edit/delete of a ppf_transactions row (TransactionsClient.tsx and
- * the Portfolio PPF list). The path revalidation re-renders /portfolio, whose header numbers, totals
- * and XIRR are computed server-side (#125) — the client only patches the list rows itself.
- */
-export async function revalidatePPFTransactions() {
-  expireTag('ppf_transactions')
-  revalidatePath('/portfolio')
 }
 
 // ── EPF ───────────────────────────────────────────────────────────────────────
@@ -181,12 +162,6 @@ export async function addEPFTransaction(
   return { ok: true }
 }
 
-/** Same as revalidatePPFTransactions, for epf_transactions. */
-export async function revalidateEPFTransactions() {
-  expireTag('epf_transactions')
-  revalidatePath('/portfolio')
-}
-
 export async function setPPFBalanceOverride(balance: number, asOfDate: string) {
   const userId = await getUserId()
   if (!userId) return { error: 'Not authenticated' }
@@ -201,6 +176,94 @@ export async function setPPFBalanceOverride(balance: number, asOfDate: string) {
   expireTag('ppf_balance_override')
   revalidatePath('/portfolio')
   return { ok: true }
+}
+
+// ── Edit and delete ───────────────────────────────────────────────────────────
+// `amount` is a generated column on mf_transactions and sgb_transactions: it is never written.
+
+const TXN_TABLES = {
+  mf:   { table: 'mf_transactions',  columns: 'id, fund_id, trade_date, trade_type, units, nav, amount' },
+  gold: { table: 'sgb_transactions', columns: 'id, trade_date, trade_type, grams, price_per_gram, amount, maturity_date, gold_type, name' },
+  ppf:  { table: 'ppf_transactions', columns: 'id, trade_date, trade_type, amount, notes' },
+  epf:  { table: 'epf_transactions', columns: 'id, trade_date, wage_month, trade_type, amount, notes' },
+} as const
+
+type PortfolioAsset = keyof typeof TXN_TABLES
+type Saved<T> = { row: T; error: null } | { row: null; error: string }
+
+const SAVE_FAILED = 'Could not save'
+const isDate = (d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+const isPositive = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0
+
+/** Drops the asset's cache tag and re-renders /portfolio, whose totals and XIRR are computed server-side. */
+function transactionsChanged(asset: PortfolioAsset) {
+  expireTag(TXN_TABLES[asset].table)
+  revalidatePath('/portfolio')
+}
+
+/** Updates one of the caller's rows and returns it as stored. A row that was not updated is an error, never a silent success. */
+async function updateRow<T>(asset: PortfolioAsset, id: string, patch: Record<string, unknown>): Promise<Saved<T>> {
+  const userId = await getUserId()
+  if (!userId) return { row: null, error: 'Not signed in' }
+  const { table, columns } = TXN_TABLES[asset]
+  const sb = await createSupabaseServerClient()
+  const { data, error } = await sb.from(table).update(patch).eq('id', id).eq('user_id', userId).select(columns).single()
+  if (error || !data) return { row: null, error: SAVE_FAILED }
+  transactionsChanged(asset)
+  return { row: data as unknown as T, error: null }
+}
+
+export async function updateMFTransaction(
+  id: string,
+  { units, nav, trade_date }: { units: number; nav: number; trade_date: string },
+): Promise<Saved<MFTransaction>> {
+  if (!isDate(trade_date) || !isPositive(units) || !isPositive(nav)) return { row: null, error: SAVE_FAILED }
+  return updateRow('mf', id, { units, nav, trade_date })
+}
+
+export async function updateGoldTransaction(
+  id: string,
+  { grams, price_per_gram, trade_date, name }: { grams: number; price_per_gram: number; trade_date: string; name: string | null },
+): Promise<Saved<SGBTransaction>> {
+  if (!isDate(trade_date) || !isPositive(grams) || !isPositive(price_per_gram)) return { row: null, error: SAVE_FAILED }
+  const userId = await getUserId()
+  if (!userId) return { row: null, error: 'Not signed in' }
+  const sb = await createSupabaseServerClient()
+  const { data: old } = await sb.from('sgb_transactions')
+    .select('trade_date, trade_type, gold_type').eq('id', id).eq('user_id', userId).single()
+  if (!old) return { row: null, error: SAVE_FAILED }
+  return updateRow('gold', id, {
+    grams, price_per_gram, trade_date, name,
+    // Maturity follows the purchase date, so it moves only when that does.
+    ...(old.trade_date !== trade_date && { maturity_date: sgbMaturity(old.gold_type, old.trade_type, trade_date) }),
+  })
+}
+
+export async function updatePPFTransaction(
+  id: string,
+  { amount, trade_date, trade_type, notes }: Pick<PPFTransaction, 'amount' | 'trade_date' | 'trade_type' | 'notes'>,
+): Promise<Saved<PPFTransaction>> {
+  if (!isDate(trade_date) || !Number.isFinite(amount) || !amount) return { row: null, error: SAVE_FAILED }
+  return updateRow('ppf', id, { amount, trade_date, trade_type, notes })
+}
+
+export async function updateEPFTransaction(
+  id: string,
+  { amount, trade_date, wage_month, trade_type, notes }: Pick<EPFTransaction, 'amount' | 'trade_date' | 'wage_month' | 'trade_type' | 'notes'>,
+): Promise<Saved<EPFTransaction>> {
+  if (!isDate(trade_date) || !Number.isFinite(amount) || !amount) return { row: null, error: SAVE_FAILED }
+  return updateRow('epf', id, { amount, trade_date, wage_month, trade_type, notes })
+}
+
+export async function deletePortfolioTransaction(asset: PortfolioAsset, id: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  if (!Object.hasOwn(TXN_TABLES, asset)) return { error: 'Could not delete' }
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.from(TXN_TABLES[asset].table).delete().eq('id', id).eq('user_id', userId)
+  if (error) return { error: 'Could not delete' }
+  transactionsChanged(asset)
+  return { error: null }
 }
 
 // ── FX ────────────────────────────────────────────────────────────────────────

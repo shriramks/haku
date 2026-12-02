@@ -49,11 +49,11 @@ Server pages fetch through `lib/data.ts`. Fetchers wrapped in `unstable_cache` p
 | `getDividendsForSymbol`, `getAllDividends` | `dividend_transactions` | 5 min | dividend save |
 | `getLatestSnapshot(s)` | `buy_band_snapshots` | 5 min | snapshot save |
 | `getMFFunds` | `mf_funds` | 1 h | fund upsert |
-| `getMFTransactions` | `mf_transactions` | 1 h | txn add, or client edit/delete + `revalidateMFTransactions()` |
-| `getSGBTransactions` | `sgb_transactions` | 1 h | txn add, or client edit/delete + `revalidateSGBTransactions()` |
-| `getPPFTransactions` | `ppf_transactions` | 1 h | txn add, or client edit/delete + `revalidatePPFTransactions()` |
+| `getMFTransactions` | `mf_transactions` | 1 h | txn add, edit, delete (`app/portfolio/actions.ts`) |
+| `getSGBTransactions` | `sgb_transactions` | 1 h | txn add, edit, delete (`app/portfolio/actions.ts`) |
+| `getPPFTransactions` | `ppf_transactions` | 1 h | txn add, edit, delete (`app/portfolio/actions.ts`) |
 | `getPPFOverride` | `ppf_balance_override` | 1 h | balance override save |
-| `getEPFTransactions` | `epf_transactions` | 1 h | txn add, or client edit/delete + `revalidateEPFTransactions()` |
+| `getEPFTransactions` | `epf_transactions` | 1 h | txn add, edit, delete (`app/portfolio/actions.ts`) |
 
 Among the portfolio/allocation tables, `getAllocations` and `getPlanRows` (`stock_allocations`), `getMFNavs` (`mf_navs`) and `getStockPrices` (`stock_prices`) are left on genuinely per-request reads — see "MF NAV Fetch Flow" and "Price Fetch Flow" for why the two market-data tables deliberately skip `unstable_cache` (a refresh must show on the very next render). (`user_settings` and `investability` fetchers are also per-request-only, but aren't part of this write-revalidation concern — no browser writes to those tables.)
 
