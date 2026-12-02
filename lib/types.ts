@@ -7,7 +7,8 @@ export interface FiscalYear {
   start_date: string   // "YYYY-MM-DD"
   end_date: string
   total_budget_inr: number
-  unallocated_carryover_inr: number | null
+  /** What the previous FY left unspent (negative if over-invested). Computed from transactions, never stored (`withCarryover`). */
+  carryover_inr: number
   deploy_capital_inr: number | null
   /** Sleeve split of the pool, in % (#180). An FY with no split set is all Equity (100 / 0 / 0). */
   equity_pct: number
@@ -197,8 +198,9 @@ export interface StockRow {
   symbol: string
   allocationPct: number
   budget: number
-  /** FY net spend (clamped ≥ 0) — drives remaining/carryover/planning only */
-  spent: number
+  /** This FY's buys and sells, INR. `remaining` = budget - bought + sold. */
+  bought: number
+  sold: number
   remaining: number
   pctRemaining: number
   qty: number

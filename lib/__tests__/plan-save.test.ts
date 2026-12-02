@@ -4,7 +4,7 @@ import type { FiscalYear, StockAllocation } from '../types'
 
 const FY: FiscalYear = {
   id: '11111111-1111-4111-8111-111111111111', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
-  total_budget_inr: 800_000, unallocated_carryover_inr: 200_000, deploy_capital_inr: null,
+  total_budget_inr: 800_000, carryover_inr: 200_000, deploy_capital_inr: null,
   equity_pct: 70, debt_pct: 20, gold_pct: 10,
 }
 const row = (id: string, symbol: string, pct: number, kind: StockAllocation['kind'] = 'stock'): StockAllocation =>

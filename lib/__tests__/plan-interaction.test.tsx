@@ -13,9 +13,8 @@ const actions = vi.hoisted(() => ({
   revalidateAllocations: vi.fn(async () => {}),
   revalidateFiscalYears: vi.fn(async () => {}),
   getAllocationsForFY: vi.fn(async () => []),
-  getSpentForFY: vi.fn(async () => ({})),
+  getActivityForFY: vi.fn(async () => ({})),
   checkFYHasTxns: vi.fn(async () => false),
-  getPrevFYCarryover: vi.fn(async () => 0),
   copyAllocations: vi.fn(),
   lookupInstrument: vi.fn(),
   registerInstrument: vi.fn(),
@@ -37,18 +36,19 @@ import PlanClient from '../../app/plan/PlanClient'
 
 const FY: FiscalYear = {
   id: '11111111-1111-4111-8111-111111111111', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
-  total_budget_inr: 1_000_000, unallocated_carryover_inr: 0, deploy_capital_inr: null,
+  total_budget_inr: 1_000_000, carryover_inr: 0, deploy_capital_inr: null,
   equity_pct: 70, debt_pct: 30, gold_pct: 0,
 }
 const row = (id: string, symbol: string, pct: number, kind: StockAllocation['kind'] = 'stock', exchange = 'NSE'): StockAllocation =>
   ({ id, fy_id: FY.id, symbol, exchange, kind, allocation_pct: pct, category: 'Core' })
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const ROWS = [row(A, 'INFY', 40), row('b', 'NIFTYBEES', 30), row('c', 'PPF', 100, 'ppf', 'PPF'), row('d', 'GOLDCASE', 100, 'gold')]
-const SPENT = { INFY: 225_000, NIFTYBEES: 215_000, PPF: 50_000 }
+const bought = (amount: number) => ({ bought: amount, sold: 0, held: amount })
+const ACTIVITY = { INFY: bought(225_000), NIFTYBEES: bought(215_000), PPF: bought(50_000) }
 
 const user = userEvent.setup()
 const renderPlan = (fy: FiscalYear = FY, rows: StockAllocation[] = ROWS) =>
-  render(<PlanClient fiscalYears={[fy]} initialFY={fy} initialAllocations={rows} initialSpent={SPENT} />)
+  render(<PlanClient fiscalYears={[fy]} initialFY={fy} initialAllocations={rows} initialActivity={ACTIVITY} />)
 const rowButton = (symbol: string) => screen.getByText(symbol).closest('button') as HTMLButtonElement
 
 beforeEach(() => { deletes.length = 0; localStorage.clear() })
@@ -60,6 +60,13 @@ describe('Plan screen', () => {
     expect(within(rowButton('INFY')).getByText('2.25')).toBeTruthy()   // invested
     expect(within(rowButton('INFY')).getByText('55')).toBeTruthy()     // left: 40% of 7 L = 2.8 L, less 2.25 L
     expect(within(rowButton('NIFTYBEES')).getByText('5')).toBeTruthy() // left: negative (over-invested)
+  })
+
+  it('a sale shows on the row sheet and adds to Left', async () => {
+    render(<PlanClient fiscalYears={[FY]} initialFY={FY} initialAllocations={ROWS} initialActivity={{ INFY: { bought: 0, sold: 70_000, held: 0 } }} />)
+    expect(within(rowButton('INFY')).getByText('3.5')).toBeTruthy()   // left: 2.8 L plan + 70 K sold
+    await user.click(rowButton('INFY'))
+    expect(screen.getByText('Sold')).toBeTruthy()
   })
 
   it('a row on a sleeve with no money says so', () => {
@@ -74,7 +81,8 @@ describe('Plan screen', () => {
     expect(dialogTitle).toBeGreaterThan(1)  // the row, and the sheet's title
     expect(screen.getByLabelText('Share')).toBeTruthy()
     expect(screen.getByText('Planned')).toBeTruthy()
-    expect(screen.getAllByText('Invested').length).toBe(2)  // the column head, and the sheet's figure
+    expect(screen.getByText('Bought')).toBeTruthy()
+    expect(screen.queryByText('Sold')).toBeNull()   // nothing sold this FY
     expect(screen.getByText('Remove from Plan')).toBeTruthy()
   })
 

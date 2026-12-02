@@ -1,18 +1,18 @@
 import { describe, it, expect } from 'vitest'
 import {
-  fyPool, sleevePct, sleeveBudget, rowBudget, allocSleeve, stockAllocations, ppfDeposited, fyCarryover, fundInvestedByScheme, goldInvestedByInstrument, GOLD_ETF_SYMBOLS, isGoldEtfSymbol,
+  fyPool, sleevePct, sleeveBudget, rowBudget, allocSleeve, stockAllocations, ppfDeposited, withCarryover, GOLD_ETF_SYMBOLS, isGoldEtfSymbol,
   SLEEVES, pctStep,
 } from '../sleeves'
 import type { AllocationKind } from '../types'
 
 // Pool 20 L = budget 18 L + carryover 2 L, split 75 / 25 / 0 — the numbers used in the #180 mockup.
-const FY = { total_budget_inr: 1_800_000, unallocated_carryover_inr: 200_000, equity_pct: 75, debt_pct: 25, gold_pct: 0 }
+const FY = { total_budget_inr: 1_800_000, carryover_inr: 200_000, equity_pct: 75, debt_pct: 25, gold_pct: 0 }
 
 describe('fyPool', () => {
   it('is the budget plus carryover', () => expect(fyPool(FY)).toBe(2_000_000))
-  it('treats a null carryover as zero', () => expect(fyPool({ total_budget_inr: 500, unallocated_carryover_inr: null })).toBe(500))
+  it('treats a null carryover as zero', () => expect(fyPool({ total_budget_inr: 500, carryover_inr: 0 })).toBe(500))
   it('is zero with no FY', () => { expect(fyPool(null)).toBe(0); expect(fyPool(undefined)).toBe(0) })
-  it('counts a negative (over-invested) carryover', () => expect(fyPool({ total_budget_inr: 1000, unallocated_carryover_inr: -300 })).toBe(700))
+  it('counts a negative (over-invested) carryover', () => expect(fyPool({ total_budget_inr: 1000, carryover_inr: -300 })).toBe(700))
 })
 
 describe('sleevePct', () => {
@@ -46,7 +46,7 @@ describe('sleeveBudget', () => {
     expect(total).toBeCloseTo(fyPool(FY), 6)
   })
   it('an FY with no split gives Equity the whole pool, so stock budgets are unchanged', () => {
-    const old = { total_budget_inr: 1_800_000, unallocated_carryover_inr: 200_000 }
+    const old = { total_budget_inr: 1_800_000, carryover_inr: 200_000 }
     expect(sleeveBudget(old, 'equity')).toBe(2_000_000)
     expect(sleeveBudget(old, 'debt')).toBe(0)
   })
@@ -63,7 +63,7 @@ describe('rowBudget', () => {
     expect(rowBudget(28, sleeveBudget(FY, 'debt'))).toBeCloseTo(140_000, 6) // PPF: 28% of Debt's 5 L
   })
   it('is the same as the pre-sleeve formula for an FY with no split', () => {
-    const old = { total_budget_inr: 1_800_000, unallocated_carryover_inr: 200_000 }
+    const old = { total_budget_inr: 1_800_000, carryover_inr: 200_000 }
     for (const pct of [0, 12.5, 40, 100]) {
       expect(rowBudget(pct, sleeveBudget(old, 'equity'))).toBeCloseTo((pct / 100) * fyPool(old), 6)
     }
@@ -103,16 +103,26 @@ describe('ppfDeposited', () => {
   it('is zero with no deposits', () => expect(ppfDeposited([], '2026-04-01', '2027-03-31')).toBe(0))
 })
 
-describe('fyCarryover', () => {
-  it('is the pool minus stock spend and PPF deposits', () => {
-    expect(fyCarryover(2_000_000, 1_200_000, 140_000)).toBe(660_000)
+describe('withCarryover', () => {
+  const year = (id: string, start: number, total_budget_inr: number) => ({ id, start_date: `${start}-04-01`, end_date: `${start + 1}-03-31`, total_budget_inr })
+  const years = [year('a', 2024, 1_000_000), year('b', 2025, 1_000_000), year('c', 2026, 1_000_000)]
+  const carried = (deployed: Record<string, number>, today: string, list = years) => withCarryover(list, deployed, today).map(y => y.carryover_inr)
+
+  it('moves what an ended FY left unspent into the next one, and on again', () => {
+    expect(carried({ a: 700_000, b: 900_000 }, '2026-12-01')).toEqual([0, 300_000, 400_000])
   })
-  it('does not count PPF as unspent: a PPF deposit reduces carryover just as a stock buy does', () => {
-    expect(fyCarryover(1_000_000, 0, 140_000)).toBe(fyCarryover(1_000_000, 140_000, 0))
+  it('money from sales (net deployment below zero) adds to the next total', () => {
+    expect(carried({ a: -200_000, b: 2_200_000 }, '2026-12-01')).toEqual([0, 1_200_000, 0])
   })
-  it('is negative when over-invested', () => expect(fyCarryover(100, 80, 50)).toBe(-30))
-  it('is unchanged from the old stock-only figure when there are no PPF deposits', () => {
-    expect(fyCarryover(2_000_000, 1_200_000, 0)).toBe(2_000_000 - 1_200_000)
+  it('is negative when over-invested', () => {
+    expect(carried({ a: 1_100_000 }, '2025-06-01', years.slice(0, 2))).toEqual([0, -100_000])
+  })
+  it('carries nothing until the previous FY has ended', () => {
+    expect(carried({ a: 700_000 }, '2025-03-31')).toEqual([0, 0, 0])
+    expect(carried({ a: 700_000 }, '2025-04-01')).toEqual([0, 300_000, 0])
+  })
+  it('orders the years by date, whatever order they arrive in', () => {
+    expect(withCarryover([years[1], years[0]], { a: 0 }, '2026-12-01').map(y => [y.id, y.carryover_inr])).toEqual([['a', 0], ['b', 1_000_000]])
   })
 })
 
@@ -128,53 +138,6 @@ describe('pctStep', () => {
   it('a full-range slider has at most about 100 positions', () => {
     expect(100 / pctStep(100)).toBeLessThanOrEqual(100)
   })
-})
-
-describe('fundInvestedByScheme', () => {
-  const funds = [{ id: 'f1', scheme_code: '100' }, { id: 'f2', scheme_code: '200' }]
-  const t = (fund_id: string, trade_date: string, trade_type: 'buy' | 'sell', amount: number) => ({ fund_id, trade_date, trade_type, amount })
-  it('is net buys minus redemptions dated in the FY, by scheme code', () => {
-    const out = fundInvestedByScheme(funds, [
-      t('f1', '2026-04-01', 'buy', 50_000), t('f1', '2027-03-31', 'buy', 30_000), t('f1', '2026-09-01', 'sell', 20_000),
-      t('f2', '2026-05-01', 'buy', 10_000),
-    ], '2026-04-01', '2027-03-31')
-    expect(out).toEqual({ '100': 60_000, '200': 10_000 })
-  })
-  it('ignores other FYs and unknown funds', () => {
-    expect(fundInvestedByScheme(funds, [t('f1', '2026-03-31', 'buy', 5), t('zz', '2026-06-01', 'buy', 5)], '2026-04-01', '2027-03-31')).toEqual({})
-  })
-  it('floors a net redemption at 0', () => {
-    expect(fundInvestedByScheme(funds, [t('f1', '2026-06-01', 'sell', 9_000)], '2026-04-01', '2027-03-31')).toEqual({ '100': 0 })
-  })
-})
-
-describe('fyCarryover with fund rows', () => {
-  it('subtracts net fund buys as well', () => expect(fyCarryover(2_000_000, 900_000, 100_000, 250_000)).toBe(750_000))
-  it('is unchanged without funds', () => expect(fyCarryover(2_000_000, 900_000, 100_000)).toBe(1_000_000))
-})
-
-describe('goldInvestedByInstrument', () => {
-  const t = (gold_type: 'sgb' | 'physical', trade_date: string, trade_type: 'buy' | 'sell', amount: number) => ({ gold_type, trade_date, trade_type, amount })
-  it('is net buys minus sells dated in the FY, by row symbol', () => {
-    const out = goldInvestedByInstrument([
-      t('sgb', '2026-04-01', 'buy', 50_000), t('sgb', '2027-03-31', 'buy', 30_000), t('sgb', '2026-09-01', 'sell', 20_000),
-    ], '2026-04-01', '2027-03-31')
-    expect(out).toEqual({ SGB: 60_000 })
-  })
-  it('leaves physical gold out: it is not planned', () => {
-    expect(goldInvestedByInstrument([t('physical', '2026-06-01', 'buy', 90_000)], '2026-04-01', '2027-03-31')).toEqual({})
-  })
-  it('ignores other FYs', () => {
-    expect(goldInvestedByInstrument([t('sgb', '2026-03-31', 'buy', 5), t('sgb', '2027-04-01', 'buy', 5)], '2026-04-01', '2027-03-31')).toEqual({})
-  })
-  it('floors a net sale at 0', () => {
-    expect(goldInvestedByInstrument([t('sgb', '2026-06-01', 'sell', 9_000)], '2026-04-01', '2027-03-31')).toEqual({ SGB: 0 })
-  })
-})
-
-describe('fyCarryover with gold rows', () => {
-  it('subtracts net gold buys as well', () => expect(fyCarryover(2_000_000, 900_000, 100_000, 250_000, 150_000)).toBe(600_000))
-  it('is unchanged without gold', () => expect(fyCarryover(2_000_000, 900_000, 100_000, 250_000)).toBe(750_000))
 })
 
 describe('gold ETF symbols', () => {

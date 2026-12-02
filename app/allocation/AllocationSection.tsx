@@ -52,7 +52,8 @@ export function AllocationRowView({ line }: { line: AllocationLine }) {
   const isDone = line.remaining <= 0
   // Invested % pairs with the currentCost amount (and the bar fill); Left % pairs with the remaining amount.
   // Different bases — they need not sum to 100.
-  const investedPct = line.budget > 0 ? Math.min(100, Math.round((line.currentCost / line.budget) * 100)) : 100
+  // A row with no plan reads full only when it also has nothing left; sale money can sit in a 0% row.
+  const investedPct = line.budget > 0 ? Math.min(100, Math.round((line.currentCost / line.budget) * 100)) : isDone ? 100 : 0
   const leftPct = line.budget > 0 ? Math.max(0, Math.round((line.remaining / line.budget) * 100)) : 0
   return (
     <RowShell href={line.href} dim={isDone}>

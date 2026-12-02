@@ -23,9 +23,9 @@ export function SleeveSection({ sleeve, pct, invested, left, hasRows, children }
   sleeve: Sleeve
   /** The sleeve's % of the pool. */
   pct: number
-  /** Net invested across the sleeve's rows. */
+  /** Cost of what the sleeve's rows bought this FY and still hold. */
   invested: number
-  /** What the sleeve's rows have left: their planned amounts minus `invested`. */
+  /** What the sleeve's rows have left: their planned amounts, less buys, plus sales. */
   left: number
   hasRows: boolean
   children: ReactNode

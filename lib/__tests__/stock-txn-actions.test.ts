@@ -133,12 +133,12 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
 
   it('import: rows are whitelisted and an invalid row fails the batch before the master is touched', async () => {
     const { insert } = setup()
-    await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000, ...({ user_id: 'x', id: 'y' } as object) }], false)
+    await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000, ...({ user_id: 'x', id: 'y' } as object) }])
     expect(Object.keys(insert.mock.calls[0][0][0]).sort())
       .toEqual(['exchange', 'fx_rate', 'fy_id', 'price', 'quantity', 'symbol', 'trade_date', 'trade_type', 'user_id'])
 
     ensureStocks.mockClear(); insert.mockClear()
-    const res = await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000 }, { ...trade, symbol: 'TCS', quantity: 0 }], false)
+    const res = await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000 }, { ...trade, symbol: 'TCS', quantity: 0 }])
     expect(res.error).not.toBeNull()
     expect(ensureStocks).not.toHaveBeenCalled()
     expect(insert).not.toHaveBeenCalled()
@@ -149,13 +149,13 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     const ok = await importStockTransactions([
       { ...trade, symbol: 'TCS', price: 4000 },
       { ...trade, symbol: 'VUAA', fx_rate: 104.47 },
-    ], false)
+    ])
     expect(ok.error).toBeNull()
     expect(insert.mock.calls[0][0].map((r: { symbol: string; fx_rate: number }) => [r.symbol, r.fx_rate])).toEqual([['TCS', 1], ['VUAA', 104.47]])
     expect(revalidateTag).toHaveBeenCalledTimes(1)
 
     insert.mockClear()
-    const bad = await importStockTransactions([{ ...trade, symbol: 'VUAA' }], false)
+    const bad = await importStockTransactions([{ ...trade, symbol: 'VUAA' }])
     expect(bad.error).toBe('Enter the rate for VUAA')
     expect(insert).not.toHaveBeenCalled()
   })

@@ -439,7 +439,9 @@ export default function BandDetailClient({
       <div style={{ marginTop: 10, background: 'var(--bg-primary)' }}>
         <p className="label-section px-4" style={{ paddingTop: 14, paddingBottom: 10 }}>Allocation</p>
         <DetailRow label="Remaining Allocation" value={formatINRFullNum(fyRemaining)} bold />
-        <DetailRow label={`Invested ${fyLabel}`} value={formatINRFullNum(fyRow?.spent ?? 0)} />
+        <DetailRow label={`Planned ${fyLabel}`} value={formatINRFullNum(fyRow?.budget ?? 0)} />
+        {(fyRow?.sold ?? 0) > 0 && <DetailRow label={`Sold ${fyLabel}`} value={formatINRFullNum(fyRow!.sold)} />}
+        <DetailRow label={`Bought ${fyLabel}`} value={formatINRFullNum(fyRow?.bought ?? 0)} />
         <DetailRow label="Invested Total" value={formatINRFullNum(allTimeCost)} />
       </div>
 

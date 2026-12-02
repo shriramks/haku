@@ -15,7 +15,7 @@ import { computeSnowball } from './snowball'
 import { GOLD_BAND_SYMBOL, GOLD_TICK, goldConviction, goldStoredState, goldZone } from './gold-bands'
 import { fetchYearChart } from './market-data'
 import { ensureStocks } from './stock-master'
-import { getInrPerUnit } from './data'
+import { getFiscalYears, getInrPerUnit } from './data'
 import type { BuyTranche, StockCategory } from './types'
 
 export type TrancheGenResult =
@@ -27,9 +27,8 @@ export type TrancheGenResult =
  * Regenerates buy tranches for a symbol in a FY: deletes the existing rows and
  * inserts the new plan, then revalidates the buy_tranches cache tag.
  *
- * `remainingInr`, when provided by the client, is used as the deployable budget
- * directly — it already includes per-stock carryover adjustments the server-side
- * calculation would miss. Otherwise remaining = allocation budget − FY net spend.
+ * `remainingInr`, when provided by the client (the row's Left on screen), is used as the deployable
+ * budget directly. Otherwise it is worked out the same way: allocation budget − FY buys + FY sells.
  *
  * Blocked outcomes (mid/watch/trim zone) make no DB changes.
  */
@@ -96,8 +95,8 @@ export async function generateTranchesForSymbol(
   }
 
   // Compute remaining budget for this stock in this FY
-  const [{ data: fy }, { data: fyAlloc }, { data: txns }] = await Promise.all([
-    supabase.from('fiscal_years').select('total_budget_inr, unallocated_carryover_inr, equity_pct, debt_pct, gold_pct').eq('id', fyId).single(),
+  const [fy, { data: fyAlloc }, { data: txns }] = await Promise.all([
+    getFiscalYears().then(years => years.find(y => y.id === fyId) ?? null),
     supabase.from('stock_allocations')
       .select('allocation_pct')
       .eq('user_id', userId).eq('fy_id', fyId).eq('symbol', upperSymbol)

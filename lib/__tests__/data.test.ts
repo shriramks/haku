@@ -141,7 +141,7 @@ function mkFY(label: string, start: string, end: string): FiscalYear {
     id: `fy-${label}`, user_id: 'u1', label,
     start_date: start, end_date: end,
     total_budget_inr: 1_000_000,
-    unallocated_carryover_inr: null,
+    carryover_inr: 0,
     deploy_capital_inr: null, equity_pct: 100, debt_pct: 0, gold_pct: 0,
   }
 }
@@ -296,7 +296,7 @@ describe('data.ts — cached fetcher specs', () => {
     { key: ['dividend_transactions'], revalidate: 300, tags: ['dividend_transactions'] },
     { key: ['dividend_transactions_all'], revalidate: 300, tags: ['dividend_transactions'] },
     { key: ['epf_transactions', 'wage_month'], revalidate: 3600, tags: ['epf_transactions'] },
-    { key: ['fiscal_years', 'sleeves'], revalidate: 3600, tags: ['fiscal_years'] },
+    { key: ['fiscal_years', 'no_stored_carryover'], revalidate: 3600, tags: ['fiscal_years'] },
     { key: ['mf_funds'], revalidate: 3600, tags: ['mf_funds'] },
     { key: ['mf_transactions'], revalidate: 3600, tags: ['mf_transactions'] },
     { key: ['ppf_balance_override'], revalidate: 3600, tags: ['ppf_balance_override'] },
@@ -336,5 +336,48 @@ describe('data.ts — signed out', () => {
     signedOut()
     expect(await getInvestabilityForSymbol('ABC')).toBeNull()
     expect(from).not.toHaveBeenCalled()
+  })
+})
+
+// --- carryover ---
+
+/** Rows by table; the only filters honoured are the ones that split `transactions` between stocks and gold ETFs. */
+function makeTablesMock(tables: Record<string, unknown[]>) {
+  return {
+    from: (table: string) => {
+      let rows = (tables[table] ?? []) as { symbol?: string; fy_id?: string }[]
+      const b: Record<string, unknown> = {}
+      b.select = () => b
+      b.order = () => b
+      b.eq = (col: string, val: string) => { if (col === 'fy_id') rows = rows.filter(r => r.fy_id === val); return b }
+      b.not = () => { rows = rows.filter(r => r.symbol !== 'GOLDCASE'); return b }
+      b.in = (col: string) => { if (col === 'symbol') rows = rows.filter(r => r.symbol === 'GOLDCASE'); return b }
+      b.then = (resolve: (v: { data: unknown[] }) => void) => Promise.resolve({ data: rows }).then(resolve)
+      return b
+    },
+  }
+}
+
+describe('getFiscalYears carryover', () => {
+  const year = (id: string, y: number) => ({ id, label: id, start_date: `${y}-04-01`, end_date: `${y + 1}-03-31`, total_budget_inr: 1_000_000, equity_pct: 100, debt_pct: 0, gold_pct: 0 })
+
+  it('passes on what the ended year did not deploy, counting every sale', async () => {
+    vi.mocked(createSupabaseServiceClient).mockReturnValue(makeTablesMock({
+      fiscal_years: [year('old', 2020), year('new', 2021)],
+      transactions: [
+        { fy_id: 'old', symbol: 'AAA', trade_type: 'buy', amount: 500_000 },
+        { fy_id: 'old', symbol: 'BBB', trade_type: 'sell', amount: 200_000 },   // not in any plan
+        { fy_id: 'old', symbol: 'GOLDCASE', trade_type: 'buy', amount: 100_000 },
+      ],
+      ppf_transactions: [{ trade_date: '2020-06-01', trade_type: 'deposit', amount: 50_000 }],
+      mf_transactions: [{ trade_date: '2020-07-01', trade_type: 'sell', units: 1, amount: 30_000 }],
+      sgb_transactions: [
+        { trade_date: '2020-08-01', trade_type: 'buy', gold_type: 'sgb', grams: 1, amount: 20_000 },
+        { trade_date: '2020-08-01', trade_type: 'buy', gold_type: 'physical', grams: 1, amount: 900_000 },
+      ],
+    }) as never)
+    const years = await getFiscalYears()
+    // deployed: 500k - 200k + 100k + 50k - 30k + 20k = 440k
+    expect(years.map(y => y.carryover_inr)).toEqual([0, 560_000])
   })
 })

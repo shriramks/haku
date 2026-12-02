@@ -31,22 +31,21 @@ Consistent terms across the entire app. Never mix these with synonyms.
 
 ## Investment Math
 
-### Two distinct "invested" concepts
+### Left and Invested
 
-The app tracks two different numbers that are both legitimately called "invested",
-for different purposes. They must never be conflated.
+Two measures of a plan row, for different purposes. They must never be conflated.
 
-#### `spent` — FY planning budget
+#### Left — what the row can still take this FY
 
-`spent = max(0, FY_buy_amount - FY_sell_amount)`
+`Left = budget - FY bought + FY sold` (`rowLeft` / `rowActivity` in `lib/compute.ts`)
 
-- Used for: remaining budget calculation, carryover into next FY
-- Scope: current FY only (filtered by `fy_id` / `advance_fy_id`)
-- Clamped to 0 because negative spent would make remaining > budget, which
-  gives a false "you have more budget than your plan" signal
-- Tax harvest example: buy ₹1L then sell ₹2.5L in same FY → `spent = 0`,
-  `remaining = full budget`. The ₹1.5L net proceeds freed up future budget,
-  so 0 is correct for planning purposes.
+- The same for stock, gold ETF, mutual fund and SGB rows. PPF has no sells: budget less the FY's deposits.
+- **Sold is the money received**, profit included, whichever year the units were bought. Selling raises the holding's
+  plan for the year, so Left can be above the budget (shown as e.g. 140%). It is never floored.
+- Buy levels are sized from Left.
+- Left can be negative (over-invested).
+- Stock and gold ETF rows take the FY from `fy_id`; mutual fund, SGB and PPF rows from the transaction date.
+- Every sale counts, including money that is then withdrawn. Lower the plan if it will not be reinvested.
 
 #### `currentCost` — what you have deployed this FY (display only)
 
@@ -88,36 +87,32 @@ carried over.
 
 #### Why the split matters
 
-| Scenario | `spent` | `currentCost` | Correct? |
-|----------|---------|---------------|----------|
-| Buy ₹1L, hold | ₹1L | ₹1L | ✓ same |
-| Buy ₹1L, sell all ₹2.5L (harvest) | ₹0 | ₹0 | ✓ nothing held |
-| Buy ₹1L, sell ₹2.5L, buy ₹75K | ₹0 (FY net still negative) | ₹75K | ✓ shows the live position |
-| Buy ₹3L, sell all, re-buy ₹2.42L | FY net spend | ₹2.42L | ✓ old cost doesn't bleed in |
+| This FY, on a budget of 3L | Left | `currentCost` |
+|----------|---------|---------------|
+| Buy 1L, hold | 2L | 1L |
+| Buy 1L, sell all for 2.5L | 4.5L | 0 |
+| Then buy 75K again | 3.75L | 75K |
+| Sell older units for 1L, buy nothing | 4L | 0 |
 
 ---
 
-### FY budget and carryover (YNAB-style category debt)
+### FY total and carryover
 
-Each stock gets a budget = `(allocation_pct / 100) × total_FY_budget + carryover`.
+What a FY leaves unspent moves into the next year's **total**, which is then split by that year's sleeve and row %s.
+Nothing is carried per holding.
 
-Carryover carries the *remaining* (not spent) from the previous FY into the next.
-Remaining can be negative — this is called "carryover debt."
+`pool = budget + carryover`
+`carryover = previous FY's pool - everything the previous FY deployed, net of sales`
 
-**Example:**
-- FY24: ITC budget = ₹10L. You buy ₹20L (overspent by ₹10L).
-  - FY24 remaining = ₹10L - ₹20L = **−₹10L**
-- FY25: ITC allocation = 15% of ₹1Cr = ₹15L.
-  - Carryover = −₹10L (the FY24 debt)
-  - FY25 effective budget = ₹15L − ₹10L = **₹5L**
+- Deployed = every stock and gold ETF buy less sell (in the plan or not, so selling an unplanned holding counts
+  here), PPF deposits, and mutual fund and SGB buys less sells. Physical gold is left out.
+- **Computed, never stored** (`withCarryover` in `lib/sleeves.ts`, applied by `getFiscalYears` in `lib/data.ts`):
+  correcting an earlier year's transaction moves later totals. The old `fiscal_years.unallocated_carryover_inr`
+  column is not read.
+- Applies only once the previous FY has ended. The first FY has none.
+- Negative when over-invested: the next total is smaller.
 
-This is exactly how YNAB handles category overspending — the extra spend is a
-loan from the future, not a free lunch. The debt shows up as reduced budget in
-the next period.
-
-**Orphan pool:** If a stock exits (no allocation in next FY), its remaining
-(positive or negative) goes into a pool distributed proportionally by
-`allocation_pct` among all next-FY stocks.
+---
 
 ---
 
@@ -177,15 +172,15 @@ Open app
 
 **Pinning:** the page header always sticks. Once the full strip has scrolled away, a trimmed strip (Plan | Left | Invested + bar, no "Edit plan", no %) joins it, and the current section's header pins beneath both, so the totals and the sleeve you are in stay in view. Collapsing sections does not unpin the strip.
 
-**Fund rows (#181):** a row of kind `mf` in the Debt sleeve; its `symbol` is the AMFI scheme code and its name is the fund's short name (`fundDisplayName`). Plan = its % of the Debt sleeve; Invested and Left come from the FY's net MF buys (buys minus redemptions dated in the FY, floored at 0 — the stock rule), so Invested = Spent.
+**Fund rows (#181):** a row of kind `mf` in the Debt sleeve; its `symbol` is the AMFI scheme code and its name is the fund's short name (`fundDisplayName`). Plan = its % of the Debt sleeve; Invested and Left follow the stock rule, from the MF buys and redemptions dated in the FY.
 
-**Gold rows (#182):** a row of kind `gold` in the Gold sleeve; its `symbol` is `SGB` or `GOLDCASE` (the listed gold ETF, exchange NSE; one row each per FY; physical gold is not planned). Plan = its % of the Gold sleeve; Invested and Left come from the FY's net buys — SGB from `sgb_transactions`, GOLDCASE from `transactions` (buys minus sells dated in the FY, floored at 0 — the stock rule), so Invested = Spent. A GOLDCASE row is bought through the Add transaction Stock chips (a gold row with a gold-ETF symbol is a chip); the Gold tab there is SGB | Physical only. Physical gold buys are in neither Invested nor carryover.
+**Gold rows (#182):** a row of kind `gold` in the Gold sleeve; its `symbol` is `SGB` or `GOLDCASE` (the listed gold ETF, exchange NSE; one row each per FY; physical gold is not planned). Plan = its % of the Gold sleeve; Invested and Left come from the FY's net buys — SGB from `sgb_transactions`, GOLDCASE from `transactions` (buys and sells in the FY — the stock rule). A GOLDCASE row is bought through the Add transaction Stock chips (a gold row with a gold-ETF symbol is a chip); the Gold tab there is SGB | Physical only. Physical gold buys are in neither Invested nor carryover.
 
 **PPF row:** Plan = its % of the Debt sleeve; Invested and Left come from the FY's PPF deposits (no sells, so Invested = deposited). Stock rows are unchanged: a stock's budget is its % of the Equity sleeve.
 
 **Invested / Left semantics (strip and rows):** Invested amount **and** its %
 derive from `currentCost`; Left amount **and** its % derive from
-`budget − spent` (remaining). These are different measures (see Investment Math
+`budget − bought + sold` (remaining). These are different measures (see Investment Math
 above), so the two percentages need not sum to 100 — never force them to by
 computing one as `100 − other`.
 
@@ -221,8 +216,7 @@ computing one as `100 − other`.
 3. CMP value + Refresh button (auto-fetches on load)
 4. **FY section** (this year's planning view):
    - FY Remaining (most important — drives next action)
-   - FY Invested (spent, for planning)
-   - FY Total Allocation
+   - FY Planned, Sold (only when something was sold), Bought
    - Shares + Avg Cost
 5. **All-Time section** (honest deployed capital):
    - Total Invested (currentCost = allTimeQty × allTimeAvg)
@@ -260,7 +254,7 @@ transaction history for a stock filter the Transactions tab.
 **Priority order:**
 1. FY selector + **Plan** (the pool: FY budget + carryover), one line: `Plan`, then `base + carryover N` (or `− carryover N`; empty when there is none), then the pool amount in the accent colour
 2. **Sleeves** — Equity, Debt, Gold — each a collapsible section: its name, its share of the pool, what its rows have **Invested** and what is **Left** (both summed over its rows, as Allocation's section headers). Tapping anywhere on the header collapses or expands it (the caret rotates); the share is plain text, and a sleeve with no rows has nothing to open
-3. **Rows** inside each sleeve, one line each: name, its share of the sleeve (blue — the thing you set), **Invested** (muted) and **Left** (Planned − Invested; red and signed when negative, and the word **No funds** in red when nothing is planned for the row, e.g. its sleeve is at 0%). No company name and no per-row carryover split (carryover is stated once, under Plan). No caret on a row — the row taps (Portfolio's convention); the caret is only on a section header, where it means collapse
+3. **Rows** inside each sleeve, one line each: name, its share of the sleeve (blue — the thing you set), **Invested** (muted; the cost of this FY's buys still held) and **Left** (Planned − bought + sold; red and signed when negative, and the word **No funds** in red when nothing is planned for the row, e.g. its sleeve is at 0%). No company name and no per-row carryover split (carryover is stated once, under Plan). No caret on a row — the row taps (Portfolio's convention); the caret is only on a section header, where it means collapse
 4. Investability gates (per stock)
 
 **One grid:** every line — column heads, sleeve headers, rows, unassigned lines — uses the same columns: name | share (centred) | invested | left (right), heads "Share", "Invested" and "Left". A share is always its share of its parent (a sleeve of the pool, a row of its sleeve), so the figures line up all the way down. A row's planned amount is not a column: it is in the row sheet. **Free money is a line, not a badge:** after a sleeve's rows, "Unassigned N%  amount" (muted, the amount in the Left column) when they fall short of the sleeve, or "Over −N%  −amount" (red) when they overshoot; after the three sleeves, the same line for the pool. Nothing is shown at exactly 100.
@@ -269,7 +263,7 @@ transaction history for a stock filter the Transactions tab.
 
 **Editing the plan (#202, replacing #194's Edit mode):** there are no modes, no draft and no Cancel / Done header; the FY picker and settings cog stay. Two sheets, each saved with its own Save:
 - The **Plan** line at the top (budget + carryover, the pool, and **Edit**) is one full-width tap target that opens the **Plan sheet**: the FY budget, the read-only carryover from the prior FY, the Equity / Debt / Gold split (steppers of 1 point, or typed, each with its amount at the live budget + carryover), the Plan total and Clear / Delete Plan.
-- Tapping a **row** opens the **row sheet**: the row's share (stepper and slider), the figures (Planned / Invested / Left, Was and Now, and the sleeve total), Category, Rename Ticker and **Remove from Plan** (with a confirm; transactions are kept). Removing a row is only done here. Category, Rename and Remove save at once; the share saves with Save.
+- Tapping a **row** opens the **row sheet**: the row's share (stepper and slider), the figures (Planned / Sold / Bought / Left, Was and Now, and the sleeve total), Category, Rename Ticker and **Remove from Plan** (with a confirm; transactions are kept). Removing a row is only done here. Category, Rename and Remove save at once; the share saves with Save.
 
 Every save of the pool, a row's share or an added row is **one database transaction** (`savePlan` -> `save_plan`): it all applies or none of it does, and a refusal (a missing budget, a duplicate symbol, a value out of range) keeps the sheet open with the reason. Nothing is blocked otherwise — a total over 100 shows red and saves.
 
@@ -277,7 +271,7 @@ Every save of the pool, a row's share or an added row is **one database transact
 
 **Add and row sheets (#165, #202):** the row's share is set in the sheet, when it is added and afterwards.
 - The stepper's − / + always move **0.1**. The slider moves in 0.1 steps when the range is 25 or less, and in **1** steps when it is wider (`pctStep` in `lib/sleeves.ts` — a 0–100 slider in 0.1 steps is 1,000 positions and jumps under the finger); any value can be typed to the 0.1. Stored as `NUMERIC(5,2)`, shown with at most one decimal, totals rounded to 0.1 so they add up exactly.
-- Under the %, a figures table: **Planned** (the row's % of its sleeve amount), **Invested** (the FY `spent`, net buys floored at 0, same as Allocation; for PPF, the FY's deposits), **Left** (Planned − Invested, red when negative), then **<Sleeve> total** — Equity total / Debt total — (% of the sleeve allocated across its rows, counting this row at its new %; red over 100). The row sheet shows Was and Now columns for Planned and Left; Add shows Now only.
+- Under the %, a figures table: **Planned** (the row's % of its sleeve amount), **Sold** (this FY's sales; only when there are any), **Bought** (this FY's buys; for PPF, the FY's deposits), **Left** (Planned + Sold − Bought, red when negative), then **<Sleeve> total** — Equity total / Debt total — (% of the sleeve allocated across its rows, counting this row at its new %; red over 100). The row sheet shows Was and Now columns for Planned and Left; Add shows Now only.
 - Cutting a stock below what is invested is allowed; Left goes negative. Changing a % does not regenerate tranches — that stays manual.
 
 ---
@@ -324,7 +318,7 @@ section of their own — Portfolio sections are asset classes, region is a separ
 - **Add / edit:** a US holding is planned first (Plan, below), then bought from the Stocks Add modal like any plan
   stock — VUAA is a chip once it is in the plan. A non-INR instrument takes a price in its currency and a rate to INR, auto-filled from
   the trade-date close and overridable (editable on an existing trade too). The master row is created on the first buy. In Transactions they are Stocks
-  rows (INR amount, trade-date rate in the detail line) with inline edit / delete. The Redeploy-proceeds toggle is not offered for them.
+  rows (INR amount, trade-date rate in the detail line) with inline edit / delete.
 - **Detail:** the same `/portfolio/stock/[symbol]` page as any stock; value is qty × price × today's rate and the price shows in USD.
 - **Scope:** portfolio-only — no bands, tranches or investability. Taxed in their own Foreign LTCG / Foreign STCG buckets on the Tax report (`docs/tax-rules.md`); excluded from harvesting.
   It does take a yearly budget (below).
@@ -345,10 +339,8 @@ is the venue from the `stocks` master (`LSE`), not `NSE`.
   detail page (`/stocks/[symbol]`) like any row, with or without transactions. Plan / Left / Invested totals include it.
 - **Unrealised P&L** (`computeStockRows`): the native price is converted at today's USD->INR before it is compared with
   the INR average cost; with no rate saved the figure is absent, never mixed-currency.
-- **Spent** = INR cost of the FY's buys minus INR sell proceeds, from `amount` (INR at the trade-date rate); FY
-  membership is by trade date. Same spent / left maths as stocks.
-- **Carryover:** a closed FY's unallocated carryover deducts US net spend (buys minus sells, INR) as well as stock
-  net spend.
+- **Left and carryover:** the same maths as stocks, from `amount` (INR at the trade-date rate); FY membership is by
+  trade date.
 
 ---
 
@@ -362,8 +354,8 @@ The FY pool (budget + carryover) is split into three **sleeves** by %: Equity, D
 - **Sleeves may total under 100.** The rest of the pool is unassigned. A sleeve may be 0% (Gold usually is).
 - **Row kinds.** `stock` rows are Equity, `ppf` and `mf` rows are Debt, `gold` rows are Gold. Features that only make sense for a stock (bands, tranches, price refresh, Stock Detail, investability) read stock rows only.
 - **PPF invested** = deposits in `ppf_transactions` dated inside the FY. Interest and withdrawals are not invested money.
-- **Fund invested** = net buys minus redemptions in `mf_transactions` dated inside the FY, per scheme, floored at 0.
-- **Carryover** = pool - (net stock spend + PPF deposits + net fund buys + net SGB / gold-ETF buys). A PPF deposit, fund buy or gold buy reduces carryover exactly as a stock buy does. A listed gold ETF (GOLDCASE, GOLDBEES) is gold, not stock: it is left out of net stock spend and counted once, in net gold buys.
+- **Fund and gold rows** follow the stock rule for Invested and Left (see Investment Math).
+- **Carryover** is worked out for the whole pool (see FY total and carryover). A listed gold ETF (GOLDCASE, GOLDBEES) is gold, not stock, and is counted once.
 - **Allocation counts allocated money only:** its Plan figure is the sum of the rows' budgets, not the pool (unchanged from before sleeves).
 
 ---
@@ -377,7 +369,8 @@ must be consistent — same label, same format, same precision.
 |-------------|-----------|-----------|--------------|------|
 | Signal | dot | badge | badge | — |
 | FY Remaining | ✓ (per row) | — | ✓ (prominent) | — |
-| FY Invested | ✓ (per row) | — | ✓ | — |
+| FY Invested | ✓ (per row) | — | — | — |
+| FY Planned / Sold / Bought | — | — | ✓ | — |
 | All-Time Invested | — | — | ✓ | — |
 | Band bar | — | ✓ | ✓ | — |
 | CMP | — | ✓ | ✓ | — |

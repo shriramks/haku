@@ -337,7 +337,7 @@ Alignment: context-dependent
 ```
 
 ### PlanFigures (row sheet / Add sheet)
-- Rows of label (body, `--text-2`) + right-aligned `Num align` columns, 84px each: **Was** (`--text-muted`) and **Now** (`--text-primary`), with `.label-field` column heads. A value that cannot change in the sheet (Invested, the sleeve total) leaves Was empty. The sleeve total starts its own group after a small gap. Add has the Now column only, no heads.
+- Rows of label (body, `--text-2`) + right-aligned `Num align` columns, 84px each: **Was** (`--text-muted`) and **Now** (`--text-primary`), with `.label-field` column heads. A value that cannot change in the sheet (Sold, Bought, the sleeve total) leaves Was empty. The sleeve total starts its own group after a small gap. Add has the Now column only, no heads.
 - Left is `--c-positive` / `--c-negative` by sign, with a `−` when negative; no ₹ anywhere, no line under the hero %.
 
 ### SleeveSection (Plan: `app/plan/SleeveSection.tsx`, `PlanRow.tsx`)

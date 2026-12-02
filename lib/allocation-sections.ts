@@ -1,4 +1,5 @@
 import { GOLD_BAND_SYMBOL, PPF_SYMBOL, SLEEVES, rowBudget, sleeveBudget, type Sleeve } from './sleeves'
+import { rowLeft, type RowActivity } from './compute'
 import type { FiscalYear, StockAllocation, StockRow } from './types'
 
 // The Allocation screen's tree (#180): the strip (whole plan) -> one section per sleeve -> rows.
@@ -14,9 +15,7 @@ export interface AllocationLine {
   /** Where tapping the row goes. */
   href: string
   budget: number
-  /** FY net spend, floored at 0 — the figure behind Left. */
-  spent: number
-  /** budget − spent. */
+  /** budget − bought + sold this FY (`rowLeft`); can be above the budget after a sale, or negative. */
   remaining: number
   /** What is deployed this FY at cost — the figure behind Invested and the bar. */
   currentCost: number
@@ -27,7 +26,7 @@ export interface Totals {
   budget: number
   /** Sum of `currentCost`. */
   invested: number
-  /** budget − sum of `spent`; can be negative (the screen shows it floored at 0). */
+  /** Sum of the rows' `remaining`; can be negative (the screen shows it floored at 0). */
   remaining: number
   /** invested / budget, in %, 0 with no budget. */
   pctInvested: number
@@ -43,7 +42,7 @@ export interface AllocationSectionData extends Totals {
 export function totalsOf(lines: AllocationLine[]): Totals {
   const budget = lines.reduce((s, l) => s + l.budget, 0)
   const invested = lines.reduce((s, l) => s + l.currentCost, 0)
-  const remaining = budget - lines.reduce((s, l) => s + l.spent, 0)
+  const remaining = lines.reduce((s, l) => s + l.remaining, 0)
   return {
     budget,
     invested,
@@ -60,7 +59,6 @@ export function stockLine(row: StockRow, fyLabel: string): AllocationLine {
     name: row.symbol,
     href: `/stocks/${row.symbol}?fy=${encodeURIComponent(fyLabel)}`,
     budget: row.budget,
-    spent: row.spent,
     remaining: row.remaining,
     currentCost: row.currentCost,
   }
@@ -68,7 +66,7 @@ export function stockLine(row: StockRow, fyLabel: string): AllocationLine {
 
 /**
  * The PPF row: its budget is its % of the Debt sleeve, and what is invested is the FY's deposits (there are
- * no sells, so what is spent and what is deployed at cost are the same). It opens Portfolio, where PPF lives.
+ * no sells, so what is left is budget less deposits). It opens Portfolio, where PPF lives.
  */
 export function ppfLine(alloc: Pick<StockAllocation, 'allocation_pct'>, fy: Parameters<typeof sleeveBudget>[0], invested: number): AllocationLine {
   const budget = rowBudget(alloc.allocation_pct, sleeveBudget(fy, 'debt'))
@@ -77,21 +75,20 @@ export function ppfLine(alloc: Pick<StockAllocation, 'allocation_pct'>, fy: Para
     name: 'PPF',
     href: '/portfolio',
     budget,
-    spent: invested,
     remaining: budget - invested,
     currentCost: invested,
   }
 }
 
 /**
- * A debt / arbitrage fund row: its budget is its % of the Debt sleeve, invested is the FY's net MF buys (floored
- * at 0, see `fundInvestedByScheme`). It opens the fund's Portfolio page, or Portfolio itself while the fund has
+ * A debt / arbitrage fund row: its budget is its % of the Debt sleeve, its figures come from the FY's MF buys and
+ * redemptions (`fundActivityByScheme`). It opens the fund's Portfolio page, or Portfolio itself while the fund has
  * no holding record yet (planned, nothing bought).
  */
 export function fundLine(
   alloc: Pick<StockAllocation, 'symbol' | 'allocation_pct' | 'name'>,
   fy: Parameters<typeof sleeveBudget>[0],
-  invested: number,
+  activity: RowActivity,
   fundId: string | null,
 ): AllocationLine {
   const budget = rowBudget(alloc.allocation_pct, sleeveBudget(fy, 'debt'))
@@ -100,27 +97,25 @@ export function fundLine(
     name: alloc.name ?? alloc.symbol,
     href: fundId ? `/portfolio/mf/${fundId}` : '/portfolio',
     budget,
-    spent: invested,
-    remaining: budget - invested,
-    currentCost: invested,
+    remaining: rowLeft(budget, activity),
+    currentCost: activity.held,
   }
 }
 
 /**
- * A gold row (SGB or gold ETF): its budget is its % of the Gold sleeve, invested is the FY's net buys of that
- * instrument (floored at 0, see `goldInvestedByInstrument`). SGB opens Portfolio, where it lives; the gold ETF
- * (GOLDCASE) has bands and buy levels, so it opens its Buy Bands page like a stock (#199).
+ * A gold row (SGB or gold ETF): its budget is its % of the Gold sleeve, its figures come from the FY's buys and
+ * sells of that instrument. SGB opens Portfolio, where it lives; the gold ETF (GOLDCASE) has bands and buy
+ * levels, so it opens its Buy Bands page like a stock (#199).
  */
-export function goldLine(alloc: Pick<StockAllocation, 'symbol' | 'allocation_pct'>, fy: Parameters<typeof sleeveBudget>[0], invested: number, fyLabel = ''): AllocationLine {
+export function goldLine(alloc: Pick<StockAllocation, 'symbol' | 'allocation_pct'>, fy: Parameters<typeof sleeveBudget>[0], activity: RowActivity, fyLabel = ''): AllocationLine {
   const budget = rowBudget(alloc.allocation_pct, sleeveBudget(fy, 'gold'))
   return {
     key: alloc.symbol,
     name: alloc.symbol,
     href: alloc.symbol === GOLD_BAND_SYMBOL ? `/bands/${alloc.symbol}?fy=${encodeURIComponent(fyLabel)}` : '/portfolio',
     budget,
-    spent: invested,
-    remaining: budget - invested,
-    currentCost: invested,
+    remaining: rowLeft(budget, activity),
+    currentCost: activity.held,
   }
 }
 

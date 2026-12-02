@@ -12,7 +12,6 @@ export default function ImportPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [rows, setRows]             = useState<ParsedRow[]>([])
   const [fileName, setFileName]     = useState('')
-  const [redeploy, setRedeploy]     = useState(true)
   const [importing, setImporting]   = useState(false)
   const [importedCount, setImportedCount] = useState<number | null>(null)
   const [importError, setImportError]     = useState<string | null>(null)
@@ -41,8 +40,8 @@ export default function ImportPage() {
     setImporting(true)
     setImportError(null)
 
-    // Server action derives fy_id per date, chunks inserts, and redeploys
-    // sell proceeds — `amount` is omitted (GENERATED ALWAYS column)
+    // Server action derives fy_id per date and chunks inserts — `amount` is omitted
+    // (GENERATED ALWAYS column)
     const { error } = await importStockTransactions(
       validRows.map(r => ({
         symbol:     r.symbol,
@@ -51,8 +50,7 @@ export default function ImportPage() {
         trade_type: r.trade_type,
         quantity:   r.quantity,
         price:      r.price,
-      })),
-      redeploy && sellRows.length > 0
+      }))
     )
     if (error) {
       if (error === 'Not signed in') { router.push('/login'); return }
@@ -117,31 +115,6 @@ export default function ImportPage() {
                   {sellRows.length} sells · {formatINRFine(sellTotal)} total proceeds
                 </p>
               )}
-            </div>
-          )}
-
-          {/* Redeploy toggle — shown when there are valid sell rows */}
-          {validRows.length > 0 && sellRows.length > 0 && (
-            <div className="flex items-center justify-between px-4 py-3 rounded-2xl"
-                 style={{ background: 'rgba(255,149,0,0.06)', border: '1px solid rgba(255,149,0,0.18)', opacity: redeploy ? 1 : 0.6 }}>
-              <div className="flex-1 mr-3">
-                <p className="text-body font-medium">Redeploy sell proceeds</p>
-                <p className="text-subheadline mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {redeploy
-                    ? `Adds ${formatINRFine(sellTotal)} to respective FY budgets`
-                    : "Proceeds stay within each stock's allocation"}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRedeploy(r => !r)}
-                className="relative flex-shrink-0"
-                style={{ width: 51, height: 31 }}>
-                <div className="absolute inset-0 rounded-full transition-colors duration-200"
-                     style={{ background: redeploy ? '#34C759' : '#ccc' }} />
-                <div className="absolute top-0.5 rounded-full bg-white shadow transition-transform duration-200"
-                     style={{ width: 27, height: 27, left: 2, transform: redeploy ? 'translateX(20px)' : 'translateX(0)' }} />
-              </button>
             </div>
           )}
 

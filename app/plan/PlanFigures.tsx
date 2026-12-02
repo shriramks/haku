@@ -4,7 +4,7 @@ import { Num } from '@/components/Num'
 
 export type Fig = { amount: number } | { pct: number }
 
-/** Planned / Invested / Left / Plan total. `withWas` adds the before column (edit only; a row without `was` leaves it empty). `tone` colours an amount by sign; `gap` starts a new group. */
+/** Planned / Sold / Bought / Left / Plan total. `withWas` adds the before column (edit only; a row without `was` leaves it empty). `tone` colours an amount by sign; `gap` starts a new group. */
 export function PlanFigures({ rows, withWas }: {
   withWas?: boolean
   rows: { label: string; was?: Fig; now: Fig; tone?: boolean; gap?: boolean }[]

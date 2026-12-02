@@ -2,10 +2,10 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
-import { todayISO, previousMonth, formatINRFine, formatINRFull, formatPriceFineNum, formatUsd } from '@/lib/formatter'
+import { todayISO, previousMonth, formatINRFull, formatPriceFineNum, formatUsd } from '@/lib/formatter'
 import { lastFYEnd } from '@/lib/fy-utils'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
-import { addStockTransaction, redeployToFY } from '@/app/actions'
+import { addStockTransaction } from '@/app/actions'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import BottomSheet from '@/components/BottomSheet'
 import { SearchIcon, StockIcon, MFIcon, GoldIcon, PPFIcon, EPFIcon } from '@/components/icons'
@@ -79,7 +79,6 @@ export default function AddTxnModal({
   const [txnType, setTxnType]     = useState<'buy' | 'sell'>('buy')
   const [qty, setQty]             = useState('')
   const [price, setPrice]         = useState('')
-  const [redeploy, setRedeploy]   = useState(true)
   // A symbol quoted in another currency uses the same form: the price is in that currency and a
   // trade-date rate is added (the server stores it as `fx_rate`, so `amount` is INR).
   const [fxRate, setFxRate]       = useState('')
@@ -233,16 +232,13 @@ export default function AddTxnModal({
     if (assetType === 'stock') {
       const fx = parseFloat(fxRate)
       if (!symbol || !qty || !price || (isForeign && !fx)) { setLoading(false); return }
-      const { fyId, error: txnErr } = await addStockTransaction({
+      const { error: txnErr } = await addStockTransaction({
         symbol, exchange: 'NSE',   // the server takes the venue from the master
         trade_date: date, trade_type: txnType,
         quantity: parseFloat(qty), price: parseFloat(price),
         ...(isForeign && { fx_rate: fx }),
       })
       if (txnErr === 'Not signed in') { onClose(); return }
-      if (!txnErr && txnType === 'sell' && redeploy && !isForeign && fyId) {
-        await redeployToFY(fyId, stockAmount)
-      }
       err = txnErr
 
     } else if (assetType === 'mf') {
@@ -412,24 +408,6 @@ export default function AddTxnModal({
                       onChange={e => { setFxRate(e.target.value); setFxEdited(true) }}
                       className="w-full px-3 py-2.5 rounded-xl text-body tabnum outline-none"
                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
-                  </div>
-                )}
-
-                {!isForeign && txnType === 'sell' && stockAmount > 0 && (
-                  <div className="flex items-center justify-between px-4 py-3 rounded-xl"
-                       style={{ background: 'rgba(255,59,48,0.06)', border: '1px solid rgba(255,59,48,0.15)', opacity: redeploy ? 1 : 0.6 }}>
-                    <div className="flex-1 mr-3">
-                      <p className="text-body font-medium">Redeploy proceeds</p>
-                      <p className="text-subheadline mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                        {redeploy ? `Adds ${formatINRFine(stockAmount)} to this year's budget` : "Proceeds stay in this stock's allocation"}
-                      </p>
-                    </div>
-                    <button type="button" onClick={() => setRedeploy(r => !r)}
-                      className="relative flex-shrink-0" style={{ width: 51, height: 31 }}>
-                      <div className={`absolute inset-0 rounded-full transition-colors duration-200 ${redeploy ? 'bg-positive' : 'bg-[#ccc]'}`} />
-                      <div className="absolute top-0.5 rounded-full bg-white shadow transition-transform duration-200"
-                           style={{ width: 27, height: 27, left: 2, transform: redeploy ? 'translateX(20px)' : 'translateX(0)' }} />
-                    </button>
                   </div>
                 )}
 

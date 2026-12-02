@@ -1,4 +1,4 @@
-import { getFiscalYears, getPlanAllocations, getTransactions, getBuyBands, getCurrentFY, getStockPrices, getInrPerUnit, getFYPPFDeposits, getFYFundInvested, getFYGoldInvested, getFundIdsByScheme } from '@/lib/data'
+import { getFiscalYears, getPlanAllocations, getTransactions, getBuyBands, getCurrentFY, getStockPrices, getInrPerUnit, getFYPPFDeposits, getFYFundActivity, getFYGoldActivity, getFundIdsByScheme } from '@/lib/data'
 import { computeAllTimeHoldings } from '@/lib/compute'
 import { heldSymbols } from '@/lib/stock-prices'
 import DashboardClient from './DashboardClient'
@@ -20,13 +20,13 @@ export default async function DashboardPage({
 
   const currentFY = getCurrentFY(fiscalYears, fyParam)
 
-  const [allocations, transactions, ppfInvested, fundInvested, goldInvested] = currentFY
+  const [allocations, transactions, ppfInvested, fundActivity, goldActivity] = currentFY
     ? await Promise.all([
         getPlanAllocations(currentFY.id),
         getTransactions(currentFY.id),
         getFYPPFDeposits(currentFY.id),
-        getFYFundInvested(currentFY.id),
-        getFYGoldInvested(currentFY.id),
+        getFYFundActivity(currentFY.id),
+        getFYGoldActivity(currentFY.id),
       ])
     : [[], [], 0, {}, {}]
   const fundIds = await getFundIdsByScheme()
@@ -46,8 +46,8 @@ export default async function DashboardPage({
         initialAllocations={allocations}
         initialTransactions={transactions}
         initialPPFInvested={ppfInvested}
-        initialFundInvested={fundInvested}
-        initialGoldInvested={goldInvested}
+        initialFundActivity={fundActivity}
+        initialGoldActivity={goldActivity}
         fundIds={fundIds}
         allTimeHoldings={allTimeHoldings}
         bands={bands}

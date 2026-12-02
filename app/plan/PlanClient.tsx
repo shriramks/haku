@@ -8,6 +8,7 @@ import { formatUsd, trimPct } from '@/lib/formatter'
 import { Num } from '@/components/Num'
 import { DEFAULT_CATEGORY, ALL_CATEGORIES, type FiscalYear, type StockAllocation, type StockCategory } from '@/lib/types'
 import { SLEEVES, SLEEVE_LABEL, PPF_SYMBOL, GOLD_INSTRUMENTS, GOLD_SYMBOL, GOLD_LABEL, allocSleeve, sleevePct, sleeveBudget, rowBudget, round1, pctStep, remainderLine, type Sleeve, type GoldInstrument } from '@/lib/sleeves'
+import { rowLeft, NO_ACTIVITY, type RowActivity } from '@/lib/compute'
 import { SleeveSection, PLAN_COLS } from './SleeveSection'
 import { PlanRow, RemainderRow } from './PlanRow'
 import { PlanSheet, type PlanSave } from './PlanSheet'
@@ -20,7 +21,7 @@ import UserMenu from '@/components/UserMenu'
 import FYPicker from '@/components/FYPicker'
 import { getStockName } from '@/lib/stock-names'
 import { isNseExchange } from '@/lib/instrument'
-import { revalidateFiscalYears, revalidateAllocations, savePlan, getAllocationsForFY, getSpentForFY, checkFYHasTxns, getPrevFYCarryover, copyAllocations, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
+import { revalidateFiscalYears, revalidateAllocations, savePlan, getAllocationsForFY, getActivityForFY, checkFYHasTxns, copyAllocations, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
@@ -35,15 +36,20 @@ interface Props {
   fiscalYears: FiscalYear[]
   initialFY: FiscalYear | null
   initialAllocations: StockAllocation[]
-  /** Net invested per symbol in the initial FY (`spent`). */
-  initialSpent: Record<string, number>
+  /** Each row's buys and sells in the initial FY, by symbol. */
+  initialActivity: Record<string, RowActivity>
 }
 
-export default function PlanClient({ fiscalYears, initialFY, initialAllocations, initialSpent }: Props) {
+export default function PlanClient({ fiscalYears, initialFY, initialAllocations, initialActivity }: Props) {
   const router = useRouter()
-  const [selectedFY, setSelectedFY] = useState(initialFY)
+  const [pickedFY, setSelectedFY] = useState(initialFY)
+  // Carryover is worked out on the server, so it comes from the latest list, not from the copy held here.
+  const selectedFY = pickedFY && {
+    ...pickedFY,
+    carryover_inr: fiscalYears.find(f => f.id === pickedFY.id)?.carryover_inr ?? pickedFY.carryover_inr ?? 0,
+  }
   const [allocations, setAllocations] = useState(initialAllocations)
-  const [spent, setSpent] = useState(initialSpent)
+  const [activity, setActivity] = useState(initialActivity)
 
   const [loading, setLoading] = useState(false)
   const [showNewPlan, setShowNewPlan] = useState(false)
@@ -84,9 +90,9 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
     setSelectedFY(fy)
     setLoading(true)
     router.replace(`/plan?fy=${encodeURIComponent(fy.label)}`)
-    const [data, fySpent] = await Promise.all([getAllocationsForFY(fy.id), getSpentForFY(fy.id)])
+    const [data, fyActivity] = await Promise.all([getAllocationsForFY(fy.id), getActivityForFY(fy.id)])
     setAllocations(data)
-    setSpent(fySpent)
+    setActivity(fyActivity)
     setLoading(false)
   }
 
@@ -100,7 +106,7 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
         allocations={allocations}
         loading={loading}
         totalBudget={totalBudget}
-        spent={spent}
+        activity={activity}
         fyHasTxns={fyHasTxns}
         onSwitchFY={switchFY}
         onAllocationsChange={setAllocations}
@@ -126,7 +132,7 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
 // ── Plan Tab ──────────────────────────────────────────────────────────────────
 
 function PlanTab({
-  fiscalYears, selectedFY, allocations, loading, totalBudget, spent, fyHasTxns,
+  fiscalYears, selectedFY, allocations, loading, totalBudget, activity, fyHasTxns,
   onSwitchFY, onAllocationsChange, onNewPlan, onFYChange, onDeleteFY,
 }: {
   fiscalYears: FiscalYear[]
@@ -134,7 +140,7 @@ function PlanTab({
   allocations: StockAllocation[]
   loading: boolean
   totalBudget: number
-  spent: Record<string, number>
+  activity: Record<string, RowActivity>
   fyHasTxns: boolean
   onSwitchFY: (fy: FiscalYear) => void
   onAllocationsChange: (allocs: StockAllocation[]) => void
@@ -153,8 +159,8 @@ function PlanTab({
   const currentFYIdx = sortedFYs.findIndex(fy => fy.id === selectedFY?.id)
   const prevFY = currentFYIdx > 0 ? sortedFYs[currentFYIdx - 1] : null
 
-  const unallocCarryover = selectedFY?.unallocated_carryover_inr ?? 0
-  const effectiveBudget = totalBudget + unallocCarryover
+  const carryover = selectedFY?.carryover_inr ?? 0
+  const effectiveBudget = totalBudget + carryover
 
   // A sleeve's rows, largest first; a row's % is of its sleeve (lib/sleeves.ts).
   const rowsOf = (sleeve: Sleeve) => allocations
@@ -165,19 +171,6 @@ function PlanTab({
   const hasPPF = allocations.some(a => a.kind === 'ppf')
   /** Gold instruments not in the plan yet: with none left, nothing can be added under Gold. */
   const goldFree = GOLD_INSTRUMENTS.filter(i => !allocations.some(a => a.kind === 'gold' && a.symbol === GOLD_SYMBOL[i]))
-
-  // Auto-apply prev FY carryover once the prev FY has ended, if not yet set
-  useEffect(() => {
-    if (!prevFY || !selectedFY) return
-    if (new Date(prevFY.end_date) >= new Date()) return
-    if (selectedFY.unallocated_carryover_inr !== null) return // already set
-    const prevFYPool = (prevFY.total_budget_inr ?? 0) + (prevFY.unallocated_carryover_inr ?? 0)
-    getPrevFYCarryover(prevFY, prevFYPool).then(carryover => {
-      getSupabaseBrowser().from('fiscal_years')
-        .update({ unallocated_carryover_inr: carryover })
-        .eq('id', selectedFY.id)
-    })
-  }, [prevFY?.id, selectedFY?.id])
 
   /**
    * Every change to the pool or to a row's share is one `savePlan` (one database transaction: all or none). Returns the
@@ -355,8 +348,8 @@ function PlanTab({
               className="w-full grid px-4 tap-row text-left" style={{ gridTemplateColumns: 'auto 1fr auto auto', columnGap: 12, minHeight: 56, alignItems: 'baseline', alignContent: 'center' }}>
               <span className="text-title-1 font-bold">Plan</span>
               <span className="text-body tabnum truncate" style={{ color: 'var(--text-2)' }}>
-                {unallocCarryover !== 0 && prevFY && (
-                  <><Num amount={totalBudget} /> {unallocCarryover < 0 ? '−' : '+'} carryover <Num amount={Math.abs(unallocCarryover)} /></>
+                {carryover !== 0 && prevFY && (
+                  <><Num amount={totalBudget} /> {carryover < 0 ? '−' : '+'} carryover <Num amount={Math.abs(carryover)} /></>
                 )}
               </span>
               <span className="text-title-1 font-bold tabnum"><Num amount={effectiveBudget} /></span>
@@ -382,8 +375,8 @@ function PlanTab({
                 const amount = sleeveAmount(sleeve)
                 const pct = sleevePct(selectedFY, sleeve)
                 const remainder = pct > 0 ? remainderLine(rowsTotal(sleeve), amount) : null
-                const invested = rows.reduce((sum, a) => sum + (spent[a.symbol] ?? 0), 0)
-                const left = rows.reduce((sum, a) => sum + rowBudget(a.allocation_pct, amount) - (spent[a.symbol] ?? 0), 0)
+                const invested = rows.reduce((sum, a) => sum + (activity[a.symbol]?.held ?? 0), 0)
+                const left = rows.reduce((sum, a) => sum + rowLeft(rowBudget(a.allocation_pct, amount), activity[a.symbol] ?? NO_ACTIVITY), 0)
                 return (
                   <SleeveSection
                     key={sleeve}
@@ -397,7 +390,7 @@ function PlanTab({
                         key={alloc.id}
                         alloc={alloc}
                         budget={rowBudget(alloc.allocation_pct, amount)}
-                        invested={spent[alloc.symbol] ?? 0}
+                        activity={activity[alloc.symbol] ?? NO_ACTIVITY}
                         onEdit={() => setEditingAlloc(alloc)}
                       />
                     ))}
@@ -485,7 +478,7 @@ function PlanTab({
           goldSymbols={new Set(allocations.filter(a => a.kind === 'gold').map(a => a.symbol))}
           goldTotal={rowsTotal('gold')}
           goldAmount={sleeveAmount('gold')}
-          spent={spent}
+          activity={activity}
           onClose={() => setShowAdd(false)}
           onAddStock={addStock}
           onAddPPF={addPPF}
@@ -511,7 +504,7 @@ function PlanTab({
           sleeve={editingSleeve}
           totalBudget={sleeveAmount(editingSleeve)}
           totalPct={rowsTotal(editingSleeve)}
-          invested={spent[editingAlloc.symbol] ?? 0}
+          activity={activity[editingAlloc.symbol] ?? NO_ACTIVITY}
           onClose={() => setEditingAlloc(null)}
           onSave={async pct => { const err = await updateAllocPct(editingAlloc, pct); if (!err) setEditingAlloc(null); return err }}
           onCategoryChange={async (cat) => { await updateAllocCategory(editingAlloc, cat); setEditingAlloc({ ...editingAlloc, category: cat }) }}
@@ -523,16 +516,24 @@ function PlanTab({
   )
 }
 
+/** The FY's money out of and into a row, as sheet lines. Sold is shown only when something was sold. */
+function activityFigures({ bought, sold }: RowActivity) {
+  return [
+    ...(sold > 0 ? [{ label: 'Sold', now: { amount: sold } }] : []),
+    { label: 'Bought', now: { amount: bought } },
+  ]
+}
+
 // ── Stock edit sheet ──────────────────────────────────────────────────────────
 
-function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, invested, onClose, onSave, onCategoryChange, onRemove, onRename }: {
+function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClose, onSave, onCategoryChange, onRemove, onRename }: {
   alloc: StockAllocation
   /** The sleeve the row sits in: its amount is `totalBudget`, and `totalPct` is the sum of its rows' %. */
   sleeve: Sleeve
   totalBudget: number
   totalPct: number
-  /** Net invested in this stock this FY (`spent`). */
-  invested: number
+  /** The row's buys and sells this FY. */
+  activity: RowActivity
   onClose: () => void
   /** Resolves to the reason a save was refused, or null once saved. */
   onSave: (pct: number) => Promise<string | null>
@@ -615,8 +616,8 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, invested, onClos
         </div>
         <PlanFigures withWas rows={[
           { label: 'Planned',   was: { amount: wasBudget }, now: { amount: nowBudget } },
-          { label: 'Invested',  now: { amount: invested } },
-          { label: 'Left',      was: { amount: wasBudget - invested }, now: { amount: nowBudget - invested }, tone: true },
+          ...activityFigures(activity),
+          { label: 'Left',      was: { amount: rowLeft(wasBudget, activity) }, now: { amount: rowLeft(nowBudget, activity) }, tone: true },
           { label: `${SLEEVE_LABEL[sleeve]} total`, now: { pct: nowPlanPct }, gap: true, tone: true },
         ]} />
         {error && <div className="px-5 py-2"><p className="text-body text-negative">{error}</p></div>}
@@ -751,7 +752,7 @@ function TypeControl({ options, value, onChange }: {
  * sheet changes: it is one component with one shell, so switching Type does not re-open (re-slide) the sheet.
  * A type with nothing left to add is not offered.
  */
-function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, debtTotal, debtAmount, goldSymbols, goldTotal, goldAmount, spent, onClose, onAddStock, onAddPPF, onAddFund, onAddGold }: {
+function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, debtTotal, debtAmount, goldSymbols, goldTotal, goldAmount, activity, onClose, onAddStock, onAddPPF, onAddFund, onAddGold }: {
   /** The sleeve to open on, with its free share as the starting %; none opens on Equity at 10%. */
   start?: Sleeve
   hasPPF: boolean
@@ -767,7 +768,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   goldSymbols: Set<string>
   goldTotal: number
   goldAmount: number
-  spent: Record<string, number>
+  activity: Record<string, RowActivity>
   onClose: () => void
   /** Resolves to an error message to show here, or null once added. `yahooSymbol` is set for an overseas instrument. */
   onAddStock: (symbol: string, category: StockCategory, pct: number, yahooSymbol: string | null) => Promise<string | null>
@@ -831,8 +832,8 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   const setValue  = isGold ? setGoldPct : isDebt ? setPPFPct : setPct
   const step      = pctStep(sliderMax)
   const budget    = rowBudget(value, isGold ? goldAmount : isDebt ? debtAmount : equityAmount)
-  const invested  = isGold ? (spent[GOLD_SYMBOL[goldInstrument]] ?? 0)
-    : isFund ? (fund ? spent[fund.code] ?? 0 : 0) : isDebt ? (spent[PPF_SYMBOL] ?? 0) : (spent[shownSymbol] ?? 0)
+  const addKey    = isGold ? GOLD_SYMBOL[goldInstrument] : isFund ? fund?.code ?? '' : isDebt ? PPF_SYMBOL : shownSymbol
+  const addActivity = activity[addKey] ?? NO_ACTIVITY
   const nowTotal  = round1((isGold ? goldTotal : isDebt ? debtTotal : equityTotal) + value)
   const canAdd    = isGold ? value > 0
     : isFund ? (!!fund && value > 0) : isDebt ? value > 0 : (!!shownSymbol && pct > 0 && (!overseas || lookup.status === 'ok'))
@@ -985,8 +986,8 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
         </div>}
         {(!isFund || fund) && <PlanFigures rows={[
           { label: 'Planned',   now: { amount: budget } },
-          { label: 'Invested',  now: { amount: invested } },
-          { label: 'Left',      now: { amount: budget - invested }, tone: true },
+          ...activityFigures(addActivity),
+          { label: 'Left',      now: { amount: rowLeft(budget, addActivity) }, tone: true },
           { label: `${SLEEVE_LABEL[type]} total`, now: { pct: nowTotal }, gap: true, tone: true },
         ]} />}
 
@@ -1065,12 +1066,12 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
 
     // Live check — cached props may be stale if a previous session created this FY
     const { data: alreadyExists } = await sb.from('fiscal_years')
-      .select('id, label, start_date, end_date, total_budget_inr, unallocated_carryover_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
+      .select('id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
       .eq('user_id', user.id).eq('label', label).maybeSingle()
     if (alreadyExists) {
       setCreating(false)
       await revalidateFiscalYears()
-      onCreate(alreadyExists as FiscalYear)
+      onCreate({ ...alreadyExists, carryover_inr: 0 } as FiscalYear)
       return
     }
 
@@ -1080,7 +1081,6 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
       start_date: dates.start,
       end_date: dates.end,
       total_budget_inr: parseFloat(budget),
-      unallocated_carryover_inr: null,
       // The split travels with the copied rows; a plan started empty is all Equity (the column defaults).
       ...(copyStocks && sourceAllocs.length > 0 && sourceFY
         ? { equity_pct: sourceFY.equity_pct, debt_pct: sourceFY.debt_pct, gold_pct: sourceFY.gold_pct }
@@ -1099,7 +1099,7 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
 
     setCreating(false)
     await revalidateFiscalYears()
-    onCreate(fy)
+    onCreate({ ...fy, carryover_inr: 0 })
   }
 
   return (

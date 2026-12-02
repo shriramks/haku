@@ -6,7 +6,9 @@ const { ensureStocks, fetchYearChart, getInrPerUnit } = vi.hoisted(() => ({
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }))
 vi.mock('../stock-master', () => ({ ensureStocks }))
 vi.mock('../market-data', () => ({ fetchYearChart }))
-vi.mock('../data', () => ({ getInrPerUnit }))
+// Gold sleeve 10% of 1,000,000 = 100,000 (equity 70% would make the same row 350,000)
+const FY = { id: 'fy1', total_budget_inr: 1_000_000, carryover_inr: 0, equity_pct: 70, debt_pct: 20, gold_pct: 10 }
+vi.mock('../data', () => ({ getInrPerUnit, getFiscalYears: async () => [FY] }))
 
 import { generateTranchesForSymbol } from '../tranche-pipeline'
 
@@ -21,8 +23,6 @@ function fakeSupabase(over: { band?: Record<string, unknown> | null } = {}) {
   const rows: Record<string, unknown> = {
     stock_allocations: { category: null, allocation_pct: 50 },
     buy_bands: over.band === undefined ? BAND : over.band,
-    // Gold sleeve 10% of 1,000,000 = 100,000 (equity 70% would make the same row 350,000)
-    fiscal_years: { total_budget_inr: 1_000_000, unallocated_carryover_inr: 0, equity_pct: 70, debt_pct: 20, gold_pct: 10 },
   }
   const arrays: Record<string, unknown[]> = { buy_band_snapshots: [], transactions: [] }
   const builder = (table: string) => {

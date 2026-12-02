@@ -1,5 +1,6 @@
 import { resolveCmp, type StockPriceInfo } from './resolve-cmp'
-import { rowBudget } from './sleeves'
+import { rowBudget, GOLD_SYMBOL } from './sleeves'
+import type { MFund, MFTransaction, SGBTransaction } from './portfolio-types'
 import type { StockAllocation, Transaction, FYTxn, BuyBand, StockRow, FiscalYear } from './types'
 
 /** Net deployed = buys minus sell proceeds; the one definition behind FY carryover. `amount` is INR for every instrument. */
@@ -70,22 +71,69 @@ export function computeAllTimeHoldings(transactions: Transaction[]): Record<stri
   return holdings
 }
 
-/** FY planning `spent` for one symbol's FY transactions: net buys, floored at 0 (docs/app-spec.md "Investment Math"). */
-export function spentOf(txns: Pick<FYTxn, 'trade_type' | 'amount'>[]): number {
-  return Math.max(0, netDeployed(txns))
+/** A plan row's FY: money put in and taken out (INR), and the cost of what was bought this year and is still held. */
+export interface RowActivity { bought: number; sold: number; held: number }
+
+export const NO_ACTIVITY: RowActivity = { bought: 0, sold: 0, held: 0 }
+
+/** What is left of a row: its plan, plus what was sold this FY, less what was bought. A sale can take it above the plan. */
+export function rowLeft(budget: number, { bought, sold }: RowActivity): number {
+  return budget - bought + sold
 }
 
-/** `spentOf` for every symbol that has FY transactions. */
-export function spentBySymbol(txns: Pick<FYTxn, 'symbol' | 'trade_type' | 'amount'>[]): Record<string, number> {
-  const bySymbol = new Map<string, Pick<FYTxn, 'symbol' | 'trade_type' | 'amount'>[]>()
+/** One row's activity from its FY transactions. `quantity` is shares, fund units or grams. */
+export function rowActivity(txns: Pick<FYTxn, 'trade_date' | 'trade_type' | 'quantity' | 'amount'>[]): RowActivity {
+  const total = (type: 'buy' | 'sell') => txns.filter(t => t.trade_type === type).reduce((s, t) => s + t.amount, 0)
+  return { bought: total('buy'), sold: total('sell'), held: seqCost(txns).cost }
+}
+
+/** `rowActivity` for every key that has FY transactions. */
+export function activityBy<T extends Pick<FYTxn, 'trade_date' | 'trade_type' | 'quantity' | 'amount'>>(
+  txns: T[],
+  keyOf: (t: T) => string | null | undefined,
+): Record<string, RowActivity> {
+  const byKey = new Map<string, T[]>()
   for (const t of txns) {
-    const list = bySymbol.get(t.symbol)
+    const key = keyOf(t)
+    if (!key) continue
+    const list = byKey.get(key)
     if (list) list.push(t)
-    else bySymbol.set(t.symbol, [t])
+    else byKey.set(key, [t])
   }
-  const out: Record<string, number> = {}
-  for (const [symbol, list] of bySymbol) out[symbol] = spentOf(list)
-  return out
+  return Object.fromEntries([...byKey].map(([key, list]) => [key, rowActivity(list)]))
+}
+
+/**
+ * Each debt-fund plan row's FY activity, by AMFI scheme code: buys and redemptions dated in [start, end]
+ * (inclusive). Only funds with FY activity appear.
+ */
+export function fundActivityByScheme(
+  funds: Pick<MFund, 'id' | 'scheme_code'>[],
+  txns: Pick<MFTransaction, 'fund_id' | 'trade_date' | 'trade_type' | 'units' | 'amount'>[],
+  start: string,
+  end: string,
+): Record<string, RowActivity> {
+  const codeOf = new Map(funds.map(f => [f.id, f.scheme_code]))
+  return activityBy(
+    txns.filter(t => t.trade_date >= start && t.trade_date <= end).map(t => ({ ...t, quantity: t.units })),
+    t => codeOf.get(t.fund_id),
+  )
+}
+
+/**
+ * Each SGB plan row's FY activity, keyed by its row symbol (`GOLD_SYMBOL`): buys and sells dated in [start, end]
+ * (inclusive). Only SGB lives in `sgb_transactions`: the gold ETF is read from `transactions` (#197) and physical
+ * gold is not planned, so both are left out.
+ */
+export function goldActivityByInstrument(
+  txns: Pick<SGBTransaction, 'trade_date' | 'trade_type' | 'grams' | 'amount' | 'gold_type'>[],
+  start: string,
+  end: string,
+): Record<string, RowActivity> {
+  return activityBy(
+    txns.filter(t => t.gold_type === 'sgb' && t.trade_date >= start && t.trade_date <= end).map(t => ({ ...t, quantity: t.grams })),
+    () => GOLD_SYMBOL.sgb,
+  )
 }
 
 /**
@@ -115,14 +163,12 @@ export function computeStockRows(
 
     const qty     = Math.max(0, totalBought - totalSold)
     const avgCost = totalBought > 0 ? totalBuyValue / totalBought : 0
-    const spent   = spentOf(txns)
+    // This FY's money in and out, and its position at cost — the same scope as the budget.
+    const activity = rowActivity(txns)
+    const { bought, sold, held: currentCost } = activity
 
     const budget    = rowBudget(alloc.allocation_pct, typeof sleeveBudget === 'function' ? sleeveBudget(alloc) : sleeveBudget)
-    const remaining = budget - spent
-
-    // FY position at cost — sequential average-cost on FY-filtered txns.
-    // Same scope as budget/remaining: only this FY's transactions.
-    const { cost: currentCost } = seqCost(txns)
+    const remaining = rowLeft(budget, activity)
 
     // All-time holdings — qty, avgCost, unrealisedPnL only.
     // Uses the all-time map so prior-FY holdings aren't lost when
@@ -146,7 +192,8 @@ export function computeStockRows(
       symbol:          alloc.symbol,
       allocationPct:   alloc.allocation_pct,
       budget,
-      spent,
+      bought,
+      sold,
       remaining,
       pctRemaining:    budget > 0 ? (remaining / budget) * 100 : 100,
       qty:             allTimeQty,

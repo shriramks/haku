@@ -1,4 +1,4 @@
-import { getFiscalYears, getPlanAllocations, getFYSpent, getCurrentFY } from '@/lib/data'
+import { getFiscalYears, getPlanAllocations, getFYActivity, getCurrentFY } from '@/lib/data'
 import PlanClient from './PlanClient'
 
 export default async function PlanPage({
@@ -11,8 +11,8 @@ export default async function PlanPage({
 
   const currentFY = getCurrentFY(fiscalYears, fyParam)
 
-  const [allocations, spent] = currentFY
-    ? await Promise.all([getPlanAllocations(currentFY.id), getFYSpent(currentFY.id)])
+  const [allocations, activity] = currentFY
+    ? await Promise.all([getPlanAllocations(currentFY.id), getFYActivity(currentFY.id)])
     : [[], {}]
 
   return (
@@ -21,7 +21,7 @@ export default async function PlanPage({
         fiscalYears={fiscalYears}
         initialFY={currentFY}
         initialAllocations={allocations}
-        initialSpent={spent}
+        initialActivity={activity}
       />
     </>
   )

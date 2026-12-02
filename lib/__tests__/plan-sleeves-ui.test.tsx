@@ -10,7 +10,7 @@ import type { FiscalYear, StockAllocation } from '../types'
 
 const FY: FiscalYear = {
   id: 'fy', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
-  total_budget_inr: 1_800_000, unallocated_carryover_inr: 200_000, deploy_capital_inr: null,
+  total_budget_inr: 1_800_000, carryover_inr: 200_000, deploy_capital_inr: null,
   equity_pct: 75, debt_pct: 25, gold_pct: 0,
 }
 const noop = () => {}
@@ -75,7 +75,7 @@ describe('SleeveSection', () => {
 })
 
 describe('PlanRow', () => {
-  const render = (budget = 600_000, invested = 250_000) => renderToString(<PlanRow alloc={ALLOC} budget={budget} invested={invested} onEdit={noop} />)
+  const render = (budget = 600_000, invested = 250_000) => renderToString(<PlanRow alloc={ALLOC} budget={budget} activity={{ bought: invested, sold: 0, held: invested }} onEdit={noop} />)
   it('is one line: the name, its share (blue), what is invested and what is left, on the Plan grid', () => {
     const html = render()
     expect(html).toContain('NIFTYBEES')
@@ -136,7 +136,7 @@ describe('PlanFigures tone', () => {
 describe('fund rows', () => {
   const FUND: StockAllocation = { id: 'f', fy_id: 'fy', symbol: '100001', exchange: 'AMFI', kind: 'mf', allocation_pct: 20, category: '', name: 'Example Liquid' }
   it('a fund row shows its name, not the scheme code', () => {
-    const html = renderToString(<PlanRow alloc={FUND} budget={100_000} invested={0} onEdit={noop} />)
+    const html = renderToString(<PlanRow alloc={FUND} budget={100_000} activity={{ bought: 0, sold: 0, held: 0 }} onEdit={noop} />)
     expect(html).toContain('Example Liquid')
     expect(html).not.toContain('100001')
   })

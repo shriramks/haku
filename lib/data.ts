@@ -9,8 +9,9 @@ import type { FiscalYear, StockAllocation, Transaction, FYTxn, BuyBand, BuyTranc
 import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOverride, EPFTransaction } from './portfolio-types'
 import { USDINR_PRICE_KEY, type FxRate } from './fx'
 import { getStocks } from './stock-master'
-import { spentBySymbol } from './compute'
-import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST } from './sleeves'
+import { activityBy, netDeployed, fundActivityByScheme, goldActivityByInstrument, type RowActivity } from './compute'
+import { todayISO } from './formatter'
+import { ppfDeposited, withCarryover, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST } from './sleeves'
 import { stockPlanRows } from './plan-rows'
 import { fundDisplayName } from './fund-name'
 import { inrPerUnit } from './trade-fx'
@@ -19,7 +20,7 @@ import { inrPerUnit } from './trade-fx'
 // unstable_cache  — persists across requests in the Next.js Data Cache
 //
 // Caching policy:
-//   getFiscalYears  : 1 hour   — changes only when user creates/edits a plan
+//   getFiscalYears  : the FY rows 1 hour (change only when a plan is created / edited); carryover is added per request
 //   getBuyBands     : 5 min    — on-demand revalidated via revalidateTag('buy_bands') on generate
 //   getBuyTranches  : 2 min    — on-demand revalidated via revalidateTag('buy_tranches') on generate
 //   getTransactions / getTransactionsBySymbol : 1 hour — all writes go through
@@ -57,19 +58,47 @@ function cachedUserScoped<A extends unknown[], R>(spec: CacheSpec, fallback: R, 
   return userScoped(fallback, unstable_cache(fn, spec.key, { revalidate: spec.revalidate, tags: spec.tags }))
 }
 
-export const getFiscalYears = cachedUserScoped(
-  { key: ['fiscal_years', 'sleeves'], tags: ['fiscal_years'], revalidate: 3600 },
+/** The FY rows as stored. Their dates are all the row-activity getters need; everything else asks `getFiscalYears`. */
+const getPlanYears = cachedUserScoped(
+  { key: ['fiscal_years', 'no_stored_carryover'], tags: ['fiscal_years'], revalidate: 3600 },
   [],
-  async (userId: string): Promise<FiscalYear[]> => {
+  async (userId: string): Promise<Omit<FiscalYear, 'carryover_inr'>[]> => {
     const { data } = await createSupabaseServiceClient()
       .from('fiscal_years')
-      .select('id, label, start_date, end_date, total_budget_inr, unallocated_carryover_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
+      .select('id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
       .eq('user_id', userId)
       .order('start_date', { ascending: true })
     // numeric(5,2) can arrive as a string; the sleeve %s are numbers everywhere downstream
     return (data ?? []).map(fy => ({ ...fy, equity_pct: Number(fy.equity_pct), debt_pct: Number(fy.debt_pct), gold_pct: Number(fy.gold_pct) }))
   }
 )
+
+/**
+ * Every FY, oldest first, with its carryover worked out from the transactions (`withCarryover`) — so correcting an
+ * earlier year's entry moves later totals, and nothing has to be saved when a year ends.
+ */
+export const getFiscalYears = cache(async (): Promise<FiscalYear[]> => {
+  const years = await getPlanYears()
+  const today = todayISO()
+  // Only an ended FY that has a later one passes anything on.
+  const passing = years.slice(0, -1).filter(fy => fy.end_date < today)
+  const deployed = await Promise.all(passing.map(async fy => [fy.id, await getFYDeployed(fy)] as const))
+  return withCarryover(years, Object.fromEntries(deployed), today)
+})
+
+/**
+ * Everything a FY put in, net of sales: every stock and gold ETF trade (planned or not), PPF deposits, and the MF
+ * and SGB trades dated in it. Physical gold is not planned money.
+ */
+async function getFYDeployed(fy: Pick<FiscalYear, 'id' | 'start_date' | 'end_date'>): Promise<number> {
+  const [stocks, etfs, ppf, mf, sgb] = await Promise.all([
+    getTransactions(fy.id), getGoldEtfTransactions(fy.id), getPPFTransactions(), getMFTransactions(), getSGBTransactions(),
+  ])
+  const inFY = (t: { trade_date: string }) => t.trade_date >= fy.start_date && t.trade_date <= fy.end_date
+  return netDeployed(stocks) + netDeployed(etfs)
+    + ppfDeposited(ppf, fy.start_date, fy.end_date)
+    + netDeployed(mf.filter(inFY)) + netDeployed(sgb.filter(t => t.gold_type === 'sgb' && inFY(t)))
+}
 
 /**
  * A FY's stock-priced allocations (`stockPlanRows`), largest first — what Bands and Stock Detail list.
@@ -162,33 +191,32 @@ export const getGoldEtfTransactions = cachedUserScoped(
 )
 
 /**
- * Net invested per symbol in a FY (`spent`), from the cached FY transactions — the Plan sheets' Invested / Left.
- * The PPF row's figure (deposits dated in the FY) sits under `PPF_SYMBOL`, so a row of any kind reads `spent[symbol]`.
+ * Each plan row's activity in a FY, from the cached transactions — the Plan screen's figures. The PPF row's
+ * (deposits dated in the FY) sits under `PPF_SYMBOL`, so a row of any kind reads `activity[symbol]`.
  */
-export async function getFYSpent(fyId: string): Promise<Record<string, number>> {
-  const [txns, deposited, funds, gold] = await Promise.all([getTransactions(fyId), getFYPPFDeposits(fyId), getFYFundInvested(fyId), getFYGoldInvested(fyId)])
-  const spent = spentBySymbol(txns)
-  if (deposited > 0) spent[PPF_SYMBOL] = deposited
-  return { ...spent, ...funds, ...gold }
+export async function getFYActivity(fyId: string): Promise<Record<string, RowActivity>> {
+  const [txns, deposited, funds, gold] = await Promise.all([getTransactions(fyId), getFYPPFDeposits(fyId), getFYFundActivity(fyId), getFYGoldActivity(fyId)])
+  const activity = { ...activityBy(txns, t => t.symbol), ...funds, ...gold }
+  if (deposited > 0) activity[PPF_SYMBOL] = { bought: deposited, sold: 0, held: deposited }
+  return activity
 }
 
 /**
- * Net gold buys per plan-row symbol dated inside a FY — what the plan's gold rows have invested: SGB / ETF under
- * `GOLD_SYMBOL.sgb` from `sgb_transactions`, and each listed gold ETF (GOLDCASE) under its own symbol from `transactions`
- * (a stock's `spent`). {} for an unknown FY.
+ * Gold activity per plan-row symbol inside a FY — the plan's gold rows: SGB under `GOLD_SYMBOL.sgb` from
+ * `sgb_transactions`, and each listed gold ETF (GOLDCASE) under its own symbol from `transactions`. {} for an unknown FY.
  */
-export async function getFYGoldInvested(fyId: string): Promise<Record<string, number>> {
-  const [fiscalYears, txns, etfTxns] = await Promise.all([getFiscalYears(), getSGBTransactions(), getGoldEtfTransactions(fyId)])
-  const fy = fiscalYears.find(f => f.id === fyId)
+export async function getFYGoldActivity(fyId: string): Promise<Record<string, RowActivity>> {
+  const [years, txns, etfTxns] = await Promise.all([getPlanYears(), getSGBTransactions(), getGoldEtfTransactions(fyId)])
+  const fy = years.find(f => f.id === fyId)
   if (!fy) return {}
-  return { ...goldInvestedByInstrument(txns, fy.start_date, fy.end_date), ...spentBySymbol(etfTxns) }
+  return { ...goldActivityByInstrument(txns, fy.start_date, fy.end_date), ...activityBy(etfTxns, t => t.symbol) }
 }
 
-/** Net MF buys per AMFI scheme code dated inside a FY — what the plan's fund rows have invested. {} for an unknown FY. */
-export async function getFYFundInvested(fyId: string): Promise<Record<string, number>> {
-  const [fiscalYears, funds, txns] = await Promise.all([getFiscalYears(), getMFFunds(), getMFTransactions()])
-  const fy = fiscalYears.find(f => f.id === fyId)
-  return fy ? fundInvestedByScheme(funds, txns, fy.start_date, fy.end_date) : {}
+/** MF activity per AMFI scheme code inside a FY — the plan's fund rows. {} for an unknown FY. */
+export async function getFYFundActivity(fyId: string): Promise<Record<string, RowActivity>> {
+  const [years, funds, txns] = await Promise.all([getPlanYears(), getMFFunds(), getMFTransactions()])
+  const fy = years.find(f => f.id === fyId)
+  return fy ? fundActivityByScheme(funds, txns, fy.start_date, fy.end_date) : {}
 }
 
 /** Holding id per AMFI scheme code, for the fund rows that already have a holding (their link target). */
@@ -198,8 +226,8 @@ export async function getFundIdsByScheme(): Promise<Record<string, string>> {
 
 /** PPF deposits dated inside a FY — what the plan's PPF row has invested. 0 for an unknown FY. */
 export async function getFYPPFDeposits(fyId: string): Promise<number> {
-  const [fiscalYears, ppf] = await Promise.all([getFiscalYears(), getPPFTransactions()])
-  const fy = fiscalYears.find(f => f.id === fyId)
+  const [years, ppf] = await Promise.all([getPlanYears(), getPPFTransactions()])
+  const fy = years.find(f => f.id === fyId)
   return fy ? ppfDeposited(ppf, fy.start_date, fy.end_date) : 0
 }
 

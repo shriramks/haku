@@ -1,5 +1,5 @@
 import type { AllocationKind, FiscalYear } from './types'
-import type { MFund, MFTransaction, PPFTransaction, SGBTransaction } from './portfolio-types'
+import type { PPFTransaction } from './portfolio-types'
 
 // Plan sleeves (#180): an FY's pool is split into Equity / Debt / Gold by %, and each plan row
 // takes a % of its own sleeve. Every budget figure in the app comes from the functions here, so the
@@ -41,12 +41,12 @@ export const GOLD_ETF_IN_LIST = `(${GOLD_ETF_SYMBOLS.join(',')})`
 
 export const SLEEVE_LABEL: Record<Sleeve, string> = { equity: 'Equity', debt: 'Debt', gold: 'Gold' }
 
-type PoolFields = Pick<FiscalYear, 'total_budget_inr' | 'unallocated_carryover_inr'>
+type PoolFields = Pick<FiscalYear, 'total_budget_inr' | 'carryover_inr'>
 type SleeveFields = Pick<FiscalYear, 'equity_pct' | 'debt_pct' | 'gold_pct'>
 
 /** The FY pool: its budget plus carryover. */
 export function fyPool(fy: PoolFields | null | undefined): number {
-  return (fy?.total_budget_inr ?? 0) + (fy?.unallocated_carryover_inr ?? 0)
+  return (fy?.total_budget_inr ?? 0) + (fy?.carryover_inr ?? 0)
 }
 
 const SLEEVE_FIELD: Record<Sleeve, keyof SleeveFields> = { equity: 'equity_pct', debt: 'debt_pct', gold: 'gold_pct' }
@@ -93,53 +93,22 @@ export function ppfDeposited(
 }
 
 /**
- * What each debt-fund plan row has invested in a FY, by AMFI scheme code: net buys minus redemptions dated in
- * [start, end] (inclusive), floored at 0 — the same rule as a stock's `spent`. Only funds with FY activity appear.
+ * Every FY with its carryover: what the FY before it left unspent — its pool (budget plus its own carryover) less
+ * its net deployment (`deployedBy`, by FY id). Nothing carries until that FY has ended, and the first FY has none.
+ * Negative when over-invested.
  */
-export function fundInvestedByScheme(
-  funds: Pick<MFund, 'id' | 'scheme_code'>[],
-  txns: Pick<MFTransaction, 'fund_id' | 'trade_date' | 'trade_type' | 'amount'>[],
-  start: string,
-  end: string,
-): Record<string, number> {
-  const codeOf = new Map(funds.map(f => [f.id, f.scheme_code]))
-  const net: Record<string, number> = {}
-  for (const t of txns) {
-    const code = codeOf.get(t.fund_id)
-    if (!code || t.trade_date < start || t.trade_date > end) continue
-    net[code] = (net[code] ?? 0) + (t.trade_type === 'buy' ? t.amount : -t.amount)
+export function withCarryover<T extends Pick<FiscalYear, 'id' | 'start_date' | 'end_date' | 'total_budget_inr'>>(
+  years: T[],
+  deployedBy: Record<string, number>,
+  today: string,
+): (T & { carryover_inr: number })[] {
+  const out: (T & { carryover_inr: number })[] = []
+  for (const fy of [...years].sort((a, b) => a.start_date.localeCompare(b.start_date))) {
+    const prev = out[out.length - 1]
+    const carryover_inr = prev && prev.end_date < today ? fyPool(prev) - (deployedBy[prev.id] ?? 0) : 0
+    out.push({ ...fy, carryover_inr })
   }
-  const out: Record<string, number> = {}
-  for (const code of Object.keys(net)) out[code] = Math.max(0, net[code])
   return out
-}
-
-/**
- * What each gold plan row has invested in a FY, keyed by its row symbol (`GOLD_SYMBOL`): net buys minus sells dated
- * in [start, end] (inclusive), floored at 0 — the same rule as a stock's `spent`. Only SGB lives in
- * `sgb_transactions`: the gold ETF is read from `transactions` (#197) and physical gold is not planned, so
- * both are left out. Only instruments with FY activity appear.
- */
-export function goldInvestedByInstrument(
-  txns: Pick<SGBTransaction, 'trade_date' | 'trade_type' | 'amount' | 'gold_type'>[],
-  start: string,
-  end: string,
-): Record<string, number> {
-  const net: Record<string, number> = {}
-  for (const t of txns) {
-    if (t.gold_type !== 'sgb') continue
-    if (t.trade_date < start || t.trade_date > end) continue
-    const key = GOLD_SYMBOL.sgb
-    net[key] = (net[key] ?? 0) + (t.trade_type === 'buy' ? t.amount : -t.amount)
-  }
-  const out: Record<string, number> = {}
-  for (const key of Object.keys(net)) out[key] = Math.max(0, net[key])
-  return out
-}
-
-/** A closed FY's carryover: its pool minus everything deployed — net stock spend, PPF deposits, net fund buys and net gold buys. Negative when over-invested. */
-export function fyCarryover(pool: number, stockNetDeployed: number, ppfDeposits: number, fundNetDeployed = 0, goldNetDeployed = 0): number {
-  return pool - stockNetDeployed - ppfDeposits - fundNetDeployed - goldNetDeployed
 }
 
 /** What is left over (or overshot) when shares add up to something other than 100 — shown as a line, never hidden. */

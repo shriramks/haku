@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeStockRows, computeAllTimeHoldings, seqCost, netDeployed, spentOf, spentBySymbol, mergeByRecency } from '../compute'
+import { computeStockRows, computeAllTimeHoldings, seqCost, netDeployed, rowLeft, rowActivity, activityBy, fundActivityByScheme, goldActivityByInstrument, mergeByRecency } from '../compute'
 import type { StockAllocation, Transaction, BuyBand } from '../types'
 
 const FY25 = 'fy25-id'
@@ -44,11 +44,12 @@ const totalBudget = 1_000_000
 // ── computeStockRows — basic spend ────────────────────────────────────────────
 
 describe('computeStockRows — basic spend', () => {
-  it('spent = net buys minus sell proceeds', () => {
+  it('bought and sold are this FY’s money out and in', () => {
     const allocs = [mkAlloc('INFY', 10)]
     const txns   = [mkTxn('INFY', 'buy', 100, 1500), mkTxn('INFY', 'sell', 20, 1600)]
     const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
-    expect(row.spent).toBe(100 * 1500 - 20 * 1600)
+    expect(row.bought).toBe(100 * 1500)
+    expect(row.sold).toBe(20 * 1600)
   })
 
   it('sells also reduce qty', () => {
@@ -58,12 +59,12 @@ describe('computeStockRows — basic spend', () => {
     expect(row.qty).toBe(80)
   })
 
-  it('remaining = budget - spent', () => {
+  it('remaining = budget - bought + sold', () => {
     const allocs = [mkAlloc('INFY', 10)]   // budget = 10% of 1_000_000 = 100_000
     const txns   = [mkTxn('INFY', 'buy', 100, 500)]
     const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
     expect(row.budget).toBe(100_000)
-    expect(row.spent).toBe(50_000)
+    expect(row.bought).toBe(50_000)
     expect(row.remaining).toBe(50_000)
   })
 
@@ -75,7 +76,7 @@ describe('computeStockRows — basic spend', () => {
       mkTxn('ITC', 'buy',  200,  900),
     ]
     const [row] = computeStockRows(allocs, txns, noBands, totalBudget)
-    expect(row.spent).toBe(100*1000 - 100*1100 + 200*900)   // 170_000
+    expect(row.remaining).toBe(200_000 - (100*1000 - 100*1100 + 200*900))   // 30_000
     expect(row.qty).toBe(200)
   })
 })
@@ -137,7 +138,7 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
     expect(row.currentCost).toBe(0)       // nothing deployed this FY
     expect(row.qty).toBe(100)             // but shares are still held (all-time)
     expect(row.avgCost).toBe(1500)        // and avg cost is known for unrealised PnL
-    expect(row.spent).toBe(0)
+    expect(row.bought).toBe(0)
   })
 
   it('all-time holdings do not affect currentCost — only qty/avgCost', () => {
@@ -148,10 +149,27 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
     expect(row.currentCost).toBe(50 * 1800)   // FY26 only
     expect(row.qty).toBe(150)                  // all-time
     expect(row.avgCost).toBe(1600)             // all-time avg
-    expect(row.spent).toBe(50 * 1800)
+    expect(row.bought).toBe(50 * 1800)
   })
 })
 
+
+// ── sales add to what is left ────────────────────────────────────────────────
+
+describe('computeStockRows — a sale raises what is left', () => {
+  it('selling shares from an earlier year takes Left above the plan, with nothing invested this FY', () => {
+    const [row] = computeStockRows([mkAlloc('INFY', 10)], [mkTxn('INFY', 'sell', 20, 2000)], noBands, totalBudget)
+    expect(row.budget).toBe(100_000)
+    expect(row.remaining).toBe(140_000)
+    expect(row.currentCost).toBe(0)
+  })
+
+  it('profit counts: the money received is what comes back', () => {
+    const txns = [mkTxn('INFY', 'buy', 100, 500), mkTxn('INFY', 'sell', 100, 600)]
+    const [row] = computeStockRows([mkAlloc('INFY', 10)], txns, noBands, totalBudget)
+    expect(row.remaining).toBe(110_000)
+  })
+})
 
 // ── seqCost ───────────────────────────────────────────────────────────────────
 
@@ -347,19 +365,52 @@ describe('netDeployed', () => {
   })
 })
 
-describe('spentOf / spentBySymbol', () => {
-  it('nets buys against sells and floors at 0', () => {
-    expect(spentOf([{ trade_type: 'buy', amount: 100 }, { trade_type: 'sell', amount: 30 }])).toBe(70)
-    expect(spentOf([{ trade_type: 'buy', amount: 100 }, { trade_type: 'sell', amount: 250 }])).toBe(0)
-    expect(spentOf([])).toBe(0)
-  })
+const act = (trade_type: 'buy' | 'sell', amount: number, quantity = 1, trade_date = '2026-06-01') => ({ trade_type, amount, quantity, trade_date })
 
-  it('groups by symbol', () => {
-    expect(spentBySymbol([
-      { symbol: 'AAA', trade_type: 'buy', amount: 100 },
-      { symbol: 'BBB', trade_type: 'buy', amount: 40 },
-      { symbol: 'AAA', trade_type: 'sell', amount: 25 },
-    ])).toEqual({ AAA: 75, BBB: 40 })
+describe('rowActivity / rowLeft', () => {
+  it('Left is the plan, plus what was sold, less what was bought', () => {
+    const a = rowActivity([act('buy', 100, 10), act('sell', 30, 2, '2026-07-01')])
+    expect(a).toEqual({ bought: 100, sold: 30, held: 80 })
+    expect(rowLeft(500, a)).toBe(430)
+  })
+  it('a sale larger than the buys is not floored away', () => {
+    const a = rowActivity([act('buy', 100), act('sell', 250, 5, '2026-07-01')])
+    expect(a.held).toBe(0)
+    expect(rowLeft(500, a)).toBe(650)
+  })
+  it('is all zeros with no transactions', () => {
+    expect(rowActivity([])).toEqual({ bought: 0, sold: 0, held: 0 })
+  })
+  it('groups by key and drops rows without one', () => {
+    const rows = [{ ...act('buy', 100), s: 'AAA' }, { ...act('buy', 40), s: 'BBB' }, { ...act('buy', 9), s: '' }]
+    expect(Object.keys(activityBy(rows, t => t.s))).toEqual(['AAA', 'BBB'])
+  })
+})
+
+describe('fundActivityByScheme', () => {
+  const funds = [{ id: 'f1', scheme_code: '100' }]
+  const t = (fund_id: string, trade_date: string, trade_type: 'buy' | 'sell', amount: number) => ({ fund_id, trade_date, trade_type, amount, units: amount / 10 })
+  it('is the FY’s buys and redemptions by scheme code', () => {
+    const out = fundActivityByScheme(funds, [t('f1', '2026-04-01', 'buy', 500), t('f1', '2027-03-31', 'sell', 100)], '2026-04-01', '2027-03-31')
+    expect(out['100']).toMatchObject({ bought: 500, sold: 100 })
+  })
+  it('ignores other FYs and unknown funds', () => {
+    expect(fundActivityByScheme(funds, [t('f1', '2026-03-31', 'buy', 5), t('zz', '2026-06-01', 'buy', 5)], '2026-04-01', '2027-03-31')).toEqual({})
+  })
+  it('keeps a redemption of units bought in an earlier year', () => {
+    const out = fundActivityByScheme(funds, [t('f1', '2026-06-01', 'sell', 9_000)], '2026-04-01', '2027-03-31')
+    expect(out['100']).toEqual({ bought: 0, sold: 9_000, held: 0 })
+  })
+})
+
+describe('goldActivityByInstrument', () => {
+  const t = (gold_type: 'sgb' | 'physical', trade_date: string, trade_type: 'buy' | 'sell', amount: number) => ({ gold_type, trade_date, trade_type, amount, grams: amount / 1000 })
+  it('is the FY’s SGB buys and sells, by row symbol', () => {
+    const out = goldActivityByInstrument([t('sgb', '2026-04-01', 'buy', 50_000), t('sgb', '2027-03-31', 'sell', 20_000)], '2026-04-01', '2027-03-31')
+    expect(out.SGB).toMatchObject({ bought: 50_000, sold: 20_000 })
+  })
+  it('leaves physical gold and other FYs out', () => {
+    expect(goldActivityByInstrument([t('physical', '2026-06-01', 'buy', 90_000), t('sgb', '2026-03-31', 'buy', 5)], '2026-04-01', '2027-03-31')).toEqual({})
   })
 })
 

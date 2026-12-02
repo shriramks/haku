@@ -5,9 +5,9 @@ import { AllocationSection, AllocationRowView } from '../../app/allocation/Alloc
 import { allocationSections, ppfLine, stockLine } from '../allocation-sections'
 import type { StockRow } from '../types'
 
-const FY = { total_budget_inr: 1_800_000, unallocated_carryover_inr: 200_000, equity_pct: 75, debt_pct: 25, gold_pct: 0 }
+const FY = { total_budget_inr: 1_800_000, carryover_inr: 200_000, equity_pct: 75, debt_pct: 25, gold_pct: 0 }
 function row(symbol: string, budget: number, spent: number): StockRow {
-  return { symbol, allocationPct: 0, budget, spent, remaining: budget - spent, pctRemaining: 0, qty: 0, avgCost: 0, currentCost: spent, cmp: null, unrealisedPnL: null, unrealisedPnLPct: null }
+  return { symbol, allocationPct: 0, budget, bought: spent, sold: 0, remaining: budget - spent, pctRemaining: 0, qty: 0, avgCost: 0, currentCost: spent, cmp: null, unrealisedPnL: null, unrealisedPnLPct: null }
 }
 
 describe('AllocationRowView', () => {
@@ -52,7 +52,7 @@ describe('AllocationSection', () => {
     expect(html).toContain('ROWS')
   })
   it('the header % are whole numbers, like the rows (a decimal fills the Left column and touches Invested)', () => {
-    const [big] = allocationSections([{ key: 'A', name: 'A', href: '', budget: 8_431_000, spent: 8_043_000, remaining: 388_000, currentCost: 8_043_000 }], [])
+    const [big] = allocationSections([{ key: 'A', name: 'A', href: '', budget: 8_431_000, remaining: 388_000, currentCost: 8_043_000 }], [])
     const html = renderToString(<AllocationSection section={big}><i>ROWS</i></AllocationSection>)
     expect(big.pctLeft).toBeCloseTo(4.6, 1)
     expect(html).toContain('5<span class="num-u">%</span>')     // 4.6 -> 5
@@ -66,7 +66,7 @@ describe('AllocationSection', () => {
     expect(html).toContain('rotate-90')
   })
   it('Debt and Gold start closed: their rows are not rendered', () => {
-    const [debt] = allocationSections([], [{ key: 'PPF', name: 'PPF', href: '', budget: 100, spent: 0, remaining: 100, currentCost: 0 }])
+    const [debt] = allocationSections([], [{ key: 'PPF', name: 'PPF', href: '', budget: 100, remaining: 100, currentCost: 0 }])
     const html = renderToString(<AllocationSection section={debt}><i>ROWS</i></AllocationSection>)
     expect(html).toContain('Debt')
     expect(html).not.toContain('ROWS')

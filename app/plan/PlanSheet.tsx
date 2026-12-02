@@ -36,7 +36,7 @@ export function PlanSheet({ fy, fyHasTxns, prevFYLabel, onClose, onSave, onDelet
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const carryover = fy.unallocated_carryover_inr ?? 0
+  const carryover = fy.carryover_inr ?? 0
   const budget = parseFloat(budgetInput) || 0
   const pool = budget + carryover
   const total = round1(SLEEVES.reduce((s, sl) => s + vals[sl], 0))

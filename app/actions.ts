@@ -1,11 +1,10 @@
 'use server'
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
-import { getUserId, getPlanAllocations, getTransactions, getGoldEtfTransactions, getFYSpent, getFYPPFDeposits, getFYFundInvested, getFYGoldInvested, getLatestSnapshot } from '@/lib/data'
+import { getUserId, getPlanAllocations, getTransactions, getGoldEtfTransactions, getFYActivity, getFYPPFDeposits, getFYFundActivity, getFYGoldActivity, getLatestSnapshot } from '@/lib/data'
 import { fyIdForDate, fiscalQuarterLabel } from '@/lib/fy-utils'
 import { refreshStockPrices as refreshStockPricesImpl, type RefreshedStockPrices } from '@/lib/stock-price-refresh'
-import { netDeployed, mergeByRecency } from '@/lib/compute'
-import { fyCarryover, ppfDeposited, GOLD_ETF_IN_LIST } from '@/lib/sleeves'
+import { mergeByRecency, type RowActivity } from '@/lib/compute'
 import { validateChanges, type PlanChanges } from '@/lib/plan-save'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
 import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
@@ -138,9 +137,9 @@ export async function getAllocationsForFY(fyId: string): Promise<StockAllocation
   return getPlanAllocations(fyId)
 }
 
-/** Net amount invested per symbol in a FY (`spent`) — the Plan sheets' Invested / Left figures. */
-export async function getSpentForFY(fyId: string): Promise<Record<string, number>> {
-  return getFYSpent(fyId)
+/** Each plan row's activity in a FY — the Plan screen's figures. */
+export async function getActivityForFY(fyId: string): Promise<Record<string, RowActivity>> {
+  return getFYActivity(fyId)
 }
 
 /** Returns true if the FY has any transactions — used to decide delete vs reset */
@@ -155,36 +154,6 @@ export async function checkFYHasTxns(fyId: string): Promise<boolean> {
   return (count ?? 0) > 0
 }
 
-/**
- * Computes carryover from a previous FY: pool (budget + its own carryover) minus everything
- * deployed — net stock spend (all buys minus all sell proceeds; every instrument's `amount` is INR),
- * PPF deposits, net fund buys and net gold buys dated in that FY. Can be negative if over-invested.
- */
-export async function getPrevFYCarryover(
-  prevFY: Pick<FiscalYear, 'id' | 'start_date' | 'end_date'>,
-  prevFYPool: number,
-): Promise<number> {
-  const userId = await getUserId()
-  if (!userId) return 0
-  const sb = createSupabaseServiceClient()
-  const [{ data: txns }, { data: ppf }, funds, gold] = await Promise.all([
-    sb.from('transactions').select('trade_type, amount').eq('user_id', userId).eq('fy_id', prevFY.id)
-      .not('symbol', 'in', GOLD_ETF_IN_LIST),   // gold ETF spend is counted once, in `gold` below
-    sb.from('ppf_transactions').select('trade_date, trade_type, amount')
-      .eq('user_id', userId).eq('trade_type', 'deposit')
-      .gte('trade_date', prevFY.start_date).lte('trade_date', prevFY.end_date),
-    getFYFundInvested(prevFY.id),
-    getFYGoldInvested(prevFY.id),
-  ])
-  return fyCarryover(
-    prevFYPool,
-    netDeployed((txns ?? []) as Pick<FYTxn, 'trade_type' | 'amount'>[]),
-    ppfDeposited((ppf ?? []) as Parameters<typeof ppfDeposited>[0], prevFY.start_date, prevFY.end_date),
-    Object.values(funds).reduce((sum, v) => sum + v, 0),
-    Object.values(gold).reduce((sum, v) => sum + v, 0),
-  )
-}
-
 /** Fetches all stock transactions (all FYs) — used by TransactionsClient to expand history beyond the initial current-FY slice. Hits the unstable_cache so it's fast when warm. */
 export async function loadAllStockTransactions(): Promise<Transaction[]> {
   return mergeByRecency(await getTransactions(), await getGoldEtfTransactions())
@@ -195,17 +164,17 @@ export async function getFYData(fyId: string): Promise<{
   allocations: StockAllocation[]
   transactions: FYTxn[]
   ppfInvested: number
-  fundInvested: Record<string, number>
-  goldInvested: Record<string, number>
+  fundActivity: Record<string, RowActivity>
+  goldActivity: Record<string, RowActivity>
 }> {
-  const [allocations, transactions, ppfInvested, fundInvested, goldInvested] = await Promise.all([
+  const [allocations, transactions, ppfInvested, fundActivity, goldActivity] = await Promise.all([
     getPlanAllocations(fyId),
     getTransactions(fyId),
     getFYPPFDeposits(fyId),
-    getFYFundInvested(fyId),
-    getFYGoldInvested(fyId),
+    getFYFundActivity(fyId),
+    getFYGoldActivity(fyId),
   ])
-  return { allocations, transactions, ppfInvested, fundInvested, goldInvested }
+  return { allocations, transactions, ppfInvested, fundActivity, goldActivity }
 }
 
 /** Batch-upserts dividend rows (keyed on user_id + symbol + ex_date) */
@@ -312,7 +281,7 @@ function tradeFieldError(t: { trade_date: unknown; quantity: unknown; price: unk
   return null
 }
 
-/** Inserts a stock transaction; fy_id derived from trade_date. Returns the fy_id for follow-up actions (e.g. redeploy). */
+/** Inserts a stock transaction; fy_id derived from trade_date. */
 export async function addStockTransaction(
   input: StockTxnInput
 ): Promise<{ fyId: string | null; error: string | null }> {
@@ -379,13 +348,11 @@ export async function deleteStockTransaction(id: string): Promise<{ error: strin
 }
 
 /**
- * Batch-inserts stock transactions (CSV import). Derives fy_id per unique date,
- * inserts in chunks, and optionally redeploys sell proceeds into each FY's
- * unallocated carryover. One revalidation per tag at the end.
+ * Batch-inserts stock transactions (CSV import). Derives fy_id per unique date and
+ * inserts in chunks, with one revalidation at the end.
  */
 export async function importStockTransactions(
-  rows: StockTxnInput[],
-  redeploySellProceeds: boolean
+  rows: StockTxnInput[]
 ): Promise<{ error: string | null }> {
   const userId = await getUserId()
   if (!userId) return { error: 'Not signed in' }
@@ -429,49 +396,7 @@ export async function importStockTransactions(
   }
   revalidateTag('transactions', {})
 
-  if (redeploySellProceeds) {
-    const sellByFy = new Map<string, number>()
-    for (const r of withRate) {
-      if (r.trade_type !== 'sell') continue
-      const fyId = fyByDate.get(r.trade_date)
-      if (!fyId) continue
-      sellByFy.set(fyId, (sellByFy.get(fyId) ?? 0) + r.quantity * r.price * r.fx_rate)
-    }
-    for (const [fyId, amount] of sellByFy) {
-      const { error } = await addToCarryover(svc, userId, fyId, amount)
-      if (error) return { error }
-    }
-    if (sellByFy.size > 0) revalidateTag('fiscal_years', {})
-  }
   return { error: null }
-}
-
-/** Adds sell proceeds to a FY's unallocated carryover — used by AddTxnModal redeploy. */
-export async function redeployToFY(fyId: string, amount: number): Promise<{ error: string | null }> {
-  const userId = await getUserId()
-  if (!userId) return { error: 'Not signed in' }
-  const { error } = await addToCarryover(createSupabaseServiceClient(), userId, fyId, amount)
-  if (error) return { error }
-  revalidateTag('fiscal_years', {})
-  return { error: null }
-}
-
-async function addToCarryover(
-  svc: ReturnType<typeof createSupabaseServiceClient>,
-  userId: string,
-  fyId: string,
-  amount: number
-): Promise<{ error: string | null }> {
-  const { data: fy } = await svc.from('fiscal_years')
-    .select('unallocated_carryover_inr')
-    .eq('id', fyId)
-    .eq('user_id', userId)
-    .single()
-  const { error } = await svc.from('fiscal_years')
-    .update({ unallocated_carryover_inr: (fy?.unallocated_carryover_inr ?? 0) + amount })
-    .eq('id', fyId)
-    .eq('user_id', userId)
-  return { error: error?.message ?? null }
 }
 
 /** Copies a plan from one FY into another (used by Copy plan): its rows, and its sleeve split. */
