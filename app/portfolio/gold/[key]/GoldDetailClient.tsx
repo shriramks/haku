@@ -25,12 +25,8 @@ function groupByMonth(txns: SGBTransaction[]) {
   return Array.from(map.entries()).map(([month, items]) => ({ month, items }))
 }
 
-export default function GoldDetailClient({ batchKey, transactions: initialTransactions, goldPrice }: Props) {
+export default function GoldDetailClient({ batchKey, transactions, goldPrice }: Props) {
   const router = useRouter()
-  const [transactions, setTransactions] = useState(initialTransactions)
-
-  function updateTxn(u: SGBTransaction) { setTransactions(prev => prev.map(t => t.id === u.id ? u : t)) }
-  function deleteTxn(id: string)        { setTransactions(prev => prev.filter(t => t.id !== id)) }
 
   // Gone once its last purchase is deleted or moved to another month: shown empty until the user leaves.
   const batch = useMemo(
@@ -111,12 +107,6 @@ export default function GoldDetailClient({ batchKey, transactions: initialTransa
               <TxnRow key={t.id}
                 txn={sgbToDisplayTxn(t)}
                 showAssetTag={false}
-                onDelete={deleteTxn}
-                onSavedStock={() => {}}
-                onSavedMF={() => {}}
-                onSavedSGB={updateTxn}
-                onSavedPPF={() => {}}
-                onSavedEPF={() => {}}
               />
             ))}
           </div>

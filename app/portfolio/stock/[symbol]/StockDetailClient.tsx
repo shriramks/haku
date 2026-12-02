@@ -28,12 +28,8 @@ function groupByMonth(txns: Transaction[]) {
   return Array.from(map.entries()).map(([month, items]) => ({ month, items }))
 }
 
-export default function StockDetailClient({ symbol, transactions: initialTransactions, cmp, currency, inrRate }: Props) {
+export default function StockDetailClient({ symbol, transactions, cmp, currency, inrRate }: Props) {
   const router = useRouter()
-  const [transactions, setTransactions] = useState(initialTransactions)
-
-  function updateTxn(u: Transaction) { setTransactions(prev => prev.map(t => t.id === u.id ? u : t)) }
-  function deleteTxn(id: string)     { setTransactions(prev => prev.filter(t => t.id !== id)) }
 
   const { qty, cost } = useMemo(() => seqCost(transactions), [transactions])
   const currentValue = cmp !== null && inrRate !== null ? qty * cmp * inrRate : null
@@ -113,12 +109,6 @@ export default function StockDetailClient({ symbol, transactions: initialTransac
               <TxnRow key={t.id}
                 txn={stockToDisplayTxn(t)}
                 showAssetTag={false}
-                onDelete={deleteTxn}
-                onSavedStock={updateTxn}
-                onSavedMF={() => {}}
-                onSavedSGB={() => {}}
-                onSavedPPF={() => {}}
-                onSavedEPF={() => {}}
               />
             ))}
           </div>

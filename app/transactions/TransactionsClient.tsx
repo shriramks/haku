@@ -139,9 +139,12 @@ export default function TransactionsClient({
   // These tables are excluded from the RSC payload to keep it small. Goes through
   // the unstable_cache-wrapped getters (loadPortfolioTables) instead of querying
   // Supabase directly, so repeat visits hit the warm Data Cache.
+  // Loaded again on every new server render (`initial` changes), so an added entry shows without a reload.
   useEffect(() => {
     if (filterSymbol) return // ?symbol= view shows stocks only — no portfolio needed
+    let stale = false
     loadPortfolioTables().then(({ mfFunds, mfTransactions, sgbTransactions, ppfTransactions, epfTransactions }) => {
+      if (stale) return
       setMfFunds(mfFunds)
       setMfTxns(mfTransactions)
       setSgbTxns(sgbTransactions)
@@ -149,7 +152,8 @@ export default function TransactionsClient({
       setEpfTxns(epfTransactions)
       setPortfolioLoaded(true)
     })
-  }, []) // filterSymbol is a stable URL param — intentionally omitted from deps
+    return () => { stale = true }
+  }, [initial]) // filterSymbol is a stable URL param — intentionally omitted from deps
 
   // When the date filter moves outside the current FY, fetch the full all-time
   // transaction history on demand (hits the server-side cache — fast when warm).

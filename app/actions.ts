@@ -2,10 +2,10 @@
 import { revalidatePath } from 'next/cache'
 import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
-import { getUserId, getPlanAllocations, getTransactions, getGoldEtfTransactions, getFYActivity, getFYPPFDeposits, getFYFundActivity, getFYGoldActivity, getLatestSnapshot } from '@/lib/data'
+import { getUserId, getTransactions, getGoldEtfTransactions, getLatestSnapshot } from '@/lib/data'
 import { fiscalQuarterLabel } from '@/lib/fy-utils'
 import { refreshStockPrices as refreshStockPricesImpl, type RefreshedStockPrices } from '@/lib/stock-price-refresh'
-import { mergeByRecency, type RowActivity } from '@/lib/compute'
+import { mergeByRecency } from '@/lib/compute'
 import { validateChanges, type PlanChanges } from '@/lib/plan-save'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
 import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
@@ -14,7 +14,7 @@ import { tradeFxRate } from '@/lib/trade-fx'
 import { isValidStockSymbol } from '@/lib/stock-master'
 import { deriveBandInputs, isIndexCategory } from '@/lib/band-calculator'
 import { buildFinancialsEditFields, type FinancialsEdit } from '@/lib/band-generate'
-import type { StockAllocation, Transaction, FYTxn, DividendTransaction, BuyBandSnapshot, BuyBand, BuyTranche, FiscalYear } from '@/lib/types'
+import type { Transaction, DividendTransaction, BuyBandSnapshot, BuyBand, BuyTranche, FiscalYear } from '@/lib/types'
 
 export async function revalidateFiscalYears() {
   expireTag('fiscal_years')
@@ -29,10 +29,10 @@ export async function revalidateAllocations() {
 
 /**
  * Plan Edit mode's Done (#194): saves the budget, the sleeve split, every changed row % and every added row in one
- * database transaction (`save_plan`), then refreshes both caches. Returns the saved plan's rows (with display names),
- * or the reason it was refused — in which case nothing was written.
+ * database transaction (`save_plan`), then refreshes both caches, which re-renders the screen. Returns the reason it was
+ * refused — in which case nothing was written — or null.
  */
-export async function savePlan(changes: PlanChanges): Promise<{ rows: StockAllocation[] } | { error: string }> {
+export async function savePlan(changes: PlanChanges): Promise<{ error: string | null }> {
   const invalid = validateChanges(changes)
   if (invalid) return { error: invalid }
   const userId = await getUserId()
@@ -50,7 +50,7 @@ export async function savePlan(changes: PlanChanges): Promise<{ rows: StockAlloc
   if (error) return { error: error.code === '23505' ? 'That instrument is already in the plan' : error.message }
   expireTag('fiscal_years')
   revalidatePath('/', 'layout')
-  return { rows: await getPlanAllocations(changes.fyId) }
+  return { error: null }
 }
 
 export async function revalidateBuyBands() {
@@ -184,43 +184,9 @@ export async function clearBuyTranches(symbol: string, fyId: string): Promise<{ 
   return { error: null }
 }
 
-/** Fetch allocations for a FY — used by PlanClient on FY switch */
-export async function getAllocationsForFY(fyId: string): Promise<StockAllocation[]> {
-  return getPlanAllocations(fyId)
-}
-
-/** Each plan row's activity in a FY — the Plan screen's figures. */
-export async function getActivityForFY(fyId: string): Promise<Record<string, RowActivity>> {
-  return getFYActivity(fyId)
-}
-
-/** Returns true if any stock or gold ETF trade is dated in the FY — used to decide delete vs reset */
-export async function checkFYHasTxns(fyId: string): Promise<boolean> {
-  const [stocks, etfs] = await Promise.all([getTransactions(fyId), getGoldEtfTransactions(fyId)])
-  return stocks.length + etfs.length > 0
-}
-
 /** Fetches all stock transactions (all FYs) — used by TransactionsClient to expand history beyond the initial current-FY slice. Hits the unstable_cache so it's fast when warm. */
 export async function loadAllStockTransactions(): Promise<Transaction[]> {
   return mergeByRecency(await getTransactions(), await getGoldEtfTransactions())
-}
-
-/** Fetches allocations + transactions (and the PPF row's deposits) for a FY — used by DashboardClient switchFY */
-export async function getFYData(fyId: string): Promise<{
-  allocations: StockAllocation[]
-  transactions: FYTxn[]
-  ppfInvested: number
-  fundActivity: Record<string, RowActivity>
-  goldActivity: Record<string, RowActivity>
-}> {
-  const [allocations, transactions, ppfInvested, fundActivity, goldActivity] = await Promise.all([
-    getPlanAllocations(fyId),
-    getTransactions(fyId),
-    getFYPPFDeposits(fyId),
-    getFYFundActivity(fyId),
-    getFYGoldActivity(fyId),
-  ])
-  return { allocations, transactions, ppfInvested, fundActivity, goldActivity }
 }
 
 /** Batch-upserts dividend rows (keyed on user_id + symbol + ex_date) */
@@ -435,15 +401,9 @@ export async function importStockTransactions(
 }
 
 /** Copies a plan from one FY into another (used by Copy plan): its rows, and its sleeve split. */
-export async function copyAllocations(fromFyId: string, toFyId: string): Promise<{
-  rows: StockAllocation[]
-  equity_pct: number
-  debt_pct: number
-  gold_pct: number
-}> {
-  const none = { rows: [], equity_pct: 100, debt_pct: 0, gold_pct: 0 }
+export async function copyAllocations(fromFyId: string, toFyId: string): Promise<void> {
   const userId = await getUserId()
-  if (!userId) return none
+  if (!userId) return
   const sb = createSupabaseServiceClient()
   const [{ data: source }, { data: fromFY }] = await Promise.all([
     sb.from('stock_allocations')
@@ -456,27 +416,21 @@ export async function copyAllocations(fromFyId: string, toFyId: string): Promise
       .eq('id', fromFyId)
       .single(),
   ])
-  if (!source?.length) return none
+  if (!source?.length) return
   const split = {
     equity_pct: Number(fromFY?.equity_pct ?? 100),
     debt_pct: Number(fromFY?.debt_pct ?? 0),
     gold_pct: Number(fromFY?.gold_pct ?? 0),
   }
-  const [{ data: inserted }] = await Promise.all([
+  await Promise.all([
     sb.from('stock_allocations')
       .insert(source.map(a => ({
         fy_id: toFyId, user_id: userId,
         symbol: a.symbol, exchange: a.exchange, kind: a.kind,
         allocation_pct: a.allocation_pct, category: a.category,
-      })))
-      .select(),
+      }))),
     sb.from('fiscal_years').update(split).eq('user_id', userId).eq('id', toFyId),
   ])
   expireTag('fiscal_years')
   revalidatePath('/', 'layout')
-  const stocks = await getStocks((inserted ?? []).filter(a => a.kind === 'stock').map(a => a.symbol))
-  const rows = (inserted ?? [])
-    .map(a => ({ ...a, allocation_pct: Number(a.allocation_pct), name: stocks[a.symbol]?.name || undefined }))
-    .sort((x, y) => y.allocation_pct - x.allocation_pct)
-  return { rows, ...split }
 }

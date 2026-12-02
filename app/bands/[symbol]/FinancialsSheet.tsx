@@ -9,7 +9,7 @@ import type { FinancialsEdit } from '@/lib/band-generate'
 import { Button } from '@/components/Button'
 import { LabeledInput } from '@/components/LabeledInput'
 
-export default function FinancialsSheet({ symbol, band, allocation, generating, refreshingFinancials, genError, onGenerateBands, onRecomputeBands, onRefreshFinancials, onBandSaved, onClose }: {
+export default function FinancialsSheet({ symbol, band, allocation, generating, refreshingFinancials, genError, onGenerateBands, onRecomputeBands, onRefreshFinancials, onClose }: {
   symbol: string
   band: BuyBand | null
   allocation: StockAllocation | null
@@ -19,7 +19,6 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
   onGenerateBands: () => void
   onRecomputeBands: () => void
   onRefreshFinancials: () => void
-  onBandSaved: (b: BuyBand) => void
   onClose: () => void
 }) {
   const isIndex = isIndexCategory(allocation?.category)
@@ -70,7 +69,6 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
 
       if (isIndex) {
         // Recompute band prices from the values just saved (refetch:false).
-        onBandSaved(savedBand)
         onRecomputeBands()
         setSaveFeedback({ tone: 'positive', message: 'Saved — recomputing bands' })
         if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
@@ -79,7 +77,6 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
         return
       }
 
-      onBandSaved(savedBand)
       setSaveFeedback({ tone: 'positive', message: 'Financials saved' })
       if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
       feedbackTimerRef.current = setTimeout(() => setSaveFeedback(null), 1800)

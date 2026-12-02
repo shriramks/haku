@@ -47,7 +47,7 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
   userId: string | null
   initialInvestability: Investability | null
   onClose: () => void
-  onSaved: (inv: Investability) => void
+  onSaved: () => void
 }) {
   const [gates, setGates] = useState<GateScores>(() => {
     if (!initialInvestability) return emptyGates()
@@ -97,7 +97,7 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
       }, { onConflict: 'user_id,symbol' })
       .select()
       .single()
-    if (data) onSaved(data as Investability)
+    if (data) onSaved()
   }
 
   async function generate() {
@@ -118,7 +118,7 @@ export default function InvestabilitySheet({ symbol, userId, initialInvestabilit
                  g5_execution_track, g6_sector_winds, g7_governance, g8_supply_regulatory,
                  g9_market_cap, g10_capital_discipline })
       setRationale(inv.rationale ?? {})
-      onSaved(inv)
+      onSaved()
     } catch (e) {
       setGenError(e instanceof Error ? e.message : 'Generation failed')
     } finally {

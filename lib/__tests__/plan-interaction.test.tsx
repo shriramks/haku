@@ -12,9 +12,6 @@ const actions = vi.hoisted(() => ({
   savePlan: vi.fn(),
   revalidateAllocations: vi.fn(async () => {}),
   revalidateFiscalYears: vi.fn(async () => {}),
-  getAllocationsForFY: vi.fn(async () => []),
-  getActivityForFY: vi.fn(async () => ({})),
-  checkFYHasTxns: vi.fn(async () => false),
   copyAllocations: vi.fn(),
   lookupInstrument: vi.fn(),
   registerInstrument: vi.fn(),
@@ -48,7 +45,7 @@ const ACTIVITY = { INFY: bought(225_000), NIFTYBEES: bought(215_000), PPF: bough
 
 const user = userEvent.setup()
 const renderPlan = (fy: FiscalYear = FY, rows: StockAllocation[] = ROWS) =>
-  render(<PlanClient fiscalYears={[fy]} initialFY={fy} initialAllocations={rows} initialActivity={ACTIVITY} />)
+  render(<PlanClient fiscalYears={[fy]} fy={fy} allocations={rows} activity={ACTIVITY} fyHasTxns={false} />)
 const rowButton = (symbol: string) => screen.getByText(symbol).closest('button') as HTMLButtonElement
 
 beforeEach(() => { deletes.length = 0; localStorage.clear() })
@@ -63,7 +60,7 @@ describe('Plan screen', () => {
   })
 
   it('a sale shows on the row sheet and adds to Left', async () => {
-    render(<PlanClient fiscalYears={[FY]} initialFY={FY} initialAllocations={ROWS} initialActivity={{ INFY: { bought: 0, sold: 70_000, held: 0 } }} />)
+    render(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS} activity={{ INFY: { bought: 0, sold: 70_000, held: 0 } }} fyHasTxns={false} />)
     expect(within(rowButton('INFY')).getByText('3.5')).toBeTruthy()   // left: 2.8 L plan + 70 K sold
     await user.click(rowButton('INFY'))
     expect(screen.getByText('Sold')).toBeTruthy()
@@ -96,18 +93,21 @@ describe('Plan screen', () => {
     }
   })
 
-  it('Remove from a row sheet removes the row, after a confirm', async () => {
-    renderPlan()
+  it('Remove from a row sheet deletes the row after a confirm, and the next server render drops it', async () => {
+    const { rerender } = renderPlan()
     await user.click(rowButton('GOLDCASE'))
     await user.click(screen.getByText('Remove from Plan'))
     await user.click(screen.getByText('Remove', { selector: 'button' }))
-    await waitFor(() => expect(screen.queryByText('GOLDCASE')).toBeNull())
+    await waitFor(() => expect(actions.revalidateAllocations).toHaveBeenCalled())
     expect(deletes).toEqual([{ table: 'stock_allocations', id: 'd' }])
-    expect(actions.revalidateAllocations).toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByText('Remove from Plan')).toBeNull())
+    // What the revalidation sends back: the screen holds no copy of the rows.
+    rerender(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS.filter(r => r.id !== 'd')} activity={ACTIVITY} fyHasTxns={false} />)
+    expect(screen.queryByText('GOLDCASE')).toBeNull()
   })
 
   it('Save on a row sheet saves the share through savePlan, the pool unchanged', async () => {
-    actions.savePlan.mockResolvedValue({ rows: ROWS.map(r => r.id === A ? { ...r, allocation_pct: 41 } : r) })
+    actions.savePlan.mockResolvedValue({ error: null })
     renderPlan()
     await user.click(rowButton('INFY'))
     await user.click(screen.getByText('+'))
@@ -130,7 +130,7 @@ describe('Plan screen', () => {
   })
 
   it('Edit on the Plan line opens the Plan sheet, and Save writes the pool through savePlan', async () => {
-    actions.savePlan.mockResolvedValue({ rows: ROWS })
+    actions.savePlan.mockResolvedValue({ error: null })
     renderPlan()
     await user.click(screen.getByText('Edit'))
     expect(screen.getByText('FY27 Plan')).toBeTruthy()

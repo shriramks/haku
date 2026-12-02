@@ -32,14 +32,14 @@ export default async function BandDetailPage({
         backHref={backHref}
         backLabel="Bands"
         initialHasKey={hasKey}
-        initialInvestability={investability}
+        investability={investability}
         symbolTxns={symbolTxns}
         initialSnapshot={initialSnapshot}
         initialPriorSnapshot={initialPriorSnapshot}
         currency={currency}
         inrPerUnit={inrPerUnit}
         inrRate={inrRate}
-        initialPrices={savedPrices}
+        prices={savedPrices}
       />
     </>
   )

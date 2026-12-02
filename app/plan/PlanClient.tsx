@@ -1,7 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
-
-
+import { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import { formatUsd, trimPct } from '@/lib/formatter'
@@ -21,7 +19,7 @@ import UserMenu from '@/components/UserMenu'
 import FYPicker from '@/components/FYPicker'
 import { getStockName } from '@/lib/stock-names'
 import { isNseExchange } from '@/lib/instrument'
-import { revalidateFiscalYears, revalidateAllocations, savePlan, getAllocationsForFY, getActivityForFY, checkFYHasTxns, copyAllocations, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
+import { revalidateFiscalYears, revalidateAllocations, savePlan, copyAllocations, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
@@ -34,33 +32,26 @@ import { RowShell, RowSymbol } from '@/components/StockListRow'
 
 interface Props {
   fiscalYears: FiscalYear[]
-  initialFY: FiscalYear | null
-  initialAllocations: StockAllocation[]
-  /** Each row's buys and sells in the initial FY, by symbol. */
-  initialActivity: Record<string, RowActivity>
+  fy: FiscalYear | null
+  allocations: StockAllocation[]
+  /** Each row's buys and sells in the FY, by symbol. */
+  activity: Record<string, RowActivity>
+  /** A stock or gold ETF trade is dated in the FY — decides delete vs reset. */
+  fyHasTxns: boolean
 }
 
-export default function PlanClient({ fiscalYears, initialFY, initialAllocations, initialActivity }: Props) {
+export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, activity, fyHasTxns }: Props) {
+  // Everything shown comes from the server render: a save revalidates it, and switching FY changes the URL.
   const router = useRouter()
-  const [pickedFY, setSelectedFY] = useState(initialFY)
-  // Carryover is worked out on the server, so it comes from the latest list, not from the copy held here.
-  const selectedFY = pickedFY && {
-    ...pickedFY,
-    carryover_inr: fiscalYears.find(f => f.id === pickedFY.id)?.carryover_inr ?? pickedFY.carryover_inr ?? 0,
-  }
-  const [allocations, setAllocations] = useState(initialAllocations)
-  const [activity, setActivity] = useState(initialActivity)
-
-  const [loading, setLoading] = useState(false)
+  const [loading, startSwitch] = useTransition()
+  const [picked, setPickerFY] = useState<FiscalYear | null>(null)
+  const pickerFY = loading ? picked : selectedFY
   const [showNewPlan, setShowNewPlan] = useState(false)
-  const [fyHasTxns, setFyHasTxns] = useState(false)
 
   async function deleteFY() {
     if (!selectedFY) return
     const sb = getSupabaseBrowser()
 
-    // fyHasTxns is kept up-to-date by the useEffect below — use it directly
-    // instead of issuing a duplicate count query here.
     await Promise.all([
       sb.from('stock_allocations').delete().eq('fy_id', selectedFY.id),
       sb.from('buy_tranches').delete().eq('fy_id', selectedFY.id),
@@ -69,31 +60,21 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
     if (fyHasTxns) {
       // Reset budget but keep the FY row — transactions stay linked
       await sb.from('fiscal_years').update({ total_budget_inr: 0 }).eq('id', selectedFY.id)
-      setAllocations([])
-      setSelectedFY({ ...selectedFY, total_budget_inr: 0 })
     } else {
       // No transactions — safe to fully delete
       await sb.from('fiscal_years').delete().eq('id', selectedFY.id)
-      setSelectedFY(null)
-      setAllocations([])
     }
 
-    router.refresh()
+    await revalidateFiscalYears()
+    await revalidateAllocations()
+    if (!fyHasTxns) router.replace('/plan')   // the year in the URL is gone
   }
 
-  useEffect(() => {
-    if (!selectedFY) { setFyHasTxns(false); return }
-    checkFYHasTxns(selectedFY.id).then(setFyHasTxns)
-  }, [selectedFY?.id])
-
-  async function switchFY(fy: FiscalYear) {
-    setSelectedFY(fy)
-    setLoading(true)
-    router.replace(`/plan?fy=${encodeURIComponent(fy.label)}`)
-    const [data, fyActivity] = await Promise.all([getAllocationsForFY(fy.id), getActivityForFY(fy.id)])
-    setAllocations(data)
-    setActivity(fyActivity)
-    setLoading(false)
+  function switchFY(fy: FiscalYear) {
+    startSwitch(() => {
+      setPickerFY(fy)
+      router.replace(`/plan?fy=${encodeURIComponent(fy.label)}`)
+    })
   }
 
   const totalBudget = selectedFY?.total_budget_inr ?? 0
@@ -103,17 +84,14 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
       <PlanTab
         fiscalYears={fiscalYears}
         selectedFY={selectedFY}
+        pickerFY={pickerFY}
         allocations={allocations}
         loading={loading}
         totalBudget={totalBudget}
         activity={activity}
         fyHasTxns={fyHasTxns}
         onSwitchFY={switchFY}
-        onAllocationsChange={setAllocations}
         onNewPlan={() => setShowNewPlan(true)}
-        onFYChange={(patch) => {
-          if (selectedFY) setSelectedFY({ ...selectedFY, ...patch })
-        }}
         onDeleteFY={deleteFY}
       />
 
@@ -122,7 +100,7 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
         <NewPlanSheet
           existingFYs={fiscalYears}
           onClose={() => setShowNewPlan(false)}
-          onCreate={(fy) => { setShowNewPlan(false); setSelectedFY(fy); setAllocations([]); router.refresh() }}
+          onCreate={(fy) => { setShowNewPlan(false); switchFY(fy) }}
         />
       )}
     </div>
@@ -132,24 +110,25 @@ export default function PlanClient({ fiscalYears, initialFY, initialAllocations,
 // ── Plan Tab ──────────────────────────────────────────────────────────────────
 
 function PlanTab({
-  fiscalYears, selectedFY, allocations, loading, totalBudget, activity, fyHasTxns,
-  onSwitchFY, onAllocationsChange, onNewPlan, onFYChange, onDeleteFY,
+  fiscalYears, selectedFY, pickerFY, allocations, loading, totalBudget, activity, fyHasTxns,
+  onSwitchFY, onNewPlan, onDeleteFY,
 }: {
   fiscalYears: FiscalYear[]
   selectedFY: FiscalYear | null
+  /** The FY just picked, while its figures are still loading. */
+  pickerFY: FiscalYear | null
   allocations: StockAllocation[]
   loading: boolean
   totalBudget: number
   activity: Record<string, RowActivity>
   fyHasTxns: boolean
   onSwitchFY: (fy: FiscalYear) => void
-  onAllocationsChange: (allocs: StockAllocation[]) => void
   onNewPlan: () => void
-  onFYChange: (patch: Partial<FiscalYear>) => void
   onDeleteFY: () => void
 }) {
   const [showPlanSheet, setShowPlanSheet] = useState(false)
-  const [editingAlloc, setEditingAlloc] = useState<StockAllocation | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const editingAlloc = allocations.find(a => a.id === editingId) ?? null
   const [showAdd, setShowAdd] = useState(false)
   /** The sleeve the Add sheet opens on (from tapping its Unassigned line); none for the Add to Plan row. */
   const [addStart, setAddStart] = useState<Sleeve | undefined>(undefined)
@@ -178,12 +157,8 @@ function PlanTab({
    */
   async function save(change: { pool?: PlanSave; updates?: PlanChanges['updates']; adds?: PlanChanges['adds'] }): Promise<string | null> {
     if (!selectedFY) return null
-    const changes = planChanges(selectedFY, change)
-    const res = await savePlan(changes)
-    if ('error' in res) return res.error
-    onAllocationsChange(res.rows)
-    onFYChange({ total_budget_inr: changes.total_budget_inr, equity_pct: changes.equity_pct, debt_pct: changes.debt_pct, gold_pct: changes.gold_pct })
-    return null
+    const res = await savePlan(planChanges(selectedFY, change))
+    return res.error
   }
 
   async function savePool(pool: PlanSave): Promise<string | null> {
@@ -199,13 +174,11 @@ function PlanTab({
   async function updateAllocCategory(alloc: StockAllocation, category: StockCategory) {
     await getSupabaseBrowser().from('stock_allocations').update({ category }).eq('id', alloc.id)
     await revalidateAllocations()
-    onAllocationsChange(allocations.map(a => a.id === alloc.id ? { ...a, category } : a))
   }
 
   async function removeAlloc(alloc: StockAllocation) {
     await getSupabaseBrowser().from('stock_allocations').delete().eq('id', alloc.id)
     await revalidateAllocations()
-    onAllocationsChange(allocations.filter(a => a.id !== alloc.id))
   }
 
   /** Adds a row, stored at once. Returns an error to show in the Add sheet, or null once added. */
@@ -251,8 +224,6 @@ function PlanTab({
       sb.from('buy_tranches').update({ symbol: newSymbol }).eq('symbol', alloc.symbol),
     ])
     await revalidateAllocations()
-    onAllocationsChange(allocations.map(a => a.id === alloc.id ? { ...a, symbol: newSymbol } : a))
-    setEditingAlloc(prev => prev?.id === alloc.id ? { ...prev, symbol: newSymbol } : prev)
   }
 
   async function clearAllStocks() {
@@ -262,18 +233,13 @@ function PlanTab({
       sb.from('stock_allocations').delete().eq('fy_id', selectedFY.id),
     ])
     await revalidateAllocations()
-    onAllocationsChange([])
     setConfirmClear(false)
   }
 
   async function copyFromPrevFY() {
     if (!selectedFY || !prevFY) return
     setCopying(true)
-    const copied = await copyAllocations(prevFY.id, selectedFY.id)
-    if (copied.rows.length) {
-      onAllocationsChange(copied.rows)
-      onFYChange({ equity_pct: copied.equity_pct, debt_pct: copied.debt_pct, gold_pct: copied.gold_pct })
-    }
+    await copyAllocations(prevFY.id, selectedFY.id)
     setCopying(false)
   }
 
@@ -303,7 +269,7 @@ function PlanTab({
 
   const headerControls = (
     <div className="flex items-center gap-2">
-      <FYPicker fiscalYears={fiscalYears} selectedFY={selectedFY} onSelect={onSwitchFY} onNew={onNewPlan} />
+      <FYPicker fiscalYears={fiscalYears} selectedFY={pickerFY} onSelect={onSwitchFY} onNew={onNewPlan} />
       <UserMenu />
     </div>
   )
@@ -391,7 +357,7 @@ function PlanTab({
                         alloc={alloc}
                         budget={rowBudget(alloc.allocation_pct, amount)}
                         activity={activity[alloc.symbol] ?? NO_ACTIVITY}
-                        onEdit={() => setEditingAlloc(alloc)}
+                        onEdit={() => setEditingId(alloc.id)}
                       />
                     ))}
                     {remainder && <RemainderRow line={remainder} onAdd={sleeve === 'gold' && goldFree.length === 0 ? undefined : () => { setAddStart(sleeve); setShowAdd(true) }} />}
@@ -505,10 +471,10 @@ function PlanTab({
           totalBudget={sleeveAmount(editingSleeve)}
           totalPct={rowsTotal(editingSleeve)}
           activity={activity[editingAlloc.symbol] ?? NO_ACTIVITY}
-          onClose={() => setEditingAlloc(null)}
-          onSave={async pct => { const err = await updateAllocPct(editingAlloc, pct); if (!err) setEditingAlloc(null); return err }}
-          onCategoryChange={async (cat) => { await updateAllocCategory(editingAlloc, cat); setEditingAlloc({ ...editingAlloc, category: cat }) }}
-          onRemove={async () => { await removeAlloc(editingAlloc); setEditingAlloc(null) }}
+          onClose={() => setEditingId(null)}
+          onSave={async pct => { const err = await updateAllocPct(editingAlloc, pct); if (!err) setEditingId(null); return err }}
+          onCategoryChange={cat => updateAllocCategory(editingAlloc, cat)}
+          onRemove={async () => { await removeAlloc(editingAlloc); setEditingId(null) }}
           onRename={async (newSym) => { await renameAllocSymbol(editingAlloc, newSym) }}
         />
       )}
@@ -542,6 +508,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   onRename: (newSymbol: string) => Promise<void>
 }) {
   const [pct, setPct] = useState(alloc.allocation_pct)
+  const [category, setCategory] = useState(alloc.category)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
@@ -626,8 +593,8 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
         {alloc.kind === 'stock' && <div className="flex items-center justify-between px-5 py-4">
           <p className="text-body">Category</p>
           <select
-            value={alloc.category}
-            onChange={e => onCategoryChange(e.target.value as StockCategory)}
+            value={category}
+            onChange={e => { const c = e.target.value as StockCategory; setCategory(c); onCategoryChange(c) }}
             className="text-body outline-none text-right"
             style={{ background: 'transparent', color: 'var(--text-2)', maxWidth: 200 }}>
             {ALL_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}

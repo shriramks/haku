@@ -46,18 +46,17 @@ const BUCKET_LABEL: Record<Bucket, string> = {
 }
 
 export default function TaxClient({
-  fiscalYears, currentFY, stockTxns, foreignTxns, mfFunds, mfTxns, mfNavs, cmps, sgbTxns, dividends, advanceTaxPaid, carryForward,
+  fiscalYears, currentFY, stockTxns, foreignTxns, mfFunds, mfTxns, mfNavs, cmps, sgbTxns, dividends, advanceTaxPaid: paidRows, carryForward: cfRows,
 }: Props) {
   const router = useRouter()
-  const [selectedFY, setSelectedFY]   = useState<FiscalYear | null>(currentFY)
+  const [selectedId, setSelectedId]   = useState(currentFY?.id)
+  const selectedFY = fiscalYears.find(f => f.id === selectedId) ?? null
   const [slabRatePct, setSlabRatePct] = usePersistedState<number>('haku_tax_slab', DEFAULT_SLAB_RATE,
     (v): v is number => typeof v === 'number' && SLAB_RATES.includes(v))
   const [surchargeBracket, setSurchargeBracket] = usePersistedState<SurchargeBracket>('haku_tax_surcharge', DEFAULT_SURCHARGE_BRACKET,
     (v): v is SurchargeBracket => v === 'NONE' || v === 'S10' || v === 'S15' || v === 'S25')
   const [expanded, setExpanded]       = useState<Set<SectionKey>>(new Set(['advance']))
 
-  const [paidRows, setPaidRows] = useState<AdvanceTaxPaidRow[]>(advanceTaxPaid)
-  const [cfRows, setCfRows]     = useState<CarryForwardDbRow[]>(carryForward)
   const reconcileRef            = useRef(false)
 
   const [editingMilestone, setEditingMilestone] = useState<InstalmentResult | null>(null)
@@ -103,22 +102,14 @@ export default function TaxClient({
       }
 
       const byFyStart = new Map(fiscalYears.map(fy => [fy.start_date, fy.id]))
-      const newRows: CarryForwardDbRow[] = []
       for (const u of plan.upserts) {
         const fyId = byFyStart.get(u.fyStartDate)
         if (!fyId) continue
-        const { data } = await sb.from('capital_loss_carryforward')
+        await sb.from('capital_loss_carryforward')
           .upsert({ user_id: user.id, fy_id: fyId, loss_type: u.lossType, amount: u.amount, remaining: u.remaining }, { onConflict: 'user_id,fy_id,loss_type' })
-          .select('id, fy_id, loss_type, remaining')
-          .single()
-        if (data) newRows.push(data as CarryForwardDbRow)
       }
 
-      setCfRows(prev => {
-        const decById = new Map(plan.decrements.map(d => [d.id, d.newRemaining]))
-        const updated = prev.map(r => decById.has(r.id) ? { ...r, remaining: decById.get(r.id)! } : r)
-        return [...updated, ...newRows]
-      })
+      router.refresh()
     }
     persist()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -299,24 +290,10 @@ export default function TaxClient({
     const sb = getSupabaseBrowser()
     const { data: { user } } = await sb.auth.getUser()
     if (!user) return
-    const existing = paidRows.find(r => r.fy_id === fy.id)
-    const payload = {
-      user_id: user.id, fy_id: fy.id,
-      jun: existing?.jun ?? 0, sep: existing?.sep ?? 0, dec: existing?.dec ?? 0, mar: existing?.mar ?? 0,
-      [key]: amount,
-    }
-    const { data } = await sb.from('advance_tax_paid')
-      .upsert(payload, { onConflict: 'user_id,fy_id' })
-      .select('id, fy_id, jun, sep, dec, mar')
-      .single()
-    if (data) {
-      const row = data as AdvanceTaxPaidRow
-      setPaidRows(prev => {
-        const idx = prev.findIndex(r => r.fy_id === fy.id)
-        if (idx === -1) return [...prev, row]
-        const next = [...prev]; next[idx] = row; return next
-      })
-    }
+    // Only the edited instalment is sent, so the others keep their stored values.
+    await sb.from('advance_tax_paid')
+      .upsert({ user_id: user.id, fy_id: fy.id, [key]: amount }, { onConflict: 'user_id,fy_id' })
+    router.refresh()
   }
 
   return (
@@ -339,7 +316,7 @@ export default function TaxClient({
             <h1 className="text-display font-bold">Tax</h1>
           </div>
           <div className="flex items-center gap-2">
-            <FYPicker fiscalYears={fiscalYears} selectedFY={selectedFY} onSelect={setSelectedFY} />
+            <FYPicker fiscalYears={fiscalYears} selectedFY={selectedFY} onSelect={fy => setSelectedId(fy.id)} />
             <UserMenu />
           </div>
         </div>

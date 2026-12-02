@@ -7,10 +7,9 @@ import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
 import { LabeledInput } from '@/components/LabeledInput'
 
-export default function RiskOverlaySheet({ band, onClose, onSaved }: {
+export default function RiskOverlaySheet({ band, onClose }: {
   band: BuyBand | null
   onClose: () => void
-  onSaved: (b: BuyBand) => void
 }) {
   const [value, setValue] = useState(band?.risk_multiplier != null ? String(band.risk_multiplier) : '')
   const [saving, setSaving] = useState(false)
@@ -23,9 +22,8 @@ export default function RiskOverlaySheet({ band, onClose, onSaved }: {
     if (!band) return
     setSaving(true)
     const multiplier = isValid ? parsed : null
-    const { data } = await getSupabaseBrowser()
-      .from('buy_bands').update({ risk_multiplier: multiplier }).eq('id', band.id).select().single()
-    if (data) onSaved(data)
+    await getSupabaseBrowser()
+      .from('buy_bands').update({ risk_multiplier: multiplier }).eq('id', band.id)
     await revalidateBuyBands()
     setSaving(false)
     onClose()
@@ -34,9 +32,8 @@ export default function RiskOverlaySheet({ band, onClose, onSaved }: {
   async function removeOverlay() {
     if (!band) return
     setSaving(true)
-    const { data } = await getSupabaseBrowser()
-      .from('buy_bands').update({ risk_multiplier: null }).eq('id', band.id).select().single()
-    if (data) onSaved(data)
+    await getSupabaseBrowser()
+      .from('buy_bands').update({ risk_multiplier: null }).eq('id', band.id)
     await revalidateBuyBands()
     setSaving(false)
     onClose()

@@ -42,12 +42,12 @@ export default async function DashboardPage({
     <>
       <DashboardClient
         fiscalYears={fiscalYears}
-        initialFY={currentFY ?? null}
-        initialAllocations={allocations}
-        initialTransactions={transactions}
-        initialPPFInvested={ppfInvested}
-        initialFundActivity={fundActivity}
-        initialGoldActivity={goldActivity}
+        fy={currentFY ?? null}
+        allocations={allocations}
+        transactions={transactions}
+        ppfInvested={ppfInvested}
+        fundActivity={fundActivity}
+        goldActivity={goldActivity}
         fundIds={fundIds}
         allTimeHoldings={allTimeHoldings}
         bands={bands}

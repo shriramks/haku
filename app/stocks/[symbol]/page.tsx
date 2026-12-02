@@ -31,14 +31,14 @@ export default async function StockDetailPage({
         backHref={backHref}
         backLabel="Allocation"
         initialHasKey={hasKey}
-        initialInvestability={investability}
+        investability={investability}
         symbolTxns={symbolTxns}
         initialSnapshot={initialSnapshot}
         initialPriorSnapshot={initialPriorSnapshot}
         currency={currency}
         inrPerUnit={inrPerUnit}
         inrRate={inrRate}
-        initialPrices={savedPrices}
+        prices={savedPrices}
       />
     </>
   )

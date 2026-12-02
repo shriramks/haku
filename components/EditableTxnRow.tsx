@@ -226,12 +226,14 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   // month is the main thing worth reading at rest). `faint` trails the text in a
   // fainter, smaller style — the date the amount was added.
   compactLabel?: { text: string; faint?: string; italic?: boolean }
-  onDelete: (id: string, asset: AssetType) => void
-  onSavedStock: (updated: Transaction) => void
-  onSavedMF: (updated: MFTransaction) => void
-  onSavedSGB: (updated: SGBTransaction) => void
-  onSavedPPF: (updated: PPFTransaction) => void
-  onSavedEPF: (updated: EPFTransaction) => void
+  // Only for a list that holds rows fetched on the client (Transactions). A list drawn from the server render
+  // needs none: the write's server action re-renders it.
+  onDelete?: (id: string, asset: AssetType) => void
+  onSavedStock?: (updated: Transaction) => void
+  onSavedMF?: (updated: MFTransaction) => void
+  onSavedSGB?: (updated: SGBTransaction) => void
+  onSavedPPF?: (updated: PPFTransaction) => void
+  onSavedEPF?: (updated: EPFTransaction) => void
 }) {
   const [activeEdit, setActiveEdit] = useState<ActiveEdit | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -273,7 +275,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
       const res = await deletePortfolioTransaction(txn.asset, txn.id).catch(() => ({ error: 'Could not delete' }))
       if (res.error) return fail(res.error)
     }
-    onDelete(txn.id, txn.asset)
+    onDelete?.(txn.id, txn.asset)
   }
 
   /** Writes the open edit and hands the saved row up. Returns the reason if nothing was written. */
@@ -283,28 +285,28 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
       const price = parseFloat(edit.price)
       const rate  = edit.rate !== null ? parseFloat(edit.rate) : 1
       const { error } = await updateStockTransaction(txn.id, { quantity: qty, price, trade_date: edit.date, fx_rate: rate })
-      if (!error) onSavedStock({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: edit.date, amount: qty * price * rate })
+      if (!error) onSavedStock?.({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: edit.date, amount: qty * price * rate })
       return error
 
     } else if (edit.kind === 'mf' && mf) {
       const res = await updateMFTransaction(txn.id, { units: parseFloat(edit.units), nav: parseFloat(edit.nav), trade_date: edit.date })
-      if (res.row) onSavedMF(res.row)
+      if (res.row) onSavedMF?.(res.row)
       return res.error
 
     } else if (edit.kind === 'sgb' && sgb) {
       const res = await updateGoldTransaction(txn.id, { grams: parseFloat(edit.grams), price_per_gram: parseFloat(edit.price_per_gram), trade_date: edit.date, name: edit.name || null })
-      if (res.row) onSavedSGB(res.row)
+      if (res.row) onSavedSGB?.(res.row)
       return res.error
 
     } else if (edit.kind === 'ppf' && ppf) {
       const res = await updatePPFTransaction(txn.id, { amount: parseFloat(edit.amount), trade_date: edit.date, trade_type: edit.trade_type, notes: edit.notes })
-      if (res.row) onSavedPPF(res.row)
+      if (res.row) onSavedPPF?.(res.row)
       return res.error
 
     } else if (edit.kind === 'epf' && epf) {
       const wage_month = edit.trade_type === 'deposit' && edit.wage_month ? `${edit.wage_month}-01` : null
       const res = await updateEPFTransaction(txn.id, { amount: parseFloat(edit.amount), trade_date: edit.date, wage_month, trade_type: edit.trade_type, notes: edit.notes })
-      if (res.row) onSavedEPF(res.row)
+      if (res.row) onSavedEPF?.(res.row)
       return res.error
     }
     return null

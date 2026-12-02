@@ -32,7 +32,7 @@ interface Props {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function PortfolioClient({
-  data, pricesStale, ppfTransactions: initialPpfTransactions, epfTransactions: initialEpfTransactions,
+  data, pricesStale, ppfTransactions: ppfTxns, epfTransactions: epfTxns,
 }: Props) {
   const router = useRouter()
   const { summary, region, classes, stocks, mf, gold, ppf, epf } = data
@@ -44,8 +44,6 @@ export default function PortfolioClient({
   const [stockSort, setStockSort] = useState<SortState>(DEFAULT_SORT)
   const [mfSort, setMfSort] = useState<SortState>(DEFAULT_SORT)
   const [mfFilter, setMfFilter] = useState<'equity' | 'debt' | null>(null)
-  const [ppfTxns, setPpfTxns] = useState(initialPpfTransactions)
-  const [epfTxns, setEpfTxns] = useState(initialEpfTransactions)
   const [posting, setPosting] = useState(false)
   const [refreshPending, startRefresh] = useTransition()
   const refreshing = posting || refreshPending
@@ -127,11 +125,6 @@ export default function PortfolioClient({
       return next
     })
   }
-
-  function updatePPFTxn(u: PPFTransaction) { setPpfTxns(prev => prev.map(t => t.id === u.id ? u : t)) }
-  function updateEPFTxn(u: EPFTransaction) { setEpfTxns(prev => prev.map(t => t.id === u.id ? u : t)) }
-  function deletePPFTxn(id: string) { setPpfTxns(prev => prev.filter(t => t.id !== id)) }
-  function deleteEPFTxn(id: string) { setEpfTxns(prev => prev.filter(t => t.id !== id)) }
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)' }}>
@@ -276,7 +269,7 @@ export default function PortfolioClient({
           onToggle={() => toggleSection('ppf')}
         />
         {openSections.has('ppf') && (
-          <PPFRow transactions={ppfTxns} onSaved={updatePPFTxn} onDeleted={deletePPFTxn} />
+          <PPFRow transactions={ppfTxns} />
         )}
 
         {/* EPF */}
@@ -289,7 +282,7 @@ export default function PortfolioClient({
           onToggle={() => toggleSection('epf')}
         />
         {openSections.has('epf') && (
-          <EPFRow transactions={epfTxns} onSaved={updateEPFTxn} onDeleted={deleteEPFTxn} />
+          <EPFRow transactions={epfTxns} />
         )}
 
         {/* Reports */}
@@ -474,11 +467,7 @@ function SectionHeader({ id, label, invested, gainPct, currentValue, open, onTog
 
 // The % column is 78px: at 17px bold it overflows 62px even at +48.2%; 78 also holds an XIRR above 100% (#130).
 const SECTION_HEADER_COLS = 'minmax(0,1fr) 58px 78px 78px 1rem'
-function PPFRow({ transactions, onSaved, onDeleted }: {
-  transactions: PPFTransaction[]
-  onSaved: (u: PPFTransaction) => void
-  onDeleted: (id: string) => void
-}) {
+function PPFRow({ transactions }: { transactions: PPFTransaction[] }) {
   const rows = [...transactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date))
 
   if (rows.length === 0) {
@@ -491,23 +480,13 @@ function PPFRow({ transactions, onSaved, onDeleted }: {
         <TxnRow key={t.id}
           txn={ppfToDisplayTxn(t)}
           showAssetTag={false}
-          onDelete={id => onDeleted(id)}
-          onSavedStock={() => {}}
-          onSavedMF={() => {}}
-          onSavedSGB={() => {}}
-          onSavedPPF={onSaved}
-          onSavedEPF={() => {}}
         />
       ))}
     </>
   )
 }
 
-function EPFRow({ transactions, onSaved, onDeleted }: {
-  transactions: EPFTransaction[]
-  onSaved: (u: EPFTransaction) => void
-  onDeleted: (id: string) => void
-}) {
+function EPFRow({ transactions }: { transactions: EPFTransaction[] }) {
   const rows = [...transactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date))
 
   if (rows.length === 0) {
@@ -527,12 +506,6 @@ function EPFRow({ transactions, onSaved, onDeleted }: {
               faint: formatDate(t.trade_date),
               italic: isInterest,
             }}
-            onDelete={id => onDeleted(id)}
-            onSavedStock={() => {}}
-            onSavedMF={() => {}}
-            onSavedSGB={() => {}}
-            onSavedPPF={() => {}}
-            onSavedEPF={onSaved}
           />
         )
       })}

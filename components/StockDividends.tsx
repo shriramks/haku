@@ -19,15 +19,14 @@ interface ConfirmItem {
 export default function StockDividends({
   symbol,
   exchange,
-  initialDividends,
+  dividends,
   initialTransactions,
 }: {
   symbol: string
   exchange: string
-  initialDividends: DividendTransaction[]
+  dividends: DividendTransaction[]
   initialTransactions: Transaction[]
 }) {
-  const [dividends, setDividends] = useState(initialDividends)
   const [refreshing, setRefreshing] = useState(false)
   const [confirmItems, setConfirmItems] = useState<ConfirmItem[] | null>(null)
   const [upToDate, setUpToDate] = useState(false)
@@ -84,21 +83,6 @@ export default function StockDividends({
     if (toSave.length === 0) { setConfirmItems(null); return }
     setSaving(true)
     await saveDividends(toSave)
-    setDividends(prev => {
-      const merged = [...prev]
-      for (const r of toSave) {
-        merged.push({
-          id: `${r.symbol}_${r.ex_date}`,
-          symbol: r.symbol,
-          exchange: r.exchange,
-          ex_date: r.ex_date,
-          per_share: r.per_share,
-          shares: r.shares,
-          amount: r.per_share * r.shares,
-        })
-      }
-      return merged.sort((a, b) => b.ex_date.localeCompare(a.ex_date))
-    })
     setSaving(false)
     setConfirmItems(null)
   }

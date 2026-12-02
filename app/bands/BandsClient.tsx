@@ -60,18 +60,8 @@ interface Props {
   savedPrices: Record<string, StockPriceInfo>
 }
 
-export default function BandsClient({ rows, bands: initialBands, fiscalYears, selectedFY, investabilities, currencies, savedPrices }: Props) {
+export default function BandsClient({ rows, bands, fiscalYears, selectedFY, investabilities, currencies, savedPrices }: Props) {
   const router = useRouter()
-  const [bands, setBands] = useState(initialBands)
-  const [prices, setPrices] = useState(savedPrices)
-  const [week52, setWeek52] = useState<Record<string, { low: number | null; high: number | null }>>(() => {
-    const init: Record<string, { low: number | null; high: number | null }> = {}
-    for (const b of initialBands) {
-      if (b.week_52_low != null || b.week_52_high != null)
-        init[b.symbol] = { low: b.week_52_low, high: b.week_52_high }
-    }
-    return init
-  })
   const [refreshingAll, setRefreshingAll] = useState(false)
   const [regeneratingAll, setRegeneratingAll] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -80,28 +70,13 @@ export default function BandsClient({ rows, bands: initialBands, fiscalYears, se
   const [savingRiskFree, setSavingRiskFree] = useState(false)
   const [riskFreeError, setRiskFreeError] = useState('')
 
-  // Fetches CMP + 52W for the given symbols and persists to stock_prices + buy_bands + local state.
+  // Fetches CMP + 52W for the given symbols and persists to stock_prices + buy_bands.
   async function fetchAndSaveCmp(symbols: string[]) {
     if (symbols.length === 0) return
     // Server action: fetches the prices and saves them to stock_prices (shared with Portfolio, #151).
     const data = await refreshStockPrices(symbols)
     if (!data) return
     const sb = getSupabaseBrowser()
-
-    if (data.prices) {
-      const fetchedAt = new Date().toISOString()
-      setPrices(prev => ({
-        ...prev,
-        ...Object.fromEntries(Object.entries(data.prices as Record<string, number>).map(([sym, cmp]) => [sym, { cmp, prevClose: null, fetchedAt }])),
-      }))
-      setBands(prev => prev.map(b => {
-        const price = (data.prices as Record<string, number>)[b.symbol]
-        return price != null ? { ...b, cmp: price } : b
-      }))
-    }
-    if (data.week52) {
-      setWeek52(prev => ({ ...prev, ...data.week52 }))
-    }
 
     // One DB update per symbol combining both price and week52 fields
     const prices = data.prices as Record<string, number> | undefined
@@ -131,15 +106,11 @@ export default function BandsClient({ rows, bands: initialBands, fiscalYears, se
       await fetchAndSaveCmp(rows.map(r => r.symbol))
 
       for (const symbol of indexSyms) {
-        const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
+        await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'bands' }),
         })
-        const json = await res.json()
-        if (res.ok && json.band) {
-          setBands(prev => prev.map(b => b.symbol === symbol ? json.band as BuyBand : b))
-        }
       }
       if (indexSyms.length > 0) {
         await revalidateBuyBands()
@@ -156,7 +127,6 @@ export default function BandsClient({ rows, bands: initialBands, fiscalYears, se
     setRegeneratingAll(true)
     setActionError('')
 
-    const nextBands = new Map(bands.map(b => [b.symbol, b]))
     const failed: string[] = []
 
     for (const { symbol } of rows) {
@@ -167,25 +137,12 @@ export default function BandsClient({ rows, bands: initialBands, fiscalYears, se
           body: JSON.stringify({ action: 'bands' }),
         })
         const json = await res.json()
-        if (!res.ok || !json.band) {
-          failed.push(symbol)
-          continue
-        }
-        nextBands.set(symbol, json.band as BuyBand)
+        if (!res.ok || !json.band) failed.push(symbol)
       } catch {
         failed.push(symbol)
       }
     }
 
-    setBands(prev => {
-      const merged = prev.map(b => nextBands.get(b.symbol) ?? b)
-      const knownSymbols = new Set(merged.map(b => b.symbol))
-      for (const { symbol } of rows) {
-        const nextBand = nextBands.get(symbol)
-        if (nextBand && !knownSymbols.has(symbol)) merged.push(nextBand)
-      }
-      return merged
-    })
     await revalidateBuyBands()
     router.refresh()
 
@@ -302,7 +259,7 @@ export default function BandsClient({ rows, bands: initialBands, fiscalYears, se
           // effectiveBands applies the risk overlay so the list bar matches
           // detail/tranches — never read raw buy_low/buy_high here.
           const { buyLow, buyHigh, midHigh, trimPrice } = effectiveBands(band ?? null)
-          const cmp       = resolveCmp(row.symbol, prices, band?.cmp)
+          const cmp       = resolveCmp(row.symbol, savedPrices, band?.cmp)
           const hasBands  = buyLow != null && trimPrice != null
 
           return (

@@ -24,14 +24,13 @@ interface BulkConfirmItem {
 }
 
 export default function DividendsClient({
-  dividends: initialDividends,
+  dividends,
   allTxns,
 }: {
   dividends: DividendTransaction[]
   allTxns: Transaction[]
 }) {
   const router = useRouter()
-  const [dividends, setDividends] = useState(initialDividends)
   const [segment, setSegment] = useState<Segment>('stocks')
   const [filterSymbol, setFilterSymbol] = useState<string | null>(null)
   const [filterYear, setFilterYear] = useState<string | null>(null)
@@ -166,21 +165,6 @@ export default function DividendsClient({
     if (toSave.length === 0) { setBulkConfirmItems(null); return }
     setBulkSaving(true)
     await saveDividends(toSave)
-    setDividends(prev => {
-      const merged = [...prev]
-      for (const r of toSave) {
-        merged.push({
-          id: `${r.symbol}_${r.ex_date}`,
-          symbol: r.symbol,
-          exchange: r.exchange,
-          ex_date: r.ex_date,
-          per_share: r.per_share,
-          shares: r.shares,
-          amount: r.per_share * r.shares,
-        })
-      }
-      return merged.sort((a, b) => b.ex_date.localeCompare(a.ex_date))
-    })
     setBulkSaving(false)
     setBulkConfirmItems(null)
   }
@@ -490,7 +474,7 @@ export default function DividendsClient({
           <StockDividends
             symbol={sheetSymbol}
             exchange={sheetExch}
-            initialDividends={sheetDivs}
+            dividends={sheetDivs}
             initialTransactions={sheetTxns}
           />
         </BottomSheet>

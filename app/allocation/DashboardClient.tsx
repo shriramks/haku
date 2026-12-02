@@ -1,11 +1,11 @@
 'use client'
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useState, useMemo, useRef, useEffect, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { computeStockRows, NO_ACTIVITY, type RowActivity, type AllTimeHolding } from '@/lib/compute'
 import { sleeveBudget, stockAllocations } from '@/lib/sleeves'
 import { allocationSections, fundLine, goldLine, ppfLine, stockLine, stripTotals } from '@/lib/allocation-sections'
 import type { StockPriceInfo } from '@/lib/stock-prices'
-import { getFYData } from '@/app/actions'
 import { Num } from '@/components/Num'
 import { ChevronRightIcon } from '@/components/icons'
 import type { FiscalYear, StockAllocation, FYTxn, BuyBand } from '@/lib/types'
@@ -17,15 +17,15 @@ import { AllocationSection, AllocationRowView, ALLOCATION_COLS } from './Allocat
 
 interface Props {
   fiscalYears: FiscalYear[]
-  initialFY: FiscalYear | null
-  initialAllocations: StockAllocation[]
-  initialTransactions: FYTxn[]
-  /** PPF deposits dated in the initial FY — what the PPF plan row has invested. */
-  initialPPFInvested: number
-  /** FY MF activity by AMFI scheme code — the fund rows' figures. */
-  initialFundActivity: Record<string, RowActivity>
+  fy: FiscalYear | null
+  allocations: StockAllocation[]
+  transactions: FYTxn[]
+  /** PPF deposits dated in the FY — what the PPF plan row has invested. */
+  ppfInvested: number
+  /** The FY's MF activity by AMFI scheme code — the fund rows' figures. */
+  fundActivity: Record<string, RowActivity>
   /** FY SGB / gold-ETF activity by row symbol — the gold rows' figures. */
-  initialGoldActivity: Record<string, RowActivity>
+  goldActivity: Record<string, RowActivity>
   /** Holding id by scheme code; a fund row with none opens Portfolio. */
   fundIds: Record<string, string>
   allTimeHoldings: Record<string, AllTimeHolding>
@@ -36,14 +36,12 @@ interface Props {
   inrRates: Record<string, number | null>
 }
 
-export default function DashboardClient({ fiscalYears, initialFY, initialAllocations, initialTransactions, initialPPFInvested, initialFundActivity, initialGoldActivity, fundIds, allTimeHoldings, bands, prices, inrRates }: Props) {
-  const [selectedFY, setSelectedFY]     = useState(initialFY)
-  const [allocations, setAllocations]   = useState(initialAllocations)
-  const [transactions, setTransactions] = useState<FYTxn[]>(initialTransactions)
-  const [ppfInvested, setPPFInvested]   = useState(initialPPFInvested)
-  const [fundActivity, setFundActivity] = useState(initialFundActivity)
-  const [goldActivity, setGoldActivity] = useState(initialGoldActivity)
-  const [loading, setLoading]           = useState(false)
+export default function DashboardClient({ fiscalYears, fy: selectedFY, allocations, transactions, ppfInvested, fundActivity, goldActivity, fundIds, allTimeHoldings, bands, prices, inrRates }: Props) {
+  // Everything shown comes from the server render; switching FY changes the URL and takes the next one.
+  const router = useRouter()
+  const [loading, startSwitch] = useTransition()
+  const [picked, setPickerFY] = useState<FiscalYear | null>(null)
+  const pickerFY = loading ? picked : selectedFY
 
   // The plan's tree: stock rows (Equity), the PPF and fund rows (Debt), the SGB / ETF rows (Gold), each at its sleeve's budget.
   const sections = useMemo(() => {
@@ -65,18 +63,11 @@ export default function DashboardClient({ fiscalYears, initialFY, initialAllocat
     )
   }, [allocations, transactions, bands, selectedFY, ppfInvested, fundActivity, goldActivity, fundIds, allTimeHoldings, prices, inrRates])
 
-  async function switchFY(fy: FiscalYear) {
-    setSelectedFY(fy)
-    setLoading(true)
-    window.history.replaceState(null, '', `/allocation?fy=${encodeURIComponent(fy.label)}`)
-
-    const { allocations: alloc, transactions: txns, ppfInvested: ppf, fundActivity: funds, goldActivity: gold } = await getFYData(fy.id)
-    setAllocations(alloc)
-    setTransactions(txns)
-    setPPFInvested(ppf)
-    setFundActivity(funds)
-    setGoldActivity(gold)
-    setLoading(false)
+  function switchFY(fy: FiscalYear) {
+    startSwitch(() => {
+      setPickerFY(fy)
+      router.replace(`/allocation?fy=${encodeURIComponent(fy.label)}`, { scroll: false })
+    })
   }
 
   // Invested pairs (amount + %) come from currentCost; Left pairs from budget − spent. Different measures
@@ -135,7 +126,7 @@ export default function DashboardClient({ fiscalYears, initialFY, initialAllocat
           <div className="flex items-center gap-2">
             <FYPicker
               fiscalYears={fiscalYears}
-              selectedFY={selectedFY}
+              selectedFY={pickerFY}
               onSelect={switchFY}
             />
             <UserMenu />

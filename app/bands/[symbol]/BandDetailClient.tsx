@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
 import { isIndexCategory, isBandStale, effectiveBands } from '@/lib/band-calculator'
@@ -37,38 +37,34 @@ interface Props {
   backHref: string
   backLabel: string
   initialHasKey: boolean
-  initialInvestability: Investability | null
+  investability: Investability | null
   symbolTxns: Transaction[]
   /** Quote currency of this instrument's prices and INR per unit of it (1 for INR). */
   currency?: string
   inrPerUnit?: number
   /** INR per unit for the rupee value; null when there is no rate, so no value is shown. */
   inrRate: number | null
-  initialPrices: Record<string, StockPriceInfo>
+  prices: Record<string, StockPriceInfo>
   initialSnapshot: BuyBandSnapshot | null
   initialPriorSnapshot: BuyBandSnapshot | null
 }
 
 export default function BandDetailClient({
-  symbol, band: initialBand, allocation: initialAllocation,
+  symbol, band, allocation,
   fyRow, allTimeQty, allTimeCost,
-  tranches: initialTranches,
+  tranches,
   fyId, fyLabel, backHref, backLabel, initialHasKey,
-  initialInvestability,
-  symbolTxns, currency = 'INR', inrPerUnit = 1, inrRate, initialPrices,
+  investability,
+  symbolTxns, currency = 'INR', inrPerUnit = 1, inrRate, prices,
   initialSnapshot, initialPriorSnapshot,
 }: Props) {
   const router = useRouter()
   const fmt = priceFormatter(currency)
-  const [band, setBand]               = useState(initialBand)
-  const [allocation]                  = useState(initialAllocation)
-  const [tranches, setTranches]       = useState(initialTranches)
-  const [prices, setPrices]           = useState(initialPrices)
   const cmp = resolveCmp(symbol, prices, band?.cmp)
-  const [week52, setWeek52]           = useState<{ low: number | null; high: number | null }>({
-    low: initialBand?.week_52_low ?? null,
-    high: initialBand?.week_52_high ?? null,
-  })
+  const week52 = { low: band?.week_52_low ?? null, high: band?.week_52_high ?? null }
+  // The API routes revalidate but cannot re-render; this takes the new server render.
+  const [reloading, startReload] = useTransition()
+  const reload = () => startReload(() => router.refresh())
   const [refreshing, setRefreshing]         = useState(false)
   const [generating, setGenerating]         = useState(false)
   const [refreshingFinancials, setRefreshingFinancials] = useState(false)
@@ -81,7 +77,6 @@ export default function BandDetailClient({
   const [showTranches, setShowTranches]     = useState(false)
   const [showComputation, setShowComputation] = useState(false)
   const [showInvestability, setShowInvestability] = useState(false)
-  const [investability, setInvestability]   = useState(initialInvestability)
   const [showRiskModal, setShowRiskModal]   = useState(false)
   const [showSnowball, setShowSnowball]     = useState(false)
   const [showGoldInputs, setShowGoldInputs] = useState(false)
@@ -140,8 +135,6 @@ export default function BandDetailClient({
       if (price == null) throw new Error('fetch failed')
       const week52Low = quote?.week52[symbol]?.low
       const week52High = quote?.week52[symbol]?.high
-      setPrices({ [symbol]: { cmp: price, prevClose: null, fetchedAt: new Date().toISOString() } })
-      setWeek52({ low: week52Low ?? null, high: week52High ?? null })
       const sb = getSupabaseBrowser()
       if (band) {
         await sb.from('buy_bands').update({
@@ -149,16 +142,14 @@ export default function BandDetailClient({
           week_52_low: week52Low ?? null,
           week_52_high: week52High ?? null,
         }).eq('id', band.id)
-        setBand(prev => prev ? { ...prev, cmp: price, week_52_low: week52Low ?? null, week_52_high: week52High ?? null } : prev)
         await revalidateBuyBands()
       } else {
         const { data: { user } } = await sb.auth.getUser()
         if (user) {
-          const { data } = await sb.from('buy_bands').upsert({
+          await sb.from('buy_bands').upsert({
             user_id: user.id, symbol, anchor_type: 'PE',
             cmp: price,
-          }, { onConflict: 'user_id,symbol' }).select().single()
-          if (data) setBand(data)
+          }, { onConflict: 'user_id,symbol' })
           await revalidateBuyBands()
         }
       }
@@ -186,9 +177,8 @@ export default function BandDetailClient({
       const json = await res.json()
       if (!res.ok) {
         setGenError(json.error ?? 'Generation failed')
-      } else if (json.band) {
-        setBand(json.band)
-        if (action === 'financials') router.refresh()
+      } else {
+        reload()
       }
     } catch {
       setGenError('Network error')
@@ -222,10 +212,11 @@ export default function BandDetailClient({
       const json = await res.json()
       if (!res.ok) {
         setTrancheError(json.error ?? 'Generation failed')
+        reload()   // a failed removal leaves new and old levels, which should show
       } else if (json.blocked) {
         setTrancheError(json.reason ?? 'No tranches — stock is outside the buy zone')
       } else if (json.tranches?.length > 0) {
-        setTranches(json.tranches)
+        reload()
       } else {
         setTrancheError('No tranches returned — check remaining budget')
       }
@@ -244,35 +235,19 @@ export default function BandDetailClient({
   }
 
   function addTranche(qty: number, price: number) {
-    return writeTranches(async () => {
-      const res = await addBuyTranche({ symbol, fy_id: fyId, qty, price, sort_order: tranches.length + 1 })
-      if (res.row) setTranches(prev => [...prev, res.row].sort((a, b) => b.price - a.price))
-      return res
-    })
+    return writeTranches(() => addBuyTranche({ symbol, fy_id: fyId, qty, price, sort_order: tranches.length + 1 }))
   }
 
   function updateTranche(id: string, qty: number, price: number) {
-    return writeTranches(async () => {
-      const res = await updateBuyTranche(id, qty, price)
-      if (!res.error) setTranches(prev => prev.map(t => t.id === id ? { ...t, qty, price } : t))
-      return res
-    })
+    return writeTranches(() => updateBuyTranche(id, qty, price))
   }
 
   function deleteTranche(id: string) {
-    return writeTranches(async () => {
-      const res = await deleteBuyTranche(id)
-      if (!res.error) setTranches(prev => prev.filter(t => t.id !== id))
-      return res
-    })
+    return writeTranches(() => deleteBuyTranche(id))
   }
 
   function clearAllTranches() {
-    return writeTranches(async () => {
-      const res = await clearBuyTranches(symbol, fyId)
-      if (!res.error) setTranches([])
-      return res
-    })
+    return writeTranches(() => clearBuyTranches(symbol, fyId))
   }
 
   return (
@@ -301,11 +276,11 @@ export default function BandDetailClient({
       {/* ── CMP / Regen strip ── */}
       <div className="flex items-center justify-between px-4 gap-2"
         style={{ minHeight: 40, background: 'var(--bg-primary)' }}>
-        <button onClick={generateBands} disabled={generating}
+        <button onClick={generateBands} disabled={generating || reloading}
           className="flex items-center gap-1.5 disabled:opacity-40 text-accent text-subheadline rounded-lg px-2.5 py-1.5"
           style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', minHeight: 32 }}>
           <SparkleIcon className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
-          {generating ? 'Generating…' : 'Regen Bands'}
+          {generating || reloading ? 'Generating…' : 'Regen Bands'}
         </button>
         <button onClick={refreshCMP} disabled={refreshing}
           className="flex items-center gap-1.5 disabled:opacity-40 text-accent text-subheadline rounded-lg px-2.5 py-1.5"
@@ -555,7 +530,6 @@ export default function BandDetailClient({
           onGenerateBands={generateBands}
           onRecomputeBands={recomputeBands}
           onRefreshFinancials={refreshFinancials}
-          onBandSaved={b => setBand(b)}
           onClose={() => setShowFinancials(false)}
         />
       )}
@@ -576,7 +550,7 @@ export default function BandDetailClient({
           cmp={cmp}
           currency={currency}
           inrPerUnit={inrPerUnit}
-          generating={generatingTranches}
+          generating={generatingTranches || reloading}
           genError={trancheError}
           signal={snowball?.signal ?? null}
           zone={snowball?.zone ?? null}
@@ -594,14 +568,13 @@ export default function BandDetailClient({
           userId={userId}
           initialInvestability={investability}
           onClose={() => setShowInvestability(false)}
-          onSaved={inv => setInvestability(inv)}
+          onSaved={reload}
         />
       )}
       {showRiskModal && (
         <RiskOverlaySheet
           band={band}
           onClose={() => setShowRiskModal(false)}
-          onSaved={b => setBand(b)}
         />
       )}
       {showSnowball && (

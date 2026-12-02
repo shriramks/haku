@@ -29,12 +29,8 @@ function groupByMonth(txns: MFTransaction[]) {
   return Array.from(map.entries()).map(([month, items]) => ({ month, items }))
 }
 
-export default function MFFundDetailClient({ fund, transactions: initialTransactions, nav, prevNav, navDate }: Props) {
+export default function MFFundDetailClient({ fund, transactions, nav, prevNav, navDate }: Props) {
   const router = useRouter()
-  const [transactions, setTransactions] = useState(initialTransactions)
-
-  function updateTxn(u: MFTransaction) { setTransactions(prev => prev.map(t => t.id === u.id ? u : t)) }
-  function deleteTxn(id: string)       { setTransactions(prev => prev.filter(t => t.id !== id)) }
 
   const holding = useMemo(
     () => computeMFHolding(fund, transactions, nav, prevNav),
@@ -121,12 +117,6 @@ export default function MFFundDetailClient({ fund, transactions: initialTransact
               <TxnRow key={t.id}
                 txn={mfToDisplayTxn(t, fundDisplayName(fund.scheme_name))}
                 showAssetTag={false}
-                onDelete={deleteTxn}
-                onSavedStock={() => {}}
-                onSavedMF={updateTxn}
-                onSavedSGB={() => {}}
-                onSavedPPF={() => {}}
-                onSavedEPF={() => {}}
               />
             ))}
           </div>
