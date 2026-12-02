@@ -19,7 +19,7 @@ import UserMenu from '@/components/UserMenu'
 import FYPicker from '@/components/FYPicker'
 import { getStockName } from '@/lib/stock-names'
 import { isNseExchange } from '@/lib/instrument'
-import { revalidateFiscalYears, revalidateAllocations, savePlan, copyAllocations, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
+import { revalidateFiscalYears, revalidateAllocations, savePlan, copyAllocations, updatePlanRowCategory, removePlanRow, clearPlanRows, createPlan, renameSymbol, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
@@ -134,6 +134,8 @@ function PlanTab({
   const [addStart, setAddStart] = useState<Sleeve | undefined>(undefined)
   const [confirmClear, setConfirmClear] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [clearError, setClearError] = useState<string | null>(null)
+  const [copyError, setCopyError] = useState<string | null>(null)
   const sortedFYs = [...fiscalYears].sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime())
   const currentFYIdx = sortedFYs.findIndex(fy => fy.id === selectedFY?.id)
   const prevFY = currentFYIdx > 0 ? sortedFYs[currentFYIdx - 1] : null
@@ -171,14 +173,9 @@ function PlanTab({
     return save({ updates: [{ id: alloc.id, pct }] })
   }
 
-  async function updateAllocCategory(alloc: StockAllocation, category: StockCategory) {
-    await getSupabaseBrowser().from('stock_allocations').update({ category }).eq('id', alloc.id)
-    await revalidateAllocations()
-  }
-
-  async function removeAlloc(alloc: StockAllocation) {
-    await getSupabaseBrowser().from('stock_allocations').delete().eq('id', alloc.id)
-    await revalidateAllocations()
+  /** The reason a plan write failed, or null. */
+  async function write(action: () => Promise<{ error: string | null }>): Promise<string | null> {
+    return (await action().catch(() => ({ error: 'Network error — try again' }))).error
   }
 
   /** Adds a row, stored at once. Returns an error to show in the Add sheet, or null once added. */
@@ -216,30 +213,19 @@ function PlanTab({
     return addRow({ symbol: GOLD_SYMBOL[instrument], exchange: instrument === 'etf' ? 'NSE' : 'GOLD', kind: 'gold', category: '', pct })
   }
 
-  async function renameAllocSymbol(alloc: StockAllocation, newSymbol: string) {
-    const sb = getSupabaseBrowser()
-    await sb.from('stock_allocations').update({ symbol: newSymbol }).eq('id', alloc.id)
-    await Promise.all([
-      sb.from('buy_bands').update({ symbol: newSymbol }).eq('symbol', alloc.symbol),
-      sb.from('buy_tranches').update({ symbol: newSymbol }).eq('symbol', alloc.symbol),
-    ])
-    await revalidateAllocations()
-  }
-
   async function clearAllStocks() {
     if (!selectedFY) return
-    const sb = getSupabaseBrowser()
-    await Promise.all([
-      sb.from('stock_allocations').delete().eq('fy_id', selectedFY.id),
-    ])
-    await revalidateAllocations()
-    setConfirmClear(false)
+    setClearError(null)
+    const err = await write(() => clearPlanRows(selectedFY.id))
+    if (err) setClearError(err)
+    else setConfirmClear(false)
   }
 
   async function copyFromPrevFY() {
     if (!selectedFY || !prevFY) return
     setCopying(true)
-    await copyAllocations(prevFY.id, selectedFY.id)
+    setCopyError(null)
+    setCopyError(await write(() => copyAllocations(prevFY.id, selectedFY.id)))
     setCopying(false)
   }
 
@@ -406,10 +392,11 @@ function PlanTab({
                     <ConfirmButtons
                       className="px-4 py-3"
                       cancelLabel="Cancel" confirmLabel="Remove all?"
-                      onCancel={() => setConfirmClear(false)} onConfirm={clearAllStocks}
+                      onCancel={() => { setConfirmClear(false); setClearError(null) }} onConfirm={clearAllStocks}
                       variant="negative"
                     />
                   )}
+                  {clearError && <p role="alert" className="px-4 py-2 text-body text-negative">{clearError}</p>}
                 </div>
               )}
 
@@ -420,6 +407,7 @@ function PlanTab({
                     style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
                     {copying ? 'Copying…' : `Copy plan from ${prevFY.label}`}
                   </button>
+                  {copyError && <p role="alert" className="text-body text-negative">{copyError}</p>}
                 </div>
               )}
             </div>
@@ -473,9 +461,9 @@ function PlanTab({
           activity={activity[editingAlloc.symbol] ?? NO_ACTIVITY}
           onClose={() => setEditingId(null)}
           onSave={async pct => { const err = await updateAllocPct(editingAlloc, pct); if (!err) setEditingId(null); return err }}
-          onCategoryChange={cat => updateAllocCategory(editingAlloc, cat)}
-          onRemove={async () => { await removeAlloc(editingAlloc); setEditingId(null) }}
-          onRename={async (newSym) => { await renameAllocSymbol(editingAlloc, newSym) }}
+          onCategoryChange={cat => write(() => updatePlanRowCategory(editingAlloc.id, cat))}
+          onRemove={async () => { const err = await write(() => removePlanRow(editingAlloc.id)); if (!err) setEditingId(null); return err }}
+          onRename={newSym => write(() => renameSymbol(editingAlloc.symbol, newSym))}
         />
       )}
     </div>
@@ -503,9 +491,10 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   onClose: () => void
   /** Resolves to the reason a save was refused, or null once saved. */
   onSave: (pct: number) => Promise<string | null>
-  onCategoryChange: (cat: StockCategory) => Promise<void>
-  onRemove: () => Promise<void>
-  onRename: (newSymbol: string) => Promise<void>
+  /** Each resolves to the reason nothing was written, or null. */
+  onCategoryChange: (cat: StockCategory) => Promise<string | null>
+  onRemove: () => Promise<string | null>
+  onRename: (newSymbol: string) => Promise<string | null>
 }) {
   const [pct, setPct] = useState(alloc.allocation_pct)
   const [category, setCategory] = useState(alloc.category)
@@ -516,6 +505,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   const [renaming, setRenaming] = useState(false)
   const [newSymbol, setNewSymbol] = useState(alloc.symbol)
   const [renameSaving, setRenameSaving] = useState(false)
+  const [confirmRename, setConfirmRename] = useState(false)
 
   const sliderMax  = round1(Math.min(100, 100 - totalPct + alloc.allocation_pct))
   const wasBudget  = (alloc.allocation_pct / 100) * totalBudget
@@ -531,19 +521,45 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
     setSaving(false)
   }
 
+  async function handleCategory(next: StockCategory) {
+    const previous = category
+    setCategory(next)
+    setError(null)
+    const err = await onCategoryChange(next)
+    if (err) { setCategory(previous); setError(err) }
+  }
+
   async function handleRemove() {
     setRemoving(true)
-    await onRemove()
+    setError(null)
+    const err = await onRemove()
+    if (err) setError(err)
     setRemoving(false)
   }
 
-  async function handleRename() {
-    const sym = newSymbol.trim().toUpperCase()
-    if (!sym || sym === alloc.symbol) { setRenaming(false); return }
-    setRenameSaving(true)
-    await onRename(sym)
-    setRenameSaving(false)
+  const renameTo = newSymbol.trim().toUpperCase()
+
+  function cancelRename() {
     setRenaming(false)
+    setConfirmRename(false)
+    setNewSymbol(alloc.symbol)
+    setError(null)
+  }
+
+  /** Save on the new ticker asks first; only the confirmation renames. */
+  function askRename() {
+    if (!renameTo || renameTo === alloc.symbol) { cancelRename(); return }
+    setError(null)
+    setConfirmRename(true)
+  }
+
+  async function handleRename() {
+    setRenameSaving(true)
+    const err = await onRename(renameTo)
+    setRenameSaving(false)
+    setConfirmRename(false)
+    if (err) setError(err)
+    else setRenaming(false)
   }
 
   const subtitle = alloc.kind === 'ppf' ? 'Public Provident Fund'
@@ -587,14 +603,12 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
           { label: 'Left',      was: { amount: rowLeft(wasBudget, activity) }, now: { amount: rowLeft(nowBudget, activity) }, tone: true },
           { label: `${SLEEVE_LABEL[sleeve]} total`, now: { pct: nowPlanPct }, gap: true, tone: true },
         ]} />
-        {error && <div className="px-5 py-2"><p className="text-body text-negative">{error}</p></div>}
-
         {/* Category picker (stocks only) */}
         {alloc.kind === 'stock' && <div className="flex items-center justify-between px-5 py-4">
           <p className="text-body">Category</p>
           <select
             value={category}
-            onChange={e => { const c = e.target.value as StockCategory; setCategory(c); onCategoryChange(c) }}
+            onChange={e => handleCategory(e.target.value as StockCategory)}
             className="text-body outline-none text-right"
             style={{ background: 'transparent', color: 'var(--text-2)', maxWidth: 200 }}>
             {ALL_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
@@ -602,7 +616,15 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
         </div>}
 
         {/* Rename Ticker */}
-        {alloc.kind !== 'stock' || !isNseExchange(alloc.exchange) ? null : renaming ? (
+        {alloc.kind !== 'stock' || !isNseExchange(alloc.exchange) ? null : confirmRename ? (
+          <ConfirmButtons
+            className="px-5 py-4"
+            message={`Rename ${alloc.symbol} to ${renameTo}?`}
+            cancelLabel="Cancel" confirmLabel="Rename"
+            onCancel={cancelRename} onConfirm={handleRename}
+            variant="primary" loading={renameSaving}
+          />
+        ) : renaming ? (
           <div className="flex items-center justify-between px-5 py-4">
             <p className="text-body" style={{ color: 'var(--text-2)' }}>New Ticker</p>
             <div className="flex items-center gap-2">
@@ -610,18 +632,18 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
                 type="text"
                 value={newSymbol}
                 onChange={e => setNewSymbol(e.target.value.toUpperCase())}
-                onKeyDown={e => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') { setRenaming(false); setNewSymbol(alloc.symbol) } }}
+                onKeyDown={e => { if (e.key === 'Enter') askRename(); if (e.key === 'Escape') cancelRename() }}
                 autoFocus
                 className="text-body font-semibold text-right outline-none uppercase"
                 style={{ color: 'var(--text-primary)', width: 100, border: '1px solid var(--accent)', borderRadius: 8, padding: '4px 8px', background: 'var(--bg-tertiary)' }}
               />
-              <button onClick={handleRename}
-                disabled={renameSaving || !newSymbol.trim() || newSymbol.trim().toUpperCase() === alloc.symbol}
+              <button onClick={askRename}
+                disabled={!renameTo || renameTo === alloc.symbol}
                 className="text-accent text-subheadline font-semibold disabled:opacity-40"
                 style={{ background: 'rgba(10,132,255,0.12)', border: '1px solid rgba(10,132,255,0.20)', borderRadius: 8, padding: '4px 12px', minHeight: 32 }}>
-                {renameSaving ? '…' : 'Save'}
+                Save
               </button>
-              <button onClick={() => { setRenaming(false); setNewSymbol(alloc.symbol) }}
+              <button onClick={cancelRename}
                 className="text-subheadline" style={{ color: 'var(--text-faint)', padding: '0 4px' }}>
                 Cancel
               </button>
@@ -636,6 +658,9 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
             <span className="text-body text-accent">›</span>
           </button>
         )}
+
+        {/* One line for whichever write in this sheet failed. */}
+        {error && <div className="px-5 py-2"><p role="alert" className="text-body text-negative">{error}</p></div>}
 
         {/* Remove */}
         <div className="px-5 pt-4">
@@ -1022,51 +1047,17 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
     if (!selectedYear) { setError('Select a fiscal year'); return }
     if (!budget || parseFloat(budget) <= 0) { setError('Enter a valid budget'); return }
     if (existingLabels.has(label)) { setError(`${label} already exists`); return }
-    const dates = { start: `${selectedYear}-04-01`, end: `${selectedYear + 1}-03-31` }
 
     setCreating(true)
     setError('')
-
-    const sb = getSupabaseBrowser()
-    const { data: { user } } = await sb.auth.getUser()
-    if (!user) { setCreating(false); return }
-
-    // Live check — cached props may be stale if a previous session created this FY
-    const { data: alreadyExists } = await sb.from('fiscal_years')
-      .select('id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
-      .eq('user_id', user.id).eq('label', label).maybeSingle()
-    if (alreadyExists) {
-      setCreating(false)
-      await revalidateFiscalYears()
-      onCreate({ ...alreadyExists, carryover_inr: 0 } as FiscalYear)
-      return
-    }
-
-    const { data: fy, error: fyErr } = await sb.from('fiscal_years').insert({
-      user_id: user.id,
-      label,
-      start_date: dates.start,
-      end_date: dates.end,
-      total_budget_inr: parseFloat(budget),
-      // The split travels with the copied rows; a plan started empty is all Equity (the column defaults).
-      ...(copyStocks && sourceAllocs.length > 0 && sourceFY
-        ? { equity_pct: sourceFY.equity_pct, debt_pct: sourceFY.debt_pct, gold_pct: sourceFY.gold_pct }
-        : {}),
-    }).select().single()
-
-    if (fyErr || !fy) { setError(fyErr?.message ?? 'Failed to create plan'); setCreating(false); return }
-
-    if (copyStocks && sourceAllocs.length > 0) {
-      await sb.from('stock_allocations').insert(sourceAllocs.map(a => ({
-        fy_id: fy.id, user_id: user.id,
-        symbol: a.symbol, exchange: a.exchange, kind: a.kind,
-        allocation_pct: a.allocation_pct, category: a.category,
-      })))
-    }
-
+    const res = await createPlan({
+      year: selectedYear,
+      budget: parseFloat(budget),
+      copyFromId: copyStocks && sourceAllocs.length > 0 && sourceFY ? sourceFY.id : null,
+    }).catch(() => ({ fy: null, error: 'Network error — try again' }))
     setCreating(false)
-    await revalidateFiscalYears()
-    onCreate({ ...fy, carryover_inr: 0 })
+    if (res.fy) onCreate(res.fy)
+    else setError(res.error)
   }
 
   return (

@@ -7,12 +7,16 @@ import type { FiscalYear, StockAllocation } from '../types'
 
 // The Plan screen, tapped for real (jsdom): the tests above this one only render strings, so none of them could tap
 // a row. The server actions and the browser Supabase client are replaced; everything the user touches is real.
-const deletes: { table: string; id: string }[] = []
 const actions = vi.hoisted(() => ({
   savePlan: vi.fn(),
   revalidateAllocations: vi.fn(async () => {}),
   revalidateFiscalYears: vi.fn(async () => {}),
-  copyAllocations: vi.fn(),
+  copyAllocations: vi.fn(async () => ({ error: null })),
+  updatePlanRowCategory: vi.fn(async () => ({ error: null as string | null })),
+  removePlanRow: vi.fn(async () => ({ error: null as string | null })),
+  clearPlanRows: vi.fn(async () => ({ error: null as string | null })),
+  createPlan: vi.fn(),
+  renameSymbol: vi.fn(async () => ({ error: null as string | null })),
   lookupInstrument: vi.fn(),
   registerInstrument: vi.fn(),
 }))
@@ -20,14 +24,7 @@ vi.mock('@/app/actions', () => actions)
 vi.mock('@/app/portfolio/actions', () => ({ searchAmfiSchemes: vi.fn(async () => []) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }) }))
 vi.mock('@/components/UserMenu', () => ({ default: () => <span /> }))
-vi.mock('@/lib/supabase-browser', () => ({
-  getSupabaseBrowser: () => ({
-    from: (table: string) => ({
-      update: () => ({ eq: async () => ({ error: null }) }),
-      delete: () => ({ eq: async (_c: string, id: string) => { deletes.push({ table, id }); return { error: null } } }),
-    }),
-  }),
-}))
+vi.mock('@/lib/supabase-browser', () => ({ getSupabaseBrowser: () => ({}) }))
 
 import PlanClient from '../../app/plan/PlanClient'
 
@@ -48,7 +45,7 @@ const renderPlan = (fy: FiscalYear = FY, rows: StockAllocation[] = ROWS) =>
   render(<PlanClient fiscalYears={[fy]} fy={fy} allocations={rows} activity={ACTIVITY} fyHasTxns={false} />)
 const rowButton = (symbol: string) => screen.getByText(symbol).closest('button') as HTMLButtonElement
 
-beforeEach(() => { deletes.length = 0; localStorage.clear() })
+beforeEach(() => { localStorage.clear() })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 describe('Plan screen', () => {
@@ -98,12 +95,35 @@ describe('Plan screen', () => {
     await user.click(rowButton('GOLDCASE'))
     await user.click(screen.getByText('Remove from Plan'))
     await user.click(screen.getByText('Remove', { selector: 'button' }))
-    await waitFor(() => expect(actions.revalidateAllocations).toHaveBeenCalled())
-    expect(deletes).toEqual([{ table: 'stock_allocations', id: 'd' }])
+    expect(actions.removePlanRow).toHaveBeenCalledWith('d')
     await waitFor(() => expect(screen.queryByText('Remove from Plan')).toBeNull())
     // What the revalidation sends back: the screen holds no copy of the rows.
     rerender(<PlanClient fiscalYears={[FY]} fy={FY} allocations={ROWS.filter(r => r.id !== 'd')} activity={ACTIVITY} fyHasTxns={false} />)
     expect(screen.queryByText('GOLDCASE')).toBeNull()
+  })
+
+  it('a failed Remove keeps the sheet open and says why', async () => {
+    actions.removePlanRow.mockResolvedValueOnce({ error: 'Could not remove' })
+    renderPlan()
+    await user.click(rowButton('GOLDCASE'))
+    await user.click(screen.getByText('Remove from Plan'))
+    await user.click(screen.getByText('Remove', { selector: 'button' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not remove')
+  })
+
+  it('Rename Ticker asks first, renames only on confirm, and shows a refusal', async () => {
+    actions.renameSymbol.mockResolvedValueOnce({ error: 'NEWCO is already in use' })
+    renderPlan()
+    await user.click(rowButton('INFY'))
+    await user.click(screen.getByText('Rename Ticker'))
+    const input = screen.getByDisplayValue('INFY')
+    await user.clear(input)
+    await user.type(input, 'newco{Enter}')
+    expect(screen.getByText('Rename INFY to NEWCO?')).toBeTruthy()
+    expect(actions.renameSymbol).not.toHaveBeenCalled()
+    await user.click(screen.getByText('Rename', { selector: 'button' }))
+    expect(actions.renameSymbol).toHaveBeenCalledWith('INFY', 'NEWCO')
+    expect((await screen.findByRole('alert')).textContent).toBe('NEWCO is already in use')
   })
 
   it('Save on a row sheet saves the share through savePlan, the pool unchanged', async () => {

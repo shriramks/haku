@@ -10,19 +10,20 @@ import { validateChanges, type PlanChanges } from '@/lib/plan-save'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
 import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
 import { isValidYahooSymbol } from '@/lib/instrument'
+import { isGoldEtfSymbol, PPF_SYMBOL, GOLD_SYMBOL } from '@/lib/sleeves'
 import { tradeFxRate } from '@/lib/trade-fx'
 import { isValidStockSymbol } from '@/lib/stock-master'
 import { deriveBandInputs, isIndexCategory } from '@/lib/band-calculator'
 import { buildFinancialsEditFields, type FinancialsEdit } from '@/lib/band-generate'
+import { ALL_CATEGORIES, type StockCategory } from '@/lib/types'
 import type { Transaction, DividendTransaction, BuyBandSnapshot, BuyBand, BuyTranche, FiscalYear } from '@/lib/types'
 
 export async function revalidateFiscalYears() {
   expireTag('fiscal_years')
 }
 
-/** stock_allocations is uncached server-side and written from the browser (PlanClient),
- * so there's no tag to bust — but the client router cache (staleTimes) would otherwise
- * serve the old Allocation/Bands pages for up to 30s. revalidatePath purges it. */
+/** stock_allocations is uncached server-side, so there's no tag to bust — but the client router cache (staleTimes)
+ * would otherwise serve the old Allocation/Bands pages for up to 30s. revalidatePath purges it. */
 export async function revalidateAllocations() {
   revalidatePath('/', 'layout')
 }
@@ -400,37 +401,131 @@ export async function importStockTransactions(
   return { error: null }
 }
 
-/** Copies a plan from one FY into another (used by Copy plan): its rows, and its sleeve split. */
-export async function copyAllocations(fromFyId: string, toFyId: string): Promise<void> {
+// ── Plan writes ──────────────────────────────────────────────────────────────
+// A row that was not written is an error, never a silent success.
+
+const planChanged = () => revalidatePath('/', 'layout')
+
+export async function updatePlanRowCategory(id: string, category: StockCategory): Promise<{ error: string | null }> {
   const userId = await getUserId()
-  if (!userId) return
+  if (!userId) return { error: 'Not signed in' }
+  if (!ALL_CATEGORIES.includes(category)) return { error: 'Could not save' }
+  const { data, error } = await createSupabaseServiceClient()
+    .from('stock_allocations').update({ category }).eq('id', id).eq('user_id', userId).select('id').single()
+  if (error || !data) return { error: 'Could not save' }
+  planChanged()
+  return { error: null }
+}
+
+export async function removePlanRow(id: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const { error } = await createSupabaseServiceClient()
+    .from('stock_allocations').delete().eq('id', id).eq('user_id', userId)
+  if (error) return { error: 'Could not remove' }
+  planChanged()
+  return { error: null }
+}
+
+export async function clearPlanRows(fyId: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const { error } = await createSupabaseServiceClient()
+    .from('stock_allocations').delete().eq('fy_id', fyId).eq('user_id', userId)
+  if (error) return { error: 'Could not remove' }
+  planChanged()
+  return { error: null }
+}
+
+const FY_COLUMNS = 'id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct'
+
+/** Writes another FY's rows and sleeve split into `toFy`, which keeps its budget: one `save_plan` transaction. */
+async function copyPlanRows(userId: string, fromFyId: string, toFy: { id: string; total_budget_inr: number }): Promise<string | null> {
   const sb = createSupabaseServiceClient()
-  const [{ data: source }, { data: fromFY }] = await Promise.all([
-    sb.from('stock_allocations')
-      .select('symbol, exchange, kind, allocation_pct, category')
-      .eq('user_id', userId)
-      .eq('fy_id', fromFyId),
-    sb.from('fiscal_years')
-      .select('equity_pct, debt_pct, gold_pct')
-      .eq('user_id', userId)
-      .eq('id', fromFyId)
-      .single(),
+  const [rows, from] = await Promise.all([
+    sb.from('stock_allocations').select('symbol, exchange, kind, allocation_pct, category').eq('user_id', userId).eq('fy_id', fromFyId),
+    sb.from('fiscal_years').select('equity_pct, debt_pct, gold_pct').eq('user_id', userId).eq('id', fromFyId).single(),
   ])
-  if (!source?.length) return
-  const split = {
-    equity_pct: Number(fromFY?.equity_pct ?? 100),
-    debt_pct: Number(fromFY?.debt_pct ?? 0),
-    gold_pct: Number(fromFY?.gold_pct ?? 0),
-  }
-  await Promise.all([
-    sb.from('stock_allocations')
-      .insert(source.map(a => ({
-        fy_id: toFyId, user_id: userId,
-        symbol: a.symbol, exchange: a.exchange, kind: a.kind,
-        allocation_pct: a.allocation_pct, category: a.category,
-      }))),
-    sb.from('fiscal_years').update(split).eq('user_id', userId).eq('id', toFyId),
-  ])
+  if (rows.error || from.error || !from.data) return 'Could not copy the plan'
+  if (!rows.data?.length) return null
+  const { error } = await sb.rpc('save_plan', {
+    p_user_id: userId,
+    p_fy_id: toFy.id,
+    p_budget: toFy.total_budget_inr,
+    p_equity: Number(from.data.equity_pct),
+    p_debt: Number(from.data.debt_pct),
+    p_gold: Number(from.data.gold_pct),
+    p_updates: [],
+    p_adds: rows.data.map(r => ({ symbol: r.symbol, exchange: r.exchange, kind: r.kind, category: r.category, pct: Number(r.allocation_pct) })),
+  })
+  return error ? 'Could not copy the plan' : null
+}
+
+/** Copy plan: another FY's rows and split into an empty one. */
+export async function copyAllocations(fromFyId: string, toFyId: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const { data: toFy, error } = await createSupabaseServiceClient()
+    .from('fiscal_years').select('id, total_budget_inr').eq('user_id', userId).eq('id', toFyId).single()
+  if (error || !toFy) return { error: 'Could not copy the plan' }
+  const failed = await copyPlanRows(userId, fromFyId, { id: toFy.id, total_budget_inr: Number(toFy.total_budget_inr) })
+  if (failed) return { error: failed }
   expireTag('fiscal_years')
-  revalidatePath('/', 'layout')
+  planChanged()
+  return { error: null }
+}
+
+/**
+ * New Plan: the FY starting April `year`, with another FY's rows if asked. If the copy fails the new FY is removed,
+ * so a plan is never left half-made. A year that already exists is returned as it is.
+ */
+export async function createPlan(
+  { year, budget, copyFromId }: { year: number; budget: number; copyFromId: string | null },
+): Promise<{ fy: FiscalYear; error: null } | { fy: null; error: string }> {
+  const userId = await getUserId()
+  if (!userId) return { fy: null, error: 'Not signed in' }
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return { fy: null, error: 'Select a fiscal year' }
+  if (!positive(budget)) return { fy: null, error: 'Enter a valid budget' }
+  const failed = { fy: null, error: 'Failed to create plan' }
+  const label = `FY${String(year).slice(-2)}`
+  const sb = createSupabaseServiceClient()
+  const found = await sb.from('fiscal_years').select(FY_COLUMNS).eq('user_id', userId).eq('label', label).maybeSingle()
+  if (found.error) return failed
+  let fy = found.data
+  if (!fy) {
+    const created = await sb.from('fiscal_years')
+      .insert({ user_id: userId, label, start_date: `${year}-04-01`, end_date: `${year + 1}-03-31`, total_budget_inr: budget })
+      .select(FY_COLUMNS).single()
+    if (created.error || !created.data) return failed
+    fy = created.data
+    if (copyFromId && await copyPlanRows(userId, copyFromId, { id: fy.id, total_budget_inr: budget })) {
+      const undone = await sb.from('fiscal_years').delete().eq('user_id', userId).eq('id', fy.id)
+      expireTag('fiscal_years')
+      return { fy: null, error: undone.error ? `${label} was created without its rows` : 'Failed to create plan' }
+    }
+  }
+  expireTag('fiscal_years')
+  planChanged()
+  return { fy: { ...fy, carryover_inr: 0 } as FiscalYear, error: null }
+}
+
+/**
+ * Rename Ticker: everything the user holds under `from` (every year's plan rows, trades, bands, buy levels,
+ * snapshots, investability, dividends) moves to `to` in one database transaction (`rename_symbol`).
+ */
+export async function renameSymbol(from: string, to: string): Promise<{ error: string | null }> {
+  const userId = await getUserId()
+  if (!userId) return { error: 'Not signed in' }
+  const sym = to.trim().toUpperCase()
+  if (!isValidStockSymbol(sym) || isGoldEtfSymbol(sym) || sym === PPF_SYMBOL || sym === GOLD_SYMBOL.sgb) return { error: 'Invalid symbol' }
+  // The new symbol needs a master row to be priced; only a quoting NSE listing gets one.
+  const master = await ensureStocks([sym], {}, userId)
+  if (!master) return { error: 'Could not rename' }
+  if (!master[sym]) return { error: `No NSE quote for ${sym}` }
+  if (master[sym].exchange !== 'NSE') return { error: `${sym} is not an NSE listing` }
+  const { error } = await createSupabaseServiceClient().rpc('rename_symbol', { p_user_id: userId, p_from: from, p_to: sym })
+  if (error) return { error: error.message === 'SYMBOL_IN_USE' ? `${sym} is already in use` : 'Could not rename' }
+  for (const tag of ['transactions', 'buy_bands', 'buy_tranches', 'buy_band_snapshots', 'dividend_transactions']) expireTag(tag)
+  planChanged()
+  return { error: null }
 }
