@@ -10,7 +10,7 @@ Personal finance app for Indian investors. Tracks stock allocation (FY-budgeted,
 
 | File | What it covers |
 |------|----------------|
-| `docs/app-spec.md` | Screen-by-screen IA, vocabulary, investment math (spent vs currentCost, carryover) |
+| `docs/app-spec.md` | Screen-by-screen IA, vocabulary, investment math (Left vs currentCost, carryover) |
 | `docs/design.md` | All UI/design rules — typography, colour, spacing, components, platform |
 | `docs/architecture.md` | Data model, Supabase schema, server/client split |
 | `docs/valuation-playbook.md` | Band calculation methodology, PE multiples by category |
