@@ -1,6 +1,7 @@
 'use server'
 
-import { revalidatePath, revalidateTag } from 'next/cache'
+import { revalidatePath } from 'next/cache'
+import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { getUserId, getMFFunds, getMFTransactions, getSGBTransactions, getPPFTransactions, getEPFTransactions, getFxRates } from '@/lib/data'
 import { rateOnOrBefore } from '@/lib/fx'
@@ -45,7 +46,7 @@ export async function upsertMFund(schemeCode: string, schemeName: string, scheme
     .single()
 
   if (error) return { error: error.message }
-  revalidateTag('mf_funds', {})
+  expireTag('mf_funds')
   return { fundId: data.id }
 }
 
@@ -78,14 +79,14 @@ export async function addMFTransaction(
   })
 
   if (error) return { error: error.message }
-  revalidateTag('mf_transactions', {})
+  expireTag('mf_transactions')
   revalidatePath('/portfolio')
   return { ok: true }
 }
 
 /** Called right after a client-side edit/delete of an mf_transactions row (TransactionsClient.tsx) — that write bypasses this file's server actions, so the mf_transactions cache tag needs an explicit bust. */
 export async function revalidateMFTransactions() {
-  revalidateTag('mf_transactions', {})
+  expireTag('mf_transactions')
 }
 
 // ── Gold (SGB / Physical) ─────────────────────────────────────────────────
@@ -116,14 +117,14 @@ export async function addGoldTransaction(
   })
 
   if (error) return { error: error.message }
-  revalidateTag('sgb_transactions', {})
+  expireTag('sgb_transactions')
   revalidatePath('/portfolio')
   return { ok: true }
 }
 
 /** Called right after a client-side edit/delete of an sgb_transactions row (TransactionsClient.tsx). */
 export async function revalidateSGBTransactions() {
-  revalidateTag('sgb_transactions', {})
+  expireTag('sgb_transactions')
 }
 
 // ── PPF ───────────────────────────────────────────────────────────────────────
@@ -142,7 +143,7 @@ export async function addPPFTransaction(
   })
 
   if (error) return { error: error.message }
-  revalidateTag('ppf_transactions', {})
+  expireTag('ppf_transactions')
   revalidatePath('/portfolio')
   return { ok: true }
 }
@@ -153,7 +154,7 @@ export async function addPPFTransaction(
  * and XIRR are computed server-side (#125) — the client only patches the list rows itself.
  */
 export async function revalidatePPFTransactions() {
-  revalidateTag('ppf_transactions', {})
+  expireTag('ppf_transactions')
   revalidatePath('/portfolio')
 }
 
@@ -175,14 +176,14 @@ export async function addEPFTransaction(
   })
 
   if (error) return { error: error.message }
-  revalidateTag('epf_transactions', {})
+  expireTag('epf_transactions')
   revalidatePath('/portfolio')
   return { ok: true }
 }
 
 /** Same as revalidatePPFTransactions, for epf_transactions. */
 export async function revalidateEPFTransactions() {
-  revalidateTag('epf_transactions', {})
+  expireTag('epf_transactions')
   revalidatePath('/portfolio')
 }
 
@@ -197,7 +198,7 @@ export async function setPPFBalanceOverride(balance: number, asOfDate: string) {
              { onConflict: 'user_id' })
 
   if (error) return { error: error.message }
-  revalidateTag('ppf_balance_override', {})
+  expireTag('ppf_balance_override')
   revalidatePath('/portfolio')
   return { ok: true }
 }

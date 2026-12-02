@@ -1,5 +1,6 @@
 'use server'
-import { revalidatePath, revalidateTag } from 'next/cache'
+import { revalidatePath } from 'next/cache'
+import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { getUserId, getPlanAllocations, getTransactions, getGoldEtfTransactions, getFYActivity, getFYPPFDeposits, getFYFundActivity, getFYGoldActivity, getLatestSnapshot } from '@/lib/data'
 import { fyIdForDate, fiscalQuarterLabel } from '@/lib/fy-utils'
@@ -16,7 +17,7 @@ import { buildFinancialsEditFields, type FinancialsEdit } from '@/lib/band-gener
 import type { StockAllocation, Transaction, FYTxn, DividendTransaction, BuyBandSnapshot, BuyBand, FiscalYear } from '@/lib/types'
 
 export async function revalidateFiscalYears() {
-  revalidateTag('fiscal_years', {})
+  expireTag('fiscal_years')
 }
 
 /** stock_allocations is uncached server-side and written from the browser (PlanClient),
@@ -47,13 +48,13 @@ export async function savePlan(changes: PlanChanges): Promise<{ rows: StockAlloc
     p_adds: changes.adds,
   })
   if (error) return { error: error.code === '23505' ? 'That instrument is already in the plan' : error.message }
-  revalidateTag('fiscal_years', {})
+  expireTag('fiscal_years')
   revalidatePath('/', 'layout')
   return { rows: await getPlanAllocations(changes.fyId) }
 }
 
 export async function revalidateBuyBands() {
-  revalidateTag('buy_bands', {})
+  expireTag('buy_bands')
 }
 
 /** Bands "Refresh CMP": fetches the symbols' latest prices server-side and saves them to
@@ -129,7 +130,7 @@ export async function registerInstrument(
 }
 
 export async function revalidateBuyTranches() {
-  revalidateTag('buy_tranches', {})
+  expireTag('buy_tranches')
 }
 
 /** Fetch allocations for a FY — used by PlanClient on FY switch */
@@ -189,7 +190,7 @@ export async function saveDividends(
       rows.map(r => ({ ...r, user_id: userId })),
       { onConflict: 'user_id,symbol,ex_date' }
     )
-  revalidateTag('dividend_transactions', {})
+  expireTag('dividend_transactions')
 }
 
 type SnapFields = Pick<BuyBandSnapshot, 'pat_now' | 'pat_3yr_ago' | 'op_profit_cr' | 'revenue_cr' | 'g_computed' | 'op_margin'>
@@ -209,7 +210,7 @@ export async function saveSnapshotIfChanged(
   await createSupabaseServiceClient()
     .from('buy_band_snapshots')
     .insert({ ...snap, user_id: userId, symbol, label })
-  revalidateTag('buy_band_snapshots', {})
+  expireTag('buy_band_snapshots')
 }
 
 /**
@@ -240,7 +241,7 @@ export async function saveBandFinancials(
     .single()
   if (error || !data) return { band: null, error: error?.message ?? 'Save returned no data' }
 
-  revalidateTag('buy_bands', {})
+  expireTag('buy_bands')
 
   if (edit.kind === 'equity') {
     const { snapshot } = deriveBandInputs(alloc.category, edit)
@@ -305,7 +306,7 @@ export async function addStockTransaction(
     user_id: userId, fy_id: fyId,
   })
   if (error) return { fyId, error: error.message }
-  revalidateTag('transactions', {})
+  expireTag('transactions')
   return { fyId, error: null }
 }
 
@@ -330,7 +331,7 @@ export async function updateStockTransaction(
     .eq('id', id)
     .eq('user_id', userId)
   if (error) return { fyId, error: error.message }
-  revalidateTag('transactions', {})
+  expireTag('transactions')
   return { fyId, error: null }
 }
 
@@ -343,7 +344,7 @@ export async function deleteStockTransaction(id: string): Promise<{ error: strin
     .eq('id', id)
     .eq('user_id', userId)
   if (error) return { error: error.message }
-  revalidateTag('transactions', {})
+  expireTag('transactions')
   return { error: null }
 }
 
@@ -394,7 +395,7 @@ export async function importStockTransactions(
     const { error } = await svc.from('transactions').insert(inserts.slice(i, i + CHUNK))
     if (error) return { error: error.message }
   }
-  revalidateTag('transactions', {})
+  expireTag('transactions')
 
   return { error: null }
 }
@@ -437,7 +438,7 @@ export async function copyAllocations(fromFyId: string, toFyId: string): Promise
       .select(),
     sb.from('fiscal_years').update(split).eq('user_id', userId).eq('id', toFyId),
   ])
-  revalidateTag('fiscal_years', {})
+  expireTag('fiscal_years')
   revalidatePath('/', 'layout')
   const stocks = await getStocks((inserted ?? []).filter(a => a.kind === 'stock').map(a => a.symbol))
   const rows = (inserted ?? [])

@@ -54,7 +54,7 @@ describe('POST /api/bands/generate/[symbol] — gold ETF', () => {
       index_level: 26_100, gold_per_gram: 9_000, trend_ma200w: 100,
     })
     expect(generateTranchesForSymbol).toHaveBeenCalledWith(expect.anything(), 'u1', 'GOLDCASE', 'fy1')
-    expect(revalidateTag).toHaveBeenCalledWith('buy_bands', {})
+    expect(revalidateTag).toHaveBeenCalledWith('buy_bands', { expire: 0 })
     const json = await res.json()
     expect(json.band.symbol).toBe('GOLDCASE')
     expect(json.tranches).toEqual([{ price: 20 }])

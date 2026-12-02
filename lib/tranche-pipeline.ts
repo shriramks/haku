@@ -4,7 +4,7 @@
 // staged-deep cap, 52-week floor, weighted amounts, anchor pinning — runs
 // identically for both entry points; never re-implement a subset at a call site.
 
-import { revalidateTag } from 'next/cache'
+import { expireTag } from './expire-tag'
 import { rowBudget, sleeveBudget } from './sleeves'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -253,7 +253,7 @@ export async function generateTranchesForSymbol(
 
   if (error) return { ok: false, status: 500, error: error.message }
 
-  revalidateTag('buy_tranches', {})
+  expireTag('buy_tranches')
 
   // Reachability warning: flag if >50% of tranches are >15% below CMP
   const farCount = liveCmp

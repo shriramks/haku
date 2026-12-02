@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { revalidateTag } from 'next/cache'
+import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { calculateBands, checkBandReadiness, deriveBandInputs, getCostOfEquity, isIndexCategory } from '@/lib/band-calculator'
 import { fetchScreenerData } from '@/lib/screener'
@@ -51,7 +51,7 @@ async function runFinancials(c: Ctx) {
     .single()
   if (error) return fail(error.message, 500)
 
-  revalidateTag('buy_bands', {})
+  expireTag('buy_bands')
 
   const { g, snapshot } = deriveBandInputs(c.category, data)
   if (snapshot) await saveSnapshotIfChanged(c.symbol, snapshot, fiscalQuarterLabel(new Date()))
@@ -117,7 +117,7 @@ async function runBands(c: Ctx, fyId: string | null, refetch: boolean) {
     if (gen.ok && !gen.blocked) generatedTranches = gen.tranches
   }
 
-  revalidateTag('buy_bands', {})
+  expireTag('buy_bands')
 
   const asOf = existingBand?.notes ?? ''
   return NextResponse.json({
@@ -164,7 +164,7 @@ async function runGoldBands(c: Pick<Ctx, 'supabase' | 'userId' | 'symbol'>, fyId
     if (gen.ok && !gen.blocked) generatedTranches = gen.tranches
   }
 
-  revalidateTag('buy_bands', {})
+  expireTag('buy_bands')
   return NextResponse.json({ symbol: c.symbol, mode: 'bands' as const, band: newBand, result: computed.bands, tranches: generatedTranches })
 }
 

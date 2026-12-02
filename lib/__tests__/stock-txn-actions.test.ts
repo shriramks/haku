@@ -51,7 +51,7 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({
       symbol: 'VUAA', exchange: 'LSE', fx_rate: 104.47, user_id: 'user-1', fy_id: 'fy-1',
     }))
-    expect(revalidateTag).toHaveBeenCalledWith('transactions', {})
+    expect(revalidateTag).toHaveBeenCalledWith('transactions', { expire: 0 })
   })
 
   it('add: a USD trade without a rate is rejected and writes nothing', async () => {
@@ -79,7 +79,7 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     const res = await updateStockTransaction('t1', { quantity: 10, price: 100, trade_date: '2026-10-09', fx_rate: 105 })
     expect(res.error).toBeNull()
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ quantity: 10, price: 100, fx_rate: 105, fy_id: 'fy-1' }))
-    expect(revalidateTag).toHaveBeenCalledWith('transactions', {})
+    expect(revalidateTag).toHaveBeenCalledWith('transactions', { expire: 0 })
   })
 
   it('update: an INR row stays at rate 1', async () => {

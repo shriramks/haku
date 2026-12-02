@@ -21,15 +21,15 @@ import { inrPerUnit } from './trade-fx'
 //
 // Caching policy:
 //   getFiscalYears  : the FY rows 1 hour (change only when a plan is created / edited); carryover is added per request
-//   getBuyBands     : 5 min    — on-demand revalidated via revalidateTag('buy_bands') on generate
-//   getBuyTranches  : 2 min    — on-demand revalidated via revalidateTag('buy_tranches') on generate
+//   getBuyBands     : 5 min    — on-demand revalidated via expireTag('buy_bands') on generate
+//   getBuyTranches  : 2 min    — on-demand revalidated via expireTag('buy_tranches') on generate
 //   getTransactions / getTransactionsBySymbol : 1 hour — all writes go through
-//     server actions in app/actions.ts which revalidateTag('transactions')
+//     server actions in app/actions.ts which expireTag('transactions')
 //   getMFFunds / getMFTransactions : 1 hour — writes go through app/portfolio/actions.ts
-//     (revalidateTag('mf_funds' / 'mf_transactions')); the client-side edit/delete paths in
+//     (expireTag('mf_funds' / 'mf_transactions')); the client-side edit/delete paths in
 //     TransactionsClient.tsx call revalidateMFTransactions() right after writing, PlanClient-style
 //   getSGBTransactions / getPPFTransactions / getPPFOverride / getEPFTransactions : 1 hour —
-//     same pattern as MF: writes go through app/portfolio/actions.ts (revalidateTag), and
+//     same pattern as MF: writes go through app/portfolio/actions.ts (expireTag), and
 //     TransactionsClient.tsx's client-side edit/delete paths call the matching revalidate*() action
 //   getFxRates / getUsdInrRate : no cache on purpose (fx_rates is written by the Prices refresh route)
 //   getMFNavs / getStockPrices / getGoldPrice : no cache on purpose — a Prices-button refresh must show on the next render
