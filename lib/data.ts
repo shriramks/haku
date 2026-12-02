@@ -9,7 +9,8 @@ import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOv
 import { USDINR_PRICE_KEY, type FxRate } from './fx'
 import { getStocks } from './stock-master'
 import { spentBySymbol } from './compute'
-import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST, isGoldEtfSymbol, GOLD_BAND_SYMBOL } from './sleeves'
+import { ppfDeposited, fundInvestedByScheme, goldInvestedByInstrument, PPF_SYMBOL, GOLD_ETF_SYMBOLS, GOLD_ETF_IN_LIST } from './sleeves'
+import { stockPlanRows } from './plan-rows'
 import { fundDisplayName } from './fund-name'
 import { inrPerUnit } from './trade-fx'
 
@@ -71,19 +72,14 @@ export const getFiscalYears = cachedUserScoped(
 )
 
 /**
- * A FY's STOCK allocations, largest first, plus the gold ETF row (GOLDCASE, #199) — it has bands, buy levels and a
- * price like a stock. Stock features (Bands, Stock Detail, tranches, prices) read this, so a PPF, fund or SGB row can
- * never reach them; the screens that show every row ask for `getPlanRows` explicitly.
+ * A FY's stock-priced allocations (`stockPlanRows`), largest first — what Bands and Stock Detail list.
+ * The screens that show every row ask for `getPlanRows` explicitly.
  */
 export const getAllocations = userScoped(
   [],
   async (userId: string, fyId: string): Promise<StockAllocation[]> => {
-    const { data } = await createSupabaseServiceClient()
-      .from('stock_allocations')
-      .select('id, fy_id, symbol, exchange, kind, allocation_pct, category')
-      .eq('user_id', userId)
+    const { data } = await stockPlanRows(createSupabaseServiceClient(), userId, 'id, fy_id, symbol, exchange, kind, allocation_pct, category')
       .eq('fy_id', fyId)
-      .or(`kind.eq.stock,and(kind.eq.gold,symbol.eq.${GOLD_BAND_SYMBOL})`)
       .order('allocation_pct', { ascending: false })
     return data ?? []
   }
@@ -221,33 +217,15 @@ export const getTransactionsBySymbol = cachedUserScoped(
   }
 )
 
-export const getSymbolAllocations = userScoped(
-  [],
-  async (userId: string, symbol: string): Promise<StockAllocation[]> => {
-    const { data } = await createSupabaseServiceClient()
-      .from('stock_allocations')
-      .select('id, fy_id, symbol, exchange, kind, allocation_pct, category')
-      .eq('user_id', userId)
-      .eq('symbol', symbol)
-      .order('fy_id', { ascending: true })
-    return data ?? []
-  }
-)
-
-/** Every stock symbol (`kind = 'stock'` only — never MF, PPF or gold plan rows) ever given an allocation, across all fiscal years — the Add-transaction
+/** Every stock-priced symbol (`stockPlanRows`) ever given an allocation, across all fiscal years — the Add-transaction
  * picker's stock chips (root layout → BottomNav → AddTxnModal, and the /add shortcut page).
  * Not scoped to current holdings: a symbol stays listed until removed from whichever FY plan
  * it was added to, even if fully sold. */
 export const getAllStockSymbols = userScoped(
   [],
   async (userId: string): Promise<string[]> => {
-    const { data } = await createSupabaseServiceClient()
-      .from('stock_allocations')
-      .select('symbol, kind')
-      .eq('user_id', userId)
-      .in('kind', ['stock', 'gold'])
-    // A gold row is bought like a stock only when it is a listed gold ETF (SGB is added on the Gold tab).
-    return [...new Set((data ?? []).filter(a => a.kind === 'stock' || isGoldEtfSymbol(a.symbol)).map(a => a.symbol))].sort()
+    const { data } = await stockPlanRows(createSupabaseServiceClient(), userId, 'symbol')
+    return [...new Set((data ?? []).map(a => a.symbol as string))].sort()
   }
 )
 

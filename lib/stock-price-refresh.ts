@@ -7,7 +7,7 @@ import { getStockPrices, getUserId } from './data'
 import { fetchCmpBatch, type CmpQuoteBatch } from './market-data'
 import { ensureStocks } from './stock-master'
 import { buildPriceUpdate } from './stock-prices'
-import { GOLD_BAND_SYMBOL } from './sleeves'
+import { stockPlanRows } from './plan-rows'
 
 export type RefreshedStockPrices = Pick<CmpQuoteBatch, 'prices' | 'week52'>
 
@@ -19,12 +19,13 @@ export async function refreshStockPrices(symbols: string[]): Promise<RefreshedSt
   if (requested.length === 0) return { prices: {}, week52: {} }
 
   const service = createSupabaseServiceClient()
-  const ownedIn = (table: 'transactions' | 'buy_bands' | 'stock_allocations') => {
-    const q = service.from(table).select('symbol').eq('user_id', userId).in('symbol', requested)
-    // a PPF / fund / SGB plan row is not a priceable stock; the gold ETF's plan row is
-    return table === 'stock_allocations' ? q.or(`kind.eq.stock,and(kind.eq.gold,symbol.eq.${GOLD_BAND_SYMBOL})`) : q
-  }
-  const results = await Promise.all([ownedIn('transactions'), ownedIn('buy_bands'), ownedIn('stock_allocations')])
+  const ownedIn = (table: 'transactions' | 'buy_bands') =>
+    service.from(table).select('symbol').eq('user_id', userId).in('symbol', requested)
+  const results = await Promise.all([
+    ownedIn('transactions'),
+    ownedIn('buy_bands'),
+    stockPlanRows(service, userId, 'symbol').in('symbol', requested),   // a PPF / fund / SGB plan row is not priceable
+  ])
   if (results.some(r => r.error)) return null
   const owned = new Set(results.flatMap(r => (r.data ?? []).map(row => row.symbol as string)))
   const allowed = requested.filter(s => owned.has(s))

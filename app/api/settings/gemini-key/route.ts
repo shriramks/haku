@@ -61,12 +61,13 @@ export async function POST(req: NextRequest) {
     if (riskFreeChanged) {
       const { data: allocations } = await supabase
         .from('stock_allocations')
-        .select('symbol, category, kind')
+        .select('symbol, category')
         .eq('user_id', user.id)
+        .eq('kind', 'stock')   // only a stock has a PE band that depends on the risk-free rate
 
       const nonIndexSymbols = Array.from(new Set(
         (allocations ?? [])
-          .filter((row: { category: string; kind: string }) => row.kind === 'stock' && !isIndexCategory(row.category))
+          .filter((row: { category: string }) => !isIndexCategory(row.category))
           .map((row: { symbol: string }) => row.symbol)
       ))
 

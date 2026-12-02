@@ -30,6 +30,17 @@ describe('POST /api/settings/gemini-key — risk_free flow', () => {
       in: vi.fn().mockResolvedValue({ error: null }),
     })
 
+    const allocKindEq = vi.fn().mockResolvedValue({
+      data: [
+        { symbol: 'CAMS', category: 'Cap-Light Infra' },
+        { symbol: 'NIFTYBEES', category: 'Nifty 50 Index' },
+        { symbol: 'ITC', category: 'Tobacco Corp' },
+        { symbol: 'JUNIORBEES', category: 'Nifty Next 50 Index' },
+        { symbol: 'CAMS', category: 'Cap-Light Infra' },
+      ],
+      error: null,
+    })
+
     const supabase = {
       auth: {
         getUser: vi.fn().mockResolvedValue({
@@ -45,21 +56,7 @@ describe('POST /api/settings/gemini-key — risk_free flow', () => {
         }
 
         if (table === 'stock_allocations') {
-          return {
-            select: vi.fn(() => ({
-              eq: vi.fn().mockResolvedValue({
-                data: [
-                  { symbol: 'CAMS', category: 'Cap-Light Infra', kind: 'stock' },
-                  { symbol: 'NIFTYBEES', category: 'Nifty 50 Index', kind: 'stock' },
-                  { symbol: 'ITC', category: 'Tobacco Corp', kind: 'stock' },
-                  { symbol: 'JUNIORBEES', category: 'Nifty Next 50 Index', kind: 'stock' },
-                  { symbol: 'CAMS', category: 'Cap-Light Infra', kind: 'stock' },
-                  { symbol: 'PPF', category: '', kind: 'ppf' },
-                ],
-                error: null,
-              }),
-            })),
-          }
+          return { select: vi.fn(() => ({ eq: vi.fn(() => ({ eq: allocKindEq })) })) }
         }
 
         if (table === 'buy_bands') {
@@ -86,7 +83,7 @@ describe('POST /api/settings/gemini-key — risk_free flow', () => {
 
     expect(res.status).toBe(200)
     expect(body).toEqual({ success: true, riskFree: 0.08 })
-    expect(supabase.from).toHaveBeenCalledWith('stock_allocations')
+    expect(allocKindEq).toHaveBeenCalledWith('kind', 'stock')
     expect(supabase.from).toHaveBeenCalledWith('buy_bands')
     expect(updateEq).toHaveBeenCalledWith('user_id', 'user-1')
     expect(updateEq.mock.results[0]?.value.in).toHaveBeenCalledWith('symbol', ['CAMS', 'ITC'])

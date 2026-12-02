@@ -22,17 +22,15 @@ function setup(ownedByTable: Record<string, string[]> = {}, upsertError: { messa
   createSupabaseServiceClient.mockReturnValue({
     from: vi.fn((table: string) => ({
       upsert,
-      select: () => ({
-        eq: () => ({
-          in: () => {
-            const result = { data: (ownedByTable[table] ?? []).map(symbol => ({ symbol })), error: null }
-            // awaitable as is, and also chainable with the plan table's kind filter
-            return Object.assign(Promise.resolve(result), {
-              or: (expr: string) => { if (expr.includes('kind.eq.stock')) { kindFilters.push(table); filterExprs.push(expr) } return Promise.resolve(result) },
-            })
-          },
-        }),
-      }),
+      select: () => {
+        const result = { data: (ownedByTable[table] ?? []).map(symbol => ({ symbol })), error: null }
+        const query = {
+          eq: () => query,
+          or: (expr: string) => { if (expr.includes('kind.eq.stock')) { kindFilters.push(table); filterExprs.push(expr) } return query },
+          in: () => Promise.resolve(result),
+        }
+        return query
+      },
     })),
   })
   return { upsert, kindFilters, filterExprs }
