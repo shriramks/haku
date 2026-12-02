@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { getUserId, getPlanAllocations, getTransactions, getGoldEtfTransactions, getFYActivity, getFYPPFDeposits, getFYFundActivity, getFYGoldActivity, getLatestSnapshot } from '@/lib/data'
-import { fyIdForDate, fiscalQuarterLabel } from '@/lib/fy-utils'
+import { fiscalQuarterLabel } from '@/lib/fy-utils'
 import { refreshStockPrices as refreshStockPricesImpl, type RefreshedStockPrices } from '@/lib/stock-price-refresh'
 import { mergeByRecency, type RowActivity } from '@/lib/compute'
 import { validateChanges, type PlanChanges } from '@/lib/plan-save'
@@ -143,16 +143,10 @@ export async function getActivityForFY(fyId: string): Promise<Record<string, Row
   return getFYActivity(fyId)
 }
 
-/** Returns true if the FY has any transactions — used to decide delete vs reset */
+/** Returns true if any stock or gold ETF trade is dated in the FY — used to decide delete vs reset */
 export async function checkFYHasTxns(fyId: string): Promise<boolean> {
-  const userId = await getUserId()
-  if (!userId) return false
-  const { count } = await createSupabaseServiceClient()
-    .from('transactions')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .eq('fy_id', fyId)
-  return (count ?? 0) > 0
+  const [stocks, etfs] = await Promise.all([getTransactions(fyId), getGoldEtfTransactions(fyId)])
+  return stocks.length + etfs.length > 0
 }
 
 /** Fetches all stock transactions (all FYs) — used by TransactionsClient to expand history beyond the initial current-FY slice. Hits the unstable_cache so it's fast when warm. */
@@ -282,57 +276,55 @@ function tradeFieldError(t: { trade_date: unknown; quantity: unknown; price: unk
   return null
 }
 
-/** Inserts a stock transaction; fy_id derived from trade_date. */
+/** Inserts a stock transaction. */
 export async function addStockTransaction(
   input: StockTxnInput
-): Promise<{ fyId: string | null; error: string | null }> {
+): Promise<{ error: string | null }> {
   const userId = await getUserId()
-  if (!userId) return { fyId: null, error: 'Not signed in' }
-  if (!isValidStockSymbol(input.symbol)) return { fyId: null, error: 'Invalid symbol' }
-  if (input.trade_type !== 'buy' && input.trade_type !== 'sell') return { fyId: null, error: 'Invalid trade type' }
+  if (!userId) return { error: 'Not signed in' }
+  if (!isValidStockSymbol(input.symbol)) return { error: 'Invalid symbol' }
+  if (input.trade_type !== 'buy' && input.trade_type !== 'sell') return { error: 'Invalid trade type' }
   const fieldError = tradeFieldError(input)
-  if (fieldError) return { fyId: null, error: fieldError }
+  if (fieldError) return { error: fieldError }
   const svc = createSupabaseServiceClient()
   // The instrument master is kept in step with what is traded, so the price pull can resolve the symbol.
   const master = await ensureStocks([input.symbol], {}, userId)
-  if (!master) return { fyId: null, error: 'Could not save the instrument' }
+  if (!master) return { error: 'Could not save the instrument' }
   const fxRate = tradeFxRate(master[input.symbol], input.fx_rate)
-  if (fxRate === null) return { fyId: null, error: 'Enter the rate' }
-  const fyId = await fyIdForDate(svc, input.trade_date, userId)
+  if (fxRate === null) return { error: 'Enter the rate' }
   const { error } = await svc.from('transactions').insert({
     symbol: input.symbol, exchange: master[input.symbol]?.exchange ?? 'NSE',
     trade_date: input.trade_date, trade_type: input.trade_type,
     quantity: input.quantity, price: input.price, fx_rate: fxRate,
-    user_id: userId, fy_id: fyId,
+    user_id: userId,
   })
-  if (error) return { fyId, error: error.message }
+  if (error) return { error: error.message }
   expireTag('transactions')
-  return { fyId, error: null }
+  return { error: null }
 }
 
-/** Updates qty/price/date of a stock transaction; fy_id re-derived from the new date. */
+/** Updates qty/price/date of a stock transaction. */
 export async function updateStockTransaction(
   id: string,
   patch: { quantity: number; price: number; trade_date: string; fx_rate?: number }
-): Promise<{ fyId: string | null; error: string | null }> {
+): Promise<{ error: string | null }> {
   const userId = await getUserId()
-  if (!userId) return { fyId: null, error: 'Not signed in' }
+  if (!userId) return { error: 'Not signed in' }
   const fieldError = tradeFieldError(patch)
-  if (fieldError) return { fyId: null, error: fieldError }
+  if (fieldError) return { error: fieldError }
   const svc = createSupabaseServiceClient()
   // The row's own instrument decides whether a rate applies (INR rows stay at 1).
   const { data: row } = await svc.from('transactions').select('symbol').eq('id', id).eq('user_id', userId).single()
-  if (!row) return { fyId: null, error: 'Transaction not found' }
+  if (!row) return { error: 'Transaction not found' }
   const fxRate = tradeFxRate((await getStocks([row.symbol]))[row.symbol], patch.fx_rate)
-  if (fxRate === null) return { fyId: null, error: 'Enter the rate' }
-  const fyId = await fyIdForDate(svc, patch.trade_date, userId)
+  if (fxRate === null) return { error: 'Enter the rate' }
   const { error } = await svc.from('transactions')
-    .update({ quantity: patch.quantity, price: patch.price, trade_date: patch.trade_date, fx_rate: fxRate, fy_id: fyId })
+    .update({ quantity: patch.quantity, price: patch.price, trade_date: patch.trade_date, fx_rate: fxRate })
     .eq('id', id)
     .eq('user_id', userId)
-  if (error) return { fyId, error: error.message }
+  if (error) return { error: error.message }
   expireTag('transactions')
-  return { fyId, error: null }
+  return { error: null }
 }
 
 export async function deleteStockTransaction(id: string): Promise<{ error: string | null }> {
@@ -349,8 +341,7 @@ export async function deleteStockTransaction(id: string): Promise<{ error: strin
 }
 
 /**
- * Batch-inserts stock transactions (CSV import). Derives fy_id per unique date and
- * inserts in chunks, with one revalidation at the end.
+ * Batch-inserts stock transactions (CSV import) in chunks, with one revalidation at the end.
  */
 export async function importStockTransactions(
   rows: StockTxnInput[]
@@ -381,15 +372,7 @@ export async function importStockTransactions(
     })
   }
 
-  const uniqueDates = [...new Set(rows.map(r => r.trade_date))]
-  const fyByDate = new Map<string, string | null>()
-  await Promise.all(uniqueDates.map(async d => {
-    fyByDate.set(d, await fyIdForDate(svc, d, userId))
-  }))
-
-  const inserts = withRate.map(r => ({
-    ...r, user_id: userId, fy_id: fyByDate.get(r.trade_date) ?? null,
-  }))
+  const inserts = withRate.map(r => ({ ...r, user_id: userId }))
   const CHUNK = 500
   for (let i = 0; i < inserts.length; i += CHUNK) {
     const { error } = await svc.from('transactions').insert(inserts.slice(i, i + CHUNK))

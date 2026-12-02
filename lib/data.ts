@@ -153,42 +153,40 @@ export async function getSchemeNames(codes: string[]): Promise<Record<string, st
   return out
 }
 
-export const getTransactions = cachedUserScoped(
-  { key: ['transactions', 'fx_rate'], tags: ['transactions'], revalidate: 3600 },
-  [],
-  async (userId: string, fyId?: string): Promise<Transaction[]> => {
-    const q = createSupabaseServiceClient()
-      .from('transactions')
-      .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, fy_id, notes, created_at')
-      .eq('user_id', userId)
-      .not('symbol', 'in', GOLD_ETF_IN_LIST)   // gold ETFs count as Gold, not Stocks (#197)
-      .order('trade_date', { ascending: false })
-      .order('created_at', { ascending: false })
-    const { data } = fyId
-      ? await q.eq('fy_id', fyId)
-      : await q
-    return data ?? []
-  }
-)
+/** Stock or gold ETF rows of `transactions` (the two halves of the table), all of them or those dated in [from, to]. */
+function stockTxnReader(key: string, half: 'stocks' | 'gold_etf') {
+  return cachedUserScoped(
+    { key: [key, 'by_trade_date'], tags: ['transactions'], revalidate: 3600 },
+    [],
+    async (userId: string, from?: string, to?: string): Promise<Transaction[]> => {
+      let q = createSupabaseServiceClient()
+        .from('transactions')
+        .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, notes, created_at')
+        .eq('user_id', userId)
+      q = half === 'gold_etf' ? q.in('symbol', [...GOLD_ETF_SYMBOLS]) : q.not('symbol', 'in', GOLD_ETF_IN_LIST)
+      if (from && to) q = q.gte('trade_date', from).lte('trade_date', to)
+      const { data } = await q
+        .order('trade_date', { ascending: false })
+        .order('created_at', { ascending: false })
+      return data ?? []
+    }
+  )
+}
 
-/** The gold ETF buys and sells (GOLDCASE, GOLDBEES) — the Gold sleeve's half of `transactions`, which `getTransactions` leaves out. */
-export const getGoldEtfTransactions = cachedUserScoped(
-  { key: ['transactions_gold_etf', 'fx_rate'], tags: ['transactions'], revalidate: 3600 },
-  [],
-  async (userId: string, fyId?: string): Promise<Transaction[]> => {
-    const q = createSupabaseServiceClient()
-      .from('transactions')
-      .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, fy_id, notes, created_at')
-      .eq('user_id', userId)
-      .in('symbol', [...GOLD_ETF_SYMBOLS])
-      .order('trade_date', { ascending: false })
-      .order('created_at', { ascending: false })
-    const { data } = fyId
-      ? await q.eq('fy_id', fyId)
-      : await q
-    return data ?? []
-  }
-)
+/** A reader narrowed to a FY by its dates, so a trade counts whether or not the plan existed when it was entered. [] for an unknown FY. */
+function byFY(read: (from?: string, to?: string) => Promise<Transaction[]>) {
+  return cache(async (fyId?: string): Promise<Transaction[]> => {
+    if (!fyId) return read()
+    const fy = (await getPlanYears()).find(f => f.id === fyId)
+    return fy ? read(fy.start_date, fy.end_date) : []
+  })
+}
+
+/** Stock trades. Gold ETFs count as Gold, not Stocks (#197), so they are left out. */
+export const getTransactions = byFY(stockTxnReader('transactions', 'stocks'))
+
+/** The gold ETF buys and sells (GOLDCASE, GOLDBEES) — the Gold sleeve's half of `transactions`. */
+export const getGoldEtfTransactions = byFY(stockTxnReader('transactions_gold_etf', 'gold_etf'))
 
 /**
  * Each plan row's activity in a FY, from the cached transactions — the Plan screen's figures. The PPF row's
@@ -232,12 +230,12 @@ export async function getFYPPFDeposits(fyId: string): Promise<number> {
 }
 
 export const getTransactionsBySymbol = cachedUserScoped(
-  { key: ['transactions_by_symbol', 'fx_rate'], tags: ['transactions'], revalidate: 3600 },
+  { key: ['transactions_by_symbol', 'by_trade_date'], tags: ['transactions'], revalidate: 3600 },
   [],
   async (userId: string, symbol: string): Promise<Transaction[]> => {
     const { data } = await createSupabaseServiceClient()
       .from('transactions')
-      .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, fy_id, notes')
+      .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, notes')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('trade_date', { ascending: false })

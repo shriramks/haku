@@ -40,7 +40,7 @@ export default function ImportPage() {
     setImporting(true)
     setImportError(null)
 
-    // Server action derives fy_id per date and chunks inserts — `amount` is omitted
+    // Server action chunks inserts — `amount` is omitted
     // (GENERATED ALWAYS column)
     const { error } = await importStockTransactions(
       validRows.map(r => ({

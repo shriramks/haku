@@ -18,13 +18,12 @@ function mkTxn(
   type: 'buy' | 'sell',
   qty: number,
   price: number,
-  fyId = FY25,
 ): Transaction {
   return {
     id: Math.random().toString(), symbol, exchange: 'NSE',
     trade_date: '2025-06-01', trade_type: type,
     quantity: qty, price, fx_rate: 1, amount: qty * price,
-    fy_id: fyId, notes: '',
+    notes: '',
   }
 }
 
@@ -133,7 +132,7 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
     // Stock accumulated in FY25, no activity in FY26
     const allocs  = [mkAlloc('CAMS', 10, FY26)]
     const fyTxns  : Transaction[] = []
-    const allTime = computeAllTimeHoldings([mkTxn('CAMS', 'buy', 100, 1500, FY25)])
+    const allTime = computeAllTimeHoldings([mkTxn('CAMS', 'buy', 100, 1500)])
     const [row]   = computeStockRows(allocs, fyTxns, noBands, totalBudget, allTime)
     expect(row.currentCost).toBe(0)       // nothing deployed this FY
     expect(row.qty).toBe(100)             // but shares are still held (all-time)
@@ -143,8 +142,8 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
 
   it('all-time holdings do not affect currentCost — only qty/avgCost', () => {
     const allocs   = [mkAlloc('INFY', 10, FY26)]
-    const fyTxns   = [mkTxn('INFY', 'buy', 50, 1800, FY26)]
-    const allTime  = computeAllTimeHoldings([mkTxn('INFY', 'buy', 100, 1500, FY25), mkTxn('INFY', 'buy', 50, 1800, FY26)])
+    const fyTxns   = [mkTxn('INFY', 'buy', 50, 1800)]
+    const allTime  = computeAllTimeHoldings([mkTxn('INFY', 'buy', 100, 1500), mkTxn('INFY', 'buy', 50, 1800)])
     const [row]    = computeStockRows(allocs, fyTxns, noBands, totalBudget, allTime)
     expect(row.currentCost).toBe(50 * 1800)   // FY26 only
     expect(row.qty).toBe(150)                  // all-time

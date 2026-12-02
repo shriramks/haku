@@ -10,10 +10,10 @@ const AS_OF = '2026-05-21'
 // ── Builders ─────────────────────────────────────────────────────────────────
 
 function stkBuy(date: string, qty: number, price: number): Transaction {
-  return { id: Math.random().toString(), symbol: 'ITC', exchange: 'NSE', trade_date: date, trade_type: 'buy', quantity: qty, price, fx_rate: 1, amount: qty * price, fy_id: null, notes: '' }
+  return { id: Math.random().toString(), symbol: 'ITC', exchange: 'NSE', trade_date: date, trade_type: 'buy', quantity: qty, price, fx_rate: 1, amount: qty * price, notes: '' }
 }
 function stkSell(date: string, qty: number, price: number): Transaction {
-  return { id: Math.random().toString(), symbol: 'ITC', exchange: 'NSE', trade_date: date, trade_type: 'sell', quantity: qty, price, fx_rate: 1, amount: qty * price, fy_id: null, notes: '' }
+  return { id: Math.random().toString(), symbol: 'ITC', exchange: 'NSE', trade_date: date, trade_type: 'sell', quantity: qty, price, fx_rate: 1, amount: qty * price, notes: '' }
 }
 function mfBuy(date: string, units: number, nav: number): MFTransaction {
   return { id: Math.random().toString(), fund_id: 'fund1', trade_date: date, trade_type: 'buy', units, nav, amount: units * nav }
@@ -340,7 +340,7 @@ describe('computeGoldGains — ltcgDays override for ETF', () => {
 // (the debt-LTCG rate mechanics), short-term at slab.
 
 function etfTxn(symbol: string, type: 'buy' | 'sell', date: string, qty: number, price: number): Transaction {
-  return { id: Math.random().toString(), symbol, exchange: 'NSE', trade_date: date, trade_type: type, quantity: qty, price, fx_rate: 1, amount: qty * price, fy_id: null, notes: '' }
+  return { id: Math.random().toString(), symbol, exchange: 'NSE', trade_date: date, trade_type: type, quantity: qty, price, fx_rate: 1, amount: qty * price, notes: '' }
 }
 
 describe('computeGoldEtfGains — LTCG after 12 months', () => {

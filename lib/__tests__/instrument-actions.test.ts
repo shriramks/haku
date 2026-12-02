@@ -10,7 +10,6 @@ const { getUserId, ensureStocks, fetchYahooInstrument, yahooListingExists } = vi
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient: vi.fn() }))
 vi.mock('@/lib/data', () => ({ getUserId, getPlanAllocations: vi.fn(), getTransactions: vi.fn(), getLatestSnapshot: vi.fn() }))
-vi.mock('@/lib/fy-utils', () => ({ fyIdForDate: vi.fn() }))
 vi.mock('@/lib/stock-master', () => ({
   ensureStocks, getStocks: vi.fn(),
   isValidStockSymbol: (s: string) => /^[A-Za-z0-9][A-Za-z0-9.\-&_]{0,19}$/.test(s),

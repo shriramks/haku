@@ -56,11 +56,20 @@ function makeQueryMock() {
   mock.not = (col: string, op: string, val: string) => { filterCalls.push(['not', col, op, val]); return mock }
   mock.in = (col: string, val: string[]) => { filterCalls.push(['in', col, val]); return mock }
   mock.eq = (col: string, val: string) => { eqCalls.push([col, val]); return mock }
+  mock.gte = (col: string, val: string) => { filterCalls.push(['gte', col, val]); return mock }
+  mock.lte = (col: string, val: string) => { filterCalls.push(['lte', col, val]); return mock }
   mock.maybeSingle = vi.fn().mockResolvedValue({ data: null })
   // Make the mock thenable so await works on query chains
   mock.then = (resolve: (v: { data: never[] }) => void) => Promise.resolve({ data: [] as never[] }).then(resolve)
   mock._eqCalls = eqCalls
   mock._filterCalls = filterCalls
+  return mock
+}
+
+function makeYearsMock() {
+  const mock = makeQueryMock()
+  mock.then = (resolve: (v: { data: never[] }) => void) =>
+    Promise.resolve({ data: [{ id: 'fy-1', start_date: '2025-04-01', end_date: '2026-03-31' }] as never[] }).then(resolve)
   return mock
 }
 
@@ -70,7 +79,8 @@ describe('data.ts — user_id isolation', () => {
   beforeEach(() => {
     queryMock = makeQueryMock()
     vi.mocked(createSupabaseServiceClient).mockReturnValue({
-      from: () => queryMock,
+      // One plan year, 'fy-1', so a reader narrowed to it has dates to filter by.
+      from: (table: string) => table === 'fiscal_years' ? makeYearsMock() : queryMock,
     } as never)
   })
 
@@ -112,6 +122,24 @@ describe('data.ts — user_id isolation', () => {
     expect(queryMock._filterCalls).toContainEqual(['not', 'symbol', 'in', '(GOLDCASE,GOLDBEES)'])
     await getGoldEtfTransactions('fy-1')
     expect(queryMock._filterCalls).toContainEqual(['in', 'symbol', ['GOLDCASE', 'GOLDBEES']])
+  })
+
+  it('a FY\'s trades are picked by trade date, not by a stored year', async () => {
+    for (const read of [getTransactions, getGoldEtfTransactions]) {
+      (queryMock._filterCalls as unknown[][]).length = 0
+      await read('fy-1')
+      expect(queryMock._filterCalls).toContainEqual(['gte', 'trade_date', '2025-04-01'])
+      expect(queryMock._filterCalls).toContainEqual(['lte', 'trade_date', '2026-03-31'])
+    }
+    expect((queryMock._eqCalls as [string, string][]).some(([col]) => col === 'fy_id')).toBe(false)
+  })
+
+  it('with no FY every trade is read; an unknown FY reads none', async () => {
+    await getTransactions()
+    expect((queryMock._filterCalls as unknown[][]).some(([op]) => op === 'gte')).toBe(false)
+    ;(queryMock._filterCalls as unknown[][]).length = 0
+    expect(await getTransactions('fy-missing')).toEqual([])
+    expect(queryMock._filterCalls).toEqual([])
   })
 
   it('getGoldEtfTransactions filters by user_id', async () => {
@@ -302,9 +330,9 @@ describe('data.ts — cached fetcher specs', () => {
     { key: ['ppf_balance_override'], revalidate: 3600, tags: ['ppf_balance_override'] },
     { key: ['ppf_transactions'], revalidate: 3600, tags: ['ppf_transactions'] },
     { key: ['sgb_transactions'], revalidate: 3600, tags: ['sgb_transactions'] },
-    { key: ['transactions', 'fx_rate'], revalidate: 3600, tags: ['transactions'] },
-    { key: ['transactions_gold_etf', 'fx_rate'], revalidate: 3600, tags: ['transactions'] },
-    { key: ['transactions_by_symbol', 'fx_rate'], revalidate: 3600, tags: ['transactions'] },
+    { key: ['transactions', 'by_trade_date'], revalidate: 3600, tags: ['transactions'] },
+    { key: ['transactions_gold_etf', 'by_trade_date'], revalidate: 3600, tags: ['transactions'] },
+    { key: ['transactions_by_symbol', 'by_trade_date'], revalidate: 3600, tags: ['transactions'] },
   ]
 
   it('registers each cached fetcher with its key, revalidate and tags', () => {
@@ -341,15 +369,17 @@ describe('data.ts — signed out', () => {
 
 // --- carryover ---
 
-/** Rows by table; the only filters honoured are the ones that split `transactions` between stocks and gold ETFs. */
+/** Rows by table; the filters honoured are the `transactions` ones: stocks vs gold ETFs, and the date range. */
 function makeTablesMock(tables: Record<string, unknown[]>) {
   return {
     from: (table: string) => {
-      let rows = (tables[table] ?? []) as { symbol?: string; fy_id?: string }[]
+      let rows = (tables[table] ?? []) as { symbol?: string; trade_date?: string }[]
       const b: Record<string, unknown> = {}
       b.select = () => b
       b.order = () => b
-      b.eq = (col: string, val: string) => { if (col === 'fy_id') rows = rows.filter(r => r.fy_id === val); return b }
+      b.eq = () => b
+      b.gte = (_col: string, val: string) => { rows = rows.filter(r => r.trade_date! >= val); return b }
+      b.lte = (_col: string, val: string) => { rows = rows.filter(r => r.trade_date! <= val); return b }
       b.not = () => { rows = rows.filter(r => r.symbol !== 'GOLDCASE'); return b }
       b.in = (col: string) => { if (col === 'symbol') rows = rows.filter(r => r.symbol === 'GOLDCASE'); return b }
       b.then = (resolve: (v: { data: unknown[] }) => void) => Promise.resolve({ data: rows }).then(resolve)
@@ -365,9 +395,10 @@ describe('getFiscalYears carryover', () => {
     vi.mocked(createSupabaseServiceClient).mockReturnValue(makeTablesMock({
       fiscal_years: [year('old', 2020), year('new', 2021)],
       transactions: [
-        { fy_id: 'old', symbol: 'AAA', trade_type: 'buy', amount: 500_000 },
-        { fy_id: 'old', symbol: 'BBB', trade_type: 'sell', amount: 200_000 },   // not in any plan
-        { fy_id: 'old', symbol: 'GOLDCASE', trade_type: 'buy', amount: 100_000 },
+        { trade_date: '2020-05-01', symbol: 'AAA', trade_type: 'buy', amount: 500_000 },
+        { trade_date: '2021-03-31', symbol: 'BBB', trade_type: 'sell', amount: 200_000 },   // not in any plan
+        { trade_date: '2020-04-01', symbol: 'GOLDCASE', trade_type: 'buy', amount: 100_000 },
+        { trade_date: '2021-04-01', symbol: 'AAA', trade_type: 'buy', amount: 700_000 },   // next year's
       ],
       ppf_transactions: [{ trade_date: '2020-06-01', trade_type: 'deposit', amount: 50_000 }],
       mf_transactions: [{ trade_date: '2020-07-01', trade_type: 'sell', units: 1, amount: 30_000 }],

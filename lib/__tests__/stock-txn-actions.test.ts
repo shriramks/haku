@@ -1,18 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { revalidateTag, createSupabaseServiceClient, getUserId, ensureStocks, getStocks, fyIdForDate } = vi.hoisted(() => ({
+const { revalidateTag, createSupabaseServiceClient, getUserId, ensureStocks, getStocks } = vi.hoisted(() => ({
   revalidateTag: vi.fn(),
   createSupabaseServiceClient: vi.fn(),
   getUserId: vi.fn(),
   ensureStocks: vi.fn(),
   getStocks: vi.fn(),
-  fyIdForDate: vi.fn(),
 }))
 
 vi.mock('next/cache', () => ({ revalidateTag, revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient }))
 vi.mock('@/lib/data', () => ({ getUserId, getPlanAllocations: vi.fn(), getTransactions: vi.fn(), getLatestSnapshot: vi.fn() }))
-vi.mock('@/lib/fy-utils', () => ({ fyIdForDate }))
 vi.mock('@/lib/stock-master', () => ({ ensureStocks, getStocks, isValidStockSymbol: (s: string) => /^[A-Za-z0-9][A-Za-z0-9.\-&_]{0,19}$/.test(s) }))
 vi.mock('@/lib/stock-price-refresh', () => ({ refreshStockPrices: vi.fn() }))
 
@@ -37,7 +35,6 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     getUserId.mockResolvedValue('user-1')
-    fyIdForDate.mockResolvedValue('fy-1')
     ensureStocks.mockImplementation(async (symbols: string[]) =>
       Object.fromEntries(symbols.map(s => [s, s === 'VUAA' ? LSE : { ...NSE, symbol: s }])))
     getStocks.mockImplementation(async (symbols: string[]) =>
@@ -49,7 +46,7 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     const res = await addStockTransaction({ ...trade, symbol: 'VUAA', fx_rate: 104.47 })
     expect(res.error).toBeNull()
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({
-      symbol: 'VUAA', exchange: 'LSE', fx_rate: 104.47, user_id: 'user-1', fy_id: 'fy-1',
+      symbol: 'VUAA', exchange: 'LSE', fx_rate: 104.47, user_id: 'user-1',
     }))
     expect(revalidateTag).toHaveBeenCalledWith('transactions', { expire: 0 })
   })
@@ -78,7 +75,7 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     const { update } = setup('VUAA')
     const res = await updateStockTransaction('t1', { quantity: 10, price: 100, trade_date: '2026-10-09', fx_rate: 105 })
     expect(res.error).toBeNull()
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ quantity: 10, price: 100, fx_rate: 105, fy_id: 'fy-1' }))
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ quantity: 10, price: 100, fx_rate: 105 }))
     expect(revalidateTag).toHaveBeenCalledWith('transactions', { expire: 0 })
   })
 
@@ -103,9 +100,8 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     })
     const row = insert.mock.calls[0][0]
     expect(Object.keys(row).sort()).toEqual(
-      ['exchange', 'fx_rate', 'fy_id', 'price', 'quantity', 'symbol', 'trade_date', 'trade_type', 'user_id'])
+      ['exchange', 'fx_rate', 'price', 'quantity', 'symbol', 'trade_date', 'trade_type', 'user_id'])
     expect(row.user_id).toBe('user-1')
-    expect(row.fy_id).toBe('fy-1')
   })
 
   it('add: rejects a bad symbol, trade type, date, quantity or price before any write', async () => {
@@ -122,20 +118,20 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     expect(ensureStocks).not.toHaveBeenCalled()
   })
 
-  it('update: only quantity, price, date, rate and fy_id are written; symbol / user_id in the patch are ignored', async () => {
+  it('update: only quantity, price, date and rate are written; symbol / user_id in the patch are ignored', async () => {
     const { update } = setup('VUAA')
     await updateStockTransaction('t1', {
       quantity: 10, price: 100, trade_date: '2026-10-09', fx_rate: 105,
       ...({ symbol: 'HACK', user_id: 'someone-else' } as object),
     } as never)
-    expect(Object.keys(update.mock.calls[0][0]).sort()).toEqual(['fx_rate', 'fy_id', 'price', 'quantity', 'trade_date'])
+    expect(Object.keys(update.mock.calls[0][0]).sort()).toEqual(['fx_rate', 'price', 'quantity', 'trade_date'])
   })
 
   it('import: rows are whitelisted and an invalid row fails the batch before the master is touched', async () => {
     const { insert } = setup()
     await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000, ...({ user_id: 'x', id: 'y' } as object) }])
     expect(Object.keys(insert.mock.calls[0][0][0]).sort())
-      .toEqual(['exchange', 'fx_rate', 'fy_id', 'price', 'quantity', 'symbol', 'trade_date', 'trade_type', 'user_id'])
+      .toEqual(['exchange', 'fx_rate', 'price', 'quantity', 'symbol', 'trade_date', 'trade_type', 'user_id'])
 
     ensureStocks.mockClear(); insert.mockClear()
     const res = await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000 }, { ...trade, symbol: 'TCS', quantity: 0 }])

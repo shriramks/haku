@@ -287,11 +287,9 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
       const price = parseFloat(activeEdit.price)
       const rate  = activeEdit.rate !== null ? parseFloat(activeEdit.rate) : 1
       if (!qty || !price || !rate || !activeEdit.date) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      // fy_id is re-derived from trade_date inside the action — a date edit
-      // can move the transaction into a different FY.
-      const { fyId, error } = await updateStockTransaction(txn.id, { quantity: qty, price, trade_date: activeEdit.date, fx_rate: rate })
+      const { error } = await updateStockTransaction(txn.id, { quantity: qty, price, trade_date: activeEdit.date, fx_rate: rate })
       if (error) { setActiveEdit(prev => prev ? { ...prev, saving: false } : null); return }
-      onSavedStock({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: activeEdit.date, fy_id: fyId, amount: qty * price * rate })
+      onSavedStock({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: activeEdit.date, amount: qty * price * rate })
 
     } else if (activeEdit.kind === 'mf' && mf) {
       const units = parseFloat(activeEdit.units)

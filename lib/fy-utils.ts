@@ -1,4 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FiscalYear } from './types'
 
 /** Selects the active FY from a list. If fyParam is given, finds by label; otherwise picks the FY whose date range contains today, falling back to the most recent. */
@@ -28,23 +27,6 @@ export function lastFYEnd(asOf: string): string {
   const year = parseInt(asOf.slice(0, 4), 10)
   const thisMarch = `${year}-03-31`
   return asOf >= thisMarch ? thisMarch : `${year - 1}-03-31`
-}
-
-/**
- * Looks up the fiscal_years row whose range contains the given trade date.
- * fy_id must always be derived from trade_date — including on edits — never
- * carried over from a previous value.
- * Pass `userId` when calling with the service client (no RLS scoping).
- */
-export async function fyIdForDate(sb: SupabaseClient, dateStr: string, userId?: string): Promise<string | null> {
-  const { start, end } = fyDateRange(dateStr)
-  let q = sb
-    .from('fiscal_years').select('id')
-    .gte('start_date', start)
-    .lte('end_date', end)
-  if (userId) q = q.eq('user_id', userId)
-  const { data } = await q.limit(1)
-  return data?.[0]?.id ?? null
 }
 
 /** A FY's carryforward/closing figures are only final once it has ended —

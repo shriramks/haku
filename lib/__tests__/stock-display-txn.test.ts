@@ -9,7 +9,7 @@ import type { Transaction } from '../types'
 
 const t = (over: Partial<Transaction>): Transaction => ({
   id: 't1', symbol: 'VUAA', exchange: 'LSE', trade_date: '2026-10-09', trade_type: 'buy',
-  quantity: 12, price: 110.42, fx_rate: 104.47, amount: 138_419.9, fy_id: null, notes: '', ...over,
+  quantity: 12, price: 110.42, fx_rate: 104.47, amount: 138_419.9, notes: '', ...over,
 })
 
 describe('stockToDisplayTxn', () => {

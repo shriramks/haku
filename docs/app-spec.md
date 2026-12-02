@@ -44,7 +44,7 @@ Two measures of a plan row, for different purposes. They must never be conflated
   plan for the year, so Left can be above the budget (shown as e.g. 140%). It is never floored.
 - Buy levels are sized from Left.
 - Left can be negative (over-invested).
-- Stock and gold ETF rows take the FY from `fy_id`; mutual fund, SGB and PPF rows from the transaction date.
+- Every row takes the FY from the transaction date.
 - Every sale counts, including money that is then withdrawn. Lower the plan if it will not be reinvested.
 
 #### `currentCost` — what you have deployed this FY (display only)
@@ -78,12 +78,11 @@ drives unrealised P&L on the bands screen, not the allocation screen.
 **`qty` and `avgCost` are all-time** (using all transactions, not FY-filtered).
 They are only used for unrealised P&L calculations, not for the allocation screen.
 
-#### `fy_id` is always derived from `trade_date`
+#### A trade's FY is its date
 
-A transaction's `fy_id` is computed from its trade date (Apr–Mar cycle) via
-`lib/fy-utils.ts` — on insert, on CSV import, **and on every edit**. A date edit
-can move a transaction into a different FY, so the stored `fy_id` is never
-carried over.
+A transaction counts in the FY (Apr–Mar) that contains its trade date, for every
+asset. Nothing is stored for it, so a trade entered before its plan existed counts
+once the plan is created, and a date edit moves it.
 
 #### Why the split matters
 
