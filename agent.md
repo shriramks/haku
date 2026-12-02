@@ -50,7 +50,7 @@ Stocks have buy bands, tranches, and an investability scorecard. MFs are portfol
 
 ## Data / caching
 
-- Every write to a cached table must revalidate its tag, or `unstable_cache` serves stale data. The tag-per-fetcher table and the write paths are in `docs/architecture.md` "Data Caching & Writes". Prefer a server action that writes and revalidates together; a browser write is only OK when immediately followed by the matching revalidate action. `stock_allocations` is the one uncached table and may be written client-side under RLS.
+- Every write to a cached table must revalidate its tag, or `unstable_cache` serves stale data. The tag-per-fetcher table and the write paths are in `docs/architecture.md` "Data Caching & Writes". Prefer a server action that writes and revalidates together; a browser write is only OK when immediately followed by the matching revalidate action. `stock_allocations` is uncached; it is written only by server actions.
 - Stock transaction writes use `addStockTransaction` / `updateStockTransaction` / `deleteStockTransaction` / `importStockTransactions`; a trade's FY is its `trade_date` (`transactions.fy_id` is not read or written).
 - `stock_prices` (`getStockPrices`) is deliberately uncached and written only by `POST /api/portfolio/prices/refresh`; display prices go through `resolveCmp` (`lib/stock-prices.ts`), never `buy_bands.cmp` directly.
 - DB queries: always select specific columns and add WHERE filters server-side — never fetch full table rows and filter client-side.
