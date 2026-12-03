@@ -1,4 +1,6 @@
-const CACHE = 'haku-v3'
+const CACHE = 'haku-v4'
+// Signed-in pages, kept apart so sign-out can delete them (the same name is in components/UserMenu.tsx).
+const PAGES = 'haku-pages'
 const OFFLINE_URL = '/offline'
 
 // Routes eligible for stale-while-revalidate on navigation requests.
@@ -28,7 +30,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k !== CACHE && k !== PAGES).map(k => caches.delete(k)))
     )
   )
   self.clients.claim()
@@ -83,7 +85,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     if (NAV_ROUTES.test(pathname)) {
       event.respondWith(
-        caches.open(CACHE).then(async cache => {
+        caches.open(PAGES).then(async cache => {
           const cached = await cache.match(request)
           const networkFetch = fetch(request).then(response => {
             if (response.ok) {

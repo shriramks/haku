@@ -73,13 +73,14 @@ Among the portfolio/allocation tables, `getAllocations` and `getPlanRows` (`stoc
 
 `public/sw.js` is registered by `components/ServiceWorkerRegistrar.tsx` on production only (skipped on `localhost`).
 
-Cache name: `haku-v2` (old versions deleted on activate).
+Two caches: `haku-v4` (assets and the offline page; old versions deleted on activate) and `haku-pages` (saved signed-in pages, deleted by Sign Out in `components/UserMenu.tsx`).
 
 | Request type | Strategy |
 |---|---|
 | `/_next/static/*` | Cache-first — content-hashed filenames, safe forever |
 | Icons, manifest, favicons | Stale-while-revalidate — serve cached copy instantly, update in background |
-| Navigations (`mode === 'navigate'`) | Network-first → `/offline` fallback |
+| Navigations to the main list screens (`NAV_ROUTES`) | Saved in `haku-pages`; a copy under 60 s old is served while it refreshes, otherwise network → saved copy → `/offline` |
+| Other navigations | Network-first → `/offline` fallback |
 | Non-GET, cross-origin, `/_next/` non-static, `?_rsc=` | Pass-through (no SW involvement) |
 | Everything else | Pass-through |
 

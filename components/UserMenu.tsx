@@ -63,6 +63,8 @@ export default function UserMenu({ extraSections = [] }: Props) {
   async function signOut() {
     setSigningOut(true)
     await getSupabaseBrowser().auth.signOut()
+    // The service worker's saved pages (`PAGES` in public/sw.js) must not outlive the session.
+    if ('caches' in window) await caches.delete('haku-pages').catch(() => {})
     router.push('/login')
   }
 
