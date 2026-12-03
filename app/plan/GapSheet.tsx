@@ -12,8 +12,8 @@ import type { StockAllocation } from '@/lib/types'
 const COLS = '1.3fr 1.5fr 0.7fr 20px'
 
 /**
- * Closes a sleeve's gap (#220): every row that can take all of it, with its share before and after and what its Left
- * would become. Pick one and Save: that row moves, and the sleeve adds up to exactly 100.
+ * Closes a sleeve's gap (#220): every row that can take all of it, as it is now (share and Left). The picked row alone
+ * shows what it would become. Save moves that row, and the sleeve adds up to exactly 100.
  */
 export function GapSheet({ sleeve, gap, totalPct, rows, amount, activity, onClose, onSave, onAdd }: {
   sleeve: Sleeve
@@ -35,7 +35,9 @@ export function GapSheet({ sleeve, gap, totalPct, rows, amount, activity, onClos
   const [error, setError] = useState<string | null>(null)
   const choices = rows.flatMap(row => {
     const pct = absorbPct(row.allocation_pct, totalPct)
-    return pct === null ? [] : [{ row, pct, left: rowLeft(rowBudget(pct, amount), activity[row.symbol] ?? NO_ACTIVITY) }]
+    if (pct === null) return []
+    const leftAt = (share: number) => rowLeft(rowBudget(share, amount), activity[row.symbol] ?? NO_ACTIVITY)
+    return [{ row, pct, left: leftAt(row.allocation_pct), newLeft: leftAt(pct) }]
   })
   const over = gap.kind === 'over'
 
@@ -68,19 +70,24 @@ export function GapSheet({ sleeve, gap, totalPct, rows, amount, activity, onClos
             <span className="label-field text-right">Left</span>
           </div>
         )}
-        {choices.map(({ row, pct, left }) => (
-          <button key={row.id} onClick={() => setPicked(row.id)} aria-pressed={picked === row.id}
+        {choices.map(({ row, pct, left: nowLeft, newLeft }) => {
+          const on = picked === row.id
+          const left = on ? newLeft : nowLeft
+          return (
+          <button key={row.id} onClick={() => setPicked(row.id)} aria-pressed={on}
             className="grid w-full px-5 gap-x-2 items-center text-left tap-row" style={{ gridTemplateColumns: COLS, minHeight: 56 }}>
             <span className="text-headline font-bold truncate">{row.kind === 'mf' ? (row.name ?? row.symbol) : row.symbol}</span>
             <span className="text-right text-body tabnum whitespace-nowrap" style={{ color: 'var(--text-2)' }}>
-              {formatShare(row.allocation_pct)}% → <span className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>{formatShare(pct)}%</span>
+              {on && <>{formatShare(row.allocation_pct)}% → </>}
+              <span className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>{formatShare(on ? pct : row.allocation_pct)}%</span>
             </span>
             <span className="text-right text-headline font-medium tabnum" style={{ color: left < 0 ? 'var(--c-negative)' : 'var(--text-primary)' }}>
               <Num amount={left} signed={left < 0} />
             </span>
-            <span>{picked === row.id && <CheckIcon className="w-5 h-5 text-accent" />}</span>
+            <span>{on && <CheckIcon className="w-5 h-5 text-accent" />}</span>
           </button>
-        ))}
+          )
+        })}
 
         {error && <div className="px-5 py-3"><p role="alert" className="text-body text-negative">{error}</p></div>}
 

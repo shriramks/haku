@@ -213,14 +213,18 @@ describe('Plan screen', () => {
   describe('Unassigned line', () => {
     const unassigned = () => screen.getByText('Unassigned').closest('button') as HTMLButtonElement
 
-    it('under Equity offers each row the free share, and saves the one picked', async () => {
+    it('under Equity shows rows as they are, previews the one picked, and saves it', async () => {
       actions.savePlan.mockResolvedValue({ error: null })
       renderPlan()  // Equity rows add to 70: 30 is free
       await user.click(unassigned())
-      expect(screen.getAllByText('INFY')[1].closest('button')!.textContent).toContain('40% → 70%')
+      const choice = (symbol: string) => screen.getAllByText(symbol)[1].closest('button') as HTMLButtonElement
+      expect(choice('INFY').textContent).toBe('INFY40%55K')            // as it is now: 2.8 L plan less 2.25 L
       await user.click(screen.getByText('Save'))
-      expect(actions.savePlan).not.toHaveBeenCalled()   // nothing picked yet
-      await user.click(screen.getAllByText('NIFTYBEES')[1].closest('button') as HTMLButtonElement)
+      expect(actions.savePlan).not.toHaveBeenCalled()                  // nothing picked yet
+      await user.click(choice('INFY'))
+      expect(choice('INFY').textContent).toBe('INFY40% → 70%2.65L')    // 4.9 L plan less 2.25 L
+      expect(choice('NIFTYBEES').textContent).not.toContain('→')
+      await user.click(choice('NIFTYBEES'))
       await user.click(screen.getByText('Save'))
       expect(actions.savePlan.mock.calls[0][0].updates).toEqual([{ id: 'b', pct: 60 }])
     })
