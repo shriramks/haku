@@ -33,6 +33,7 @@ function fake(fail?: 'insert' | 'delete' | 'update') {
     b.delete = () => { op = 'delete'; writes.push(['delete']); return b }
     b.in = (_: string, ids: string[]) => { writes[writes.length - 1].push(ids); return b }
     b.maybeSingle = b.single = async () => result()
+    b.range = async () => ({ data: [], error: null })
     b.then = (resolve: (v: unknown) => void) => Promise.resolve(result()).then(resolve)
     return b
   }

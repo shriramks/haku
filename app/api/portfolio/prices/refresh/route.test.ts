@@ -36,7 +36,9 @@ function setup({
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user } }) },
   })
   const upsert = vi.fn().mockResolvedValue({ error: upsertError })
-  const eq = vi.fn().mockResolvedValue({ data: txnError ? null : txns, error: txnError })
+  // One page of `txns`, then an empty one.
+  const range = vi.fn(async (from: number) => ({ data: txnError ? null : txns.slice(from), error: txnError }))
+  const eq = vi.fn(() => ({ order: () => ({ range }) }))
   const select = vi.fn(() => ({ eq }))
   const goldLimit = vi.fn().mockResolvedValue({ data: goldError ? null : goldRows, error: goldError })
   const goldEq = vi.fn(() => ({ limit: goldLimit }))

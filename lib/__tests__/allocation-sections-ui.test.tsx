@@ -26,6 +26,11 @@ describe('AllocationRowView', () => {
     expect(html).toContain('PPF')
     expect(html).toContain('30<span class="num-u">K</span>')    // 30 K left
   })
+  it('a row with no plan shows its sale money with no %', () => {
+    const html = renderToString(<AllocationRowView line={{ key: 'A', name: 'A', href: '', budget: 0, remaining: 50_000, currentCost: 20_000 }} />)
+    expect(html).toContain('50<span class="num-u">K</span>')
+    expect(html).not.toContain('num-u">%')
+  })
   it('has no caret: a caret on this screen always means collapse', () => {
     const html = renderToString(<AllocationRowView line={stockLine(row('ITC', 100, 10), 'FY27')} />)
     expect(html).not.toContain('<svg')

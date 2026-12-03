@@ -3,8 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getUserId, getMFFunds, getMFTransactions, getSGBTransactions, getPPFTransactions, getEPFTransactions, getFxRates } from '@/lib/data'
-import { rateOnOrBefore } from '@/lib/fx'
+import { getUserId, getMFFunds, getMFTransactions, getSGBTransactions, getPPFTransactions, getEPFTransactions, getFxRateOn } from '@/lib/data'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { searchMfSchemes, type MfSchemeResult } from '@/lib/mf-schemes'
 import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
@@ -270,5 +269,5 @@ export async function deletePortfolioTransaction(asset: PortfolioAsset, id: stri
 
 /** USD->INR close on `date` (previous trading day's if none) — auto-fill for the Add / edit forms. Null when no history covers it. */
 export async function getUsdInrOnDate(date: string): Promise<number | null> {
-  return rateOnOrBefore(await getFxRates(), date)
+  return getFxRateOn(date)
 }

@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
+import { selectAll } from '@/lib/select-all'
 import { todayISO, previousMonth, formatINRFull, formatPriceFineNum, formatUsd } from '@/lib/formatter'
 import { lastFYEnd } from '@/lib/fy-utils'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
@@ -143,12 +144,12 @@ export default function AddTxnModal({
   useEffect(() => {
     async function loadFunds() {
       const sb = getSupabaseBrowser()
-      const [{ data: funds }, { data: txns }] = await Promise.all([
+      const [{ data: funds }, { data: txns, error: txnError }] = await Promise.all([
         sb.from('mf_funds').select('id, scheme_code, scheme_name, scheme_type').order('scheme_name'),
-        sb.from('mf_transactions').select('fund_id, trade_type, units'),
+        selectAll((from, to) => sb.from('mf_transactions').select('fund_id, trade_type, units').order('id').range(from, to)),
       ])
 
-      if (!funds || !txns) { setMFFundsLoaded(true); return }
+      if (!funds || txnError) { setMFFundsLoaded(true); return }
 
       const unitsByFund = new Map<string, number>()
       for (const txn of txns) {

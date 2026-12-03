@@ -7,7 +7,8 @@ import { verifiedUserId } from './verified-user'
 import { GOLD_PRICE_KEY, heldSymbols, type StockPriceInfo } from './stock-prices'
 import type { FiscalYear, StockAllocation, Transaction, FYTxn, BuyBand, BuyTranche, Investability, DividendTransaction, BuyBandSnapshot } from './types'
 import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOverride, EPFTransaction } from './portfolio-types'
-import { USDINR_PRICE_KEY, type FxRate } from './fx'
+import { USDINR_PRICE_KEY } from './fx'
+import { selectAll } from './select-all'
 import { getStocks } from './stock-master'
 import { activityBy, netDeployed, fundActivityByScheme, goldActivityByInstrument, type RowActivity } from './compute'
 import { todayISO } from './formatter'
@@ -29,7 +30,7 @@ import { inrPerUnit } from './trade-fx'
 //   getMFFunds / getMFTransactions / getSGBTransactions / getPPFTransactions / getPPFOverride /
 //     getEPFTransactions : 1 hour — all writes go through server actions in app/portfolio/actions.ts,
 //     which expireTag the table's tag
-//   getFxRates / getUsdInrRate : no cache on purpose (fx_rates is written by the Prices refresh route)
+//   getFxRateOn / getUsdInrRate : no cache on purpose (fx_rates is written by the Prices refresh route)
 //   getMFNavs / getStockPrices / getGoldPrice : no cache on purpose — a Prices-button refresh must show on the next render
 //   everything else : no cross-request cache — mutated client-side without server invalidation paths
 
@@ -163,10 +164,12 @@ function stockTxnReader(key: string, half: 'stocks' | 'gold_etf') {
         .eq('user_id', userId)
       q = half === 'gold_etf' ? q.in('symbol', [...GOLD_ETF_SYMBOLS]) : q.not('symbol', 'in', GOLD_ETF_IN_LIST)
       if (from && to) q = q.gte('trade_date', from).lte('trade_date', to)
-      const { data } = await q
+      const ordered = q
         .order('trade_date', { ascending: false })
         .order('created_at', { ascending: false })
-      return data ?? []
+        .order('id')
+      const { data } = await selectAll((first, last) => ordered.range(first, last))
+      return data
     }
   )
 }
@@ -238,13 +241,15 @@ export const getTransactionsBySymbol = cachedUserScoped(
   { key: ['transactions_by_symbol', 'by_trade_date'], tags: ['transactions'], revalidate: 3600 },
   [],
   async (userId: string, symbol: string): Promise<Transaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('transactions')
       .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, notes')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('trade_date', { ascending: false })
-    return data ?? []
+      .order('id')
+      .range(from, to))
+    return data
   }
 )
 
@@ -295,13 +300,15 @@ export const getMFTransactions = cachedUserScoped(
   { key: ['mf_transactions'], tags: ['mf_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<MFTransaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('mf_transactions')
       .select('id, fund_id, trade_date, trade_type, units, nav, amount')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
       .order('trade_type', { ascending: true })
-    return (data ?? []) as MFTransaction[]
+      .order('id')
+      .range(from, to))
+    return data as MFTransaction[]
   }
 )
 
@@ -373,12 +380,14 @@ export const getSGBTransactions = cachedUserScoped(
   { key: ['sgb_transactions'], tags: ['sgb_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<SGBTransaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('sgb_transactions')
       .select('id, trade_date, trade_type, grams, price_per_gram, amount, maturity_date, gold_type, name')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
-    return (data ?? []) as SGBTransaction[]
+      .order('id')
+      .range(from, to))
+    return data as SGBTransaction[]
   }
 )
 
@@ -386,12 +395,14 @@ export const getPPFTransactions = cachedUserScoped(
   { key: ['ppf_transactions'], tags: ['ppf_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<PPFTransaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('ppf_transactions')
       .select('id, trade_date, trade_type, amount, notes')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
-    return (data ?? []) as PPFTransaction[]
+      .order('id')
+      .range(from, to))
+    return data as PPFTransaction[]
   }
 )
 
@@ -412,12 +423,14 @@ export const getEPFTransactions = cachedUserScoped(
   { key: ['epf_transactions', 'wage_month'], tags: ['epf_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<EPFTransaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('epf_transactions')
       .select('id, trade_date, wage_month, trade_type, amount, notes')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
-    return (data ?? []) as EPFTransaction[]
+      .order('id')
+      .range(from, to))
+    return data as EPFTransaction[]
   }
 )
 
@@ -479,13 +492,15 @@ export const getDividendsForSymbol = cachedUserScoped(
   { key: ['dividend_transactions'], tags: ['dividend_transactions'], revalidate: 300 },
   [],
   async (userId: string, symbol: string): Promise<DividendTransaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('dividend_transactions')
       .select('id, symbol, exchange, ex_date, per_share, shares, amount, created_at')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('ex_date', { ascending: false })
-    return data ?? []
+      .order('id')
+      .range(from, to))
+    return data
   }
 )
 
@@ -493,12 +508,14 @@ export const getAllDividends = cachedUserScoped(
   { key: ['dividend_transactions_all'], tags: ['dividend_transactions'], revalidate: 300 },
   [],
   async (userId: string): Promise<DividendTransaction[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
       .from('dividend_transactions')
       .select('id, symbol, exchange, ex_date, per_share, shares, amount, created_at')
       .eq('user_id', userId)
       .order('ex_date', { ascending: false })
-    return data ?? []
+      .order('id')
+      .range(from, to))
+    return data
   }
 )
 
@@ -534,14 +551,19 @@ export const getLatestSnapshots = cachedUserScoped(
   }
 )
 
-/** USD->INR daily history from `fx_rates` (public market data, no user filter). Pair with rateOnOrBefore. Uncached. */
-export async function getFxRates(): Promise<FxRate[]> {
+/**
+ * The USD->INR rate in force on `date` from `fx_rates` (public market data, no user filter): that day's, else the
+ * previous trading day's. Null when `date` precedes all known rates. Uncached.
+ */
+export async function getFxRateOn(date: string): Promise<number | null> {
   const { data } = await createSupabaseServiceClient()
     .from('fx_rates')
-    .select('rate_date, rate')
+    .select('rate')
     .eq('currency', 'USD')
-    .order('rate_date', { ascending: true })
-  return ((data ?? []) as { rate_date: string; rate: number | string }[]).map(r => ({ rate_date: r.rate_date, rate: Number(r.rate) }))
+    .lte('rate_date', date)
+    .order('rate_date', { ascending: false })
+    .limit(1)
+  return data?.[0] ? Number(data[0].rate) : null
 }
 
 /** INR per unit of each symbol's quote currency (`inrPerUnit`), for the currency-correct P&L in `computeStockRows`. */

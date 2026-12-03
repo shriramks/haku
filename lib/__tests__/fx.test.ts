@@ -1,26 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rateOnOrBefore, parseYahooFxHistory } from '../fx'
-
-const rates = [
-  { rate_date: '2026-10-05', rate: 83.1 },
-  { rate_date: '2026-10-02', rate: 83.0 },
-  { rate_date: '2026-10-06', rate: 83.2 },
-]
-
-describe('rateOnOrBefore', () => {
-  it('returns the exact day when present', () => {
-    expect(rateOnOrBefore(rates, '2026-10-05')).toBe(83.1)
-  })
-  it('falls back to the previous trading day for a weekend', () => {
-    expect(rateOnOrBefore(rates, '2026-10-04')).toBe(83.0)
-  })
-  it('is order-independent', () => {
-    expect(rateOnOrBefore(rates, '2026-10-09')).toBe(83.2)
-  })
-  it('returns null before the first known rate', () => {
-    expect(rateOnOrBefore(rates, '2026-09-01')).toBeNull()
-  })
-})
+import { parseYahooFxHistory } from '../fx'
 
 describe('parseYahooFxHistory', () => {
   it('maps timestamps to dates, skips null closes, sorts', () => {

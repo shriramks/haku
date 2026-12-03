@@ -28,6 +28,7 @@ function fakeSupabase(over: { band?: Record<string, unknown> | null } = {}) {
     for (const m of ['select', 'eq', 'not', 'order', 'limit', 'delete']) b[m] = () => b
     b.maybeSingle = async () => ({ data: rows[table] ?? null, error: null })
     b.single = async () => ({ data: rows[table] ?? null, error: null })
+    b.range = async (from: number) => ({ data: (arrays[table] ?? []).slice(from), error: null })
     b.insert = (r: Record<string, unknown>[]) => { inserted.push(...r); return { select: async () => ({ data: r.map((x, i) => ({ id: `t${i}`, ...x })), error: null }) } }
     b.then = (resolve: (v: unknown) => void) => Promise.resolve({ data: arrays[table] ?? [], error: null }).then(resolve)
     return b

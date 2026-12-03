@@ -41,7 +41,7 @@ import { createSupabaseServerClient } from '../supabase-server'
 import {
   getAllocations, getPlanRows, getTransactions, getGoldEtfTransactions, getTransactionsBySymbol,
   getTradeSymbols, getBuyBands, getBuyTranches, getMFNavs, getStockPrices,
-  getFiscalYears, getAIKeyStatus, getInvestabilityForSymbol,
+  getFiscalYears, getAIKeyStatus, getInvestabilityForSymbol, getFxRateOn,
 } from '../data'
 
 // Builds a chainable Supabase query mock that records eq() calls
@@ -52,6 +52,7 @@ function makeQueryMock() {
   const chain = () => mock
   mock.select = chain
   mock.order = chain
+  mock.range = chain
   mock.or = (expr: string) => { filterCalls.push(['or', expr]); return mock }
   mock.not = (col: string, op: string, val: string) => { filterCalls.push(['not', col, op, val]); return mock }
   mock.in = (col: string, val: string[]) => { filterCalls.push(['in', col, val]); return mock }
@@ -382,6 +383,7 @@ function makeTablesMock(tables: Record<string, unknown[]>) {
       b.lte = (_col: string, val: string) => { rows = rows.filter(r => r.trade_date! <= val); return b }
       b.not = () => { rows = rows.filter(r => r.symbol !== 'GOLDCASE'); return b }
       b.in = (col: string) => { if (col === 'symbol') rows = rows.filter(r => r.symbol === 'GOLDCASE'); return b }
+      b.range = ((from: number) => Promise.resolve({ data: rows.slice(from) })) as never
       b.then = (resolve: (v: { data: unknown[] }) => void) => Promise.resolve({ data: rows }).then(resolve)
       return b
     },
@@ -410,5 +412,24 @@ describe('getFiscalYears carryover', () => {
     const years = await getFiscalYears()
     // deployed: 500k - 200k + 100k + 50k - 30k + 20k = 440k
     expect(years.map(y => y.carryover_inr)).toEqual([0, 560_000])
+  })
+})
+
+describe('getFxRateOn', () => {
+  function mockRates(rows: { rate: string }[]) {
+    const lte = vi.fn(() => ({ order: () => ({ limit: async () => ({ data: rows }) }) }))
+    vi.mocked(createSupabaseServiceClient).mockReturnValue({ from: () => ({ select: () => ({ eq: () => ({ lte }) }) }) } as never)
+    return lte
+  }
+
+  it('asks for the latest rate on or before the date, whatever the history length', async () => {
+    const lte = mockRates([{ rate: '83.1000' }])
+    expect(await getFxRateOn('2026-10-04')).toBe(83.1)
+    expect(lte).toHaveBeenCalledWith('rate_date', '2026-10-04')
+  })
+
+  it('is null before the first known rate', async () => {
+    mockRates([])
+    expect(await getFxRateOn('2000-01-01')).toBeNull()
   })
 })

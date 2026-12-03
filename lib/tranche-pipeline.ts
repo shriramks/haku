@@ -1,6 +1,7 @@
 // Buy-level (tranche) generation pipeline, behind the Buy Levels sheet's Generate
 // (/api/tranches/generate). Nothing else builds levels: Regen Bands only saves bands.
 
+import { selectAll } from './select-all'
 import { expireTag } from './expire-tag'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -90,14 +91,16 @@ export async function generateTranchesForSymbol(
   }
 
   // Fetch all-time buy transactions for this symbol — used for staged buy pricing
-  const { data: allSymbolBuys } = await supabase
+  const { data: allSymbolBuys } = await selectAll((from, to) => supabase
     .from('transactions')
     .select('price')
     .eq('user_id', userId)
     .eq('symbol', upperSymbol)
     .eq('trade_type', 'buy')
+    .order('id')
+    .range(from, to))
 
-  const minBuyPrice = allSymbolBuys && allSymbolBuys.length > 0
+  const minBuyPrice = allSymbolBuys.length > 0
     ? Math.min(...allSymbolBuys.map((t: { price: number }) => t.price))
     : null
 
@@ -176,7 +179,7 @@ export async function generateTranchesForSymbol(
 
   // Anchor: if a recent buy price falls within the generated range, pin one slot
   // there so prior demand level is represented.
-  if (sortedPrices.length >= 2 && allSymbolBuys && allSymbolBuys.length > 0) {
+  if (sortedPrices.length >= 2 && allSymbolBuys.length > 0) {
     const priceMin = sortedPrices[sortedPrices.length - 1]
     const priceMax = sortedPrices[0]
     const anchorRaw = (allSymbolBuys as { price: number }[])

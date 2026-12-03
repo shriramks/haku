@@ -6,6 +6,7 @@ import { syncMfNav } from '@/lib/mf-nav-sync'
 import { ensureStocks } from '@/lib/stock-master'
 import { fetchCmpBatch, fetchGoldPrice, fetchUsdInrHistory } from '@/lib/market-data'
 import { USDINR_PRICE_KEY } from '@/lib/fx'
+import { selectAll } from '@/lib/select-all'
 import { heldSymbols, buildPriceUpdate, GOLD_PRICE_KEY } from '@/lib/stock-prices'
 
 // The Portfolio "Prices" button's server half (progress log #120): fetch the latest
@@ -35,10 +36,12 @@ export async function POST() {
     { data: mfFundRows, error: mfFundError },
     { data: fxFirst, error: fxError },
   ] = await Promise.all([
-    service
+    selectAll((from, to) => service
       .from('transactions')
       .select('symbol, trade_date, trade_type, quantity, amount')
-      .eq('user_id', user.id),
+      .eq('user_id', user.id)
+      .order('id')
+      .range(from, to)),
     service
       .from('sgb_transactions')
       .select('id')
