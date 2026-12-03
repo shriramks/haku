@@ -56,10 +56,6 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
   /** The edit not yet sent: closing the sheet sends it first. */
   const unsavedRef = useRef<{ scores: GateScores; rationale: Record<string, string> } | null>(null)
 
-  useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current)
-  }, [])
-
   const totalScore = Object.values(gates).reduce((s, v) => s + v, 0)
   const isInvestable = totalScore >= 20 && gates.g7_governance > 0
 
@@ -95,6 +91,11 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
     onSaved()
     return true
   }
+
+  // Leaving the screen any other way (back gesture) sends a pending edit too. Everything `persist` reads that
+  // changes is held in a ref, so the first render's copy is enough.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { persist() }, [])
 
   /** Closes once any pending edit is saved; a failed save keeps the sheet open with the reason. */
   async function close() {

@@ -31,12 +31,12 @@ export function AllocationSection({ section, children }: { section: AllocationSe
           <span className="text-title-1 font-bold truncate" style={{ color: 'var(--text-primary)' }}>{SLEEVE_LABEL[section.sleeve]}</span>
           <p className="text-center text-title-1 font-bold tabnum" style={{ color: 'var(--text-primary)' }}>
             <Num amount={Math.max(0, section.remaining)} />
-            <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctLeft)} /></span>
+            {section.budget > 0 && <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctLeft)} /></span>}
           </p>
           <div className="flex items-center justify-end gap-1">
             <p className="text-right text-title-1 font-bold tabnum" style={{ color: 'var(--text-primary)' }}>
               <Num amount={section.invested} />
-              <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctInvested)} /></span>
+              {section.budget > 0 && <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctInvested)} /></span>}
             </p>
             <ChevronRightIcon className={`w-4 h-4 flex-shrink-0 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} style={{ color: 'var(--text-muted)' }} />
           </div>
@@ -52,7 +52,8 @@ export function AllocationRowView({ line }: { line: AllocationLine }) {
   const isDone = line.remaining <= 0
   // Invested % pairs with the currentCost amount (and the bar fill); Left % pairs with the remaining amount.
   // Different bases — they need not sum to 100.
-  // A row with no plan reads full only when it also has nothing left; sale money can sit in a 0% row.
+  // A row with no plan has nothing to take a % of, so it shows none (sale money can sit in a 0% row); its bar
+  // reads full only when it also has nothing left.
   const investedPct = line.budget > 0 ? Math.min(100, Math.round((line.currentCost / line.budget) * 100)) : isDone ? 100 : 0
   const leftPct = line.budget > 0 ? Math.max(0, Math.round((line.remaining / line.budget) * 100)) : 0
   return (
@@ -68,7 +69,7 @@ export function AllocationRowView({ line }: { line: AllocationLine }) {
           ) : (
             <p className="text-headline tabnum" style={{ color: 'var(--text-2)' }}>
               <span className="font-medium"><Num amount={line.remaining} /></span>
-              <span className="text-footnote ml-1.5" style={{ color: 'var(--text-muted)' }}><Num pct={leftPct} /></span>
+              {line.budget > 0 && <span className="text-footnote ml-1.5" style={{ color: 'var(--text-muted)' }}><Num pct={leftPct} /></span>}
             </p>
           )}
         </div>
@@ -77,7 +78,7 @@ export function AllocationRowView({ line }: { line: AllocationLine }) {
         <div className="flex items-start justify-end gap-1">
           <p className="text-right text-headline tabnum" style={{ color: 'var(--text-primary)' }}>
             <span className="font-semibold"><Num amount={line.currentCost} /></span>
-            {!isDone && <span className="text-footnote ml-1.5" style={{ color: 'var(--text-muted)' }}><Num pct={investedPct} /></span>}
+            {!isDone && line.budget > 0 && <span className="text-footnote ml-1.5" style={{ color: 'var(--text-muted)' }}><Num pct={investedPct} /></span>}
           </p>
           <span className="w-4 h-4 flex-shrink-0" />
         </div>

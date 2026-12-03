@@ -170,14 +170,14 @@ Open app
 
 **Priority order:**
 1. FY selector (which year am I viewing)
-2. FY summary strip — **Plan** (the sum of the rows' budgets, not the FY pool), **Left**, **Invested**, with a bar. Tapping Plan opens the Plan screen (Edit is on its Plan line).
+2. FY summary strip — **Plan** (the sum of the rows' budgets, not the FY pool), **Left**, **Invested**, with a bar. Tapping Plan opens the Plan screen on the year being viewed (Edit is on its Plan line).
 3. One **section per sleeve that has rows** (Equity, Debt, Gold order; a sleeve with no rows has no section here). The section header is the strip one step down — the sleeve's own Left and Invested, summed over its rows — and collapses its rows; open/closed is remembered per device (`haku_alloc_<sleeve>`); with nothing remembered, Equity is open and Debt and Gold are closed.
 4. **Rows** under their header (alphabetical): each shows
    - Primary: the name (stock symbol, PPF, or a fund's short name)
    - Left (muted): Remaining (FY) + its %
    - Invested (hero, bold): Invested (currentCost) + its % — matches the bar
    - Bar fill: currentCost as % of the row's budget (green)
-   A row with nothing left reads **Complete**, dimmed. There is no separate completed group. Rows have no caret; a stock row opens its Stock Detail, the PPF row opens Portfolio, a fund row opens that fund's Portfolio page (Portfolio itself while the fund has no holding yet), the SGB row opens Portfolio, and the GOLDCASE row opens its Buy Bands page (`/bands/GOLDCASE`), since it has bands and buy levels like a stock.
+   A row (or section) with no plan shows its amounts with no %, since there is nothing to take one of (sale money can sit in a 0% row). A row with nothing left reads **Complete**, dimmed. There is no separate completed group. Rows have no caret; a stock row opens its Stock Detail, the PPF row opens Portfolio, a fund row opens that fund's Portfolio page (Portfolio itself while the fund has no holding yet), the SGB row opens Portfolio, and the GOLDCASE row opens its Buy Bands page (`/bands/GOLDCASE`), since it has bands and buy levels like a stock.
 
 **Pinning:** the page header always sticks. Once the full strip has scrolled away, a trimmed strip (Plan | Left | Invested + bar, no "Edit plan", no %) joins it, and the current section's header pins beneath both, so the totals and the sleeve you are in stay in view. Collapsing sections does not unpin the strip.
 
@@ -285,7 +285,7 @@ removes its rows, buy levels and advance tax paid, and later years' carryover is
 
 **Rename Ticker** (NSE stock rows): Save asks "Rename X to Y?" first. The rename moves every year's plan rows, trades, bands, buy levels, investability and dividends to the new symbol, or nothing. It is refused when the new symbol has no NSE quote or already has data. A failed Category, Remove, Clear All, copy, New Plan or Delete Plan says so where it was tapped.
 
-**Failed saves** are shown where they happened and the sheet stays open: advance tax paid, risk overlay (a value outside 0–1 is not saved), investability scores (Done sends a pending edit first), dividends, and Refresh CMP (names the stock, or counts them).
+**Failed saves** are shown where they happened and the sheet stays open: advance tax paid, risk overlay (only a value between 0 and 1 can be saved; blank never clears it, Remove Overlay does), investability scores (Done sends a pending edit first, and so does leaving the screen another way), dividends, and Refresh CMP (names the stock, or counts them).
 
 **Add to Plan:** one row at the bottom opens the Add sheet — one sheet, so switching Type changes only its body and the sheet does not re-open. The row is stored when the sheet's Add is tapped. Tapping a sleeve's **Unassigned** line opens the same sheet already on that sleeve's Type, with the % starting at the free share (Equity at what is left of 100; Debt and Gold likewise, once a fund or instrument is chosen); Type can still be switched. Its **Type** control is Equity | Debt | Gold; Equity and Debt are always offered, Gold only while an SGB or GOLDCASE row is still missing. Equity adds a stock (symbol, Market, %, category — unchanged). Debt has an **Instrument** control, PPF | Fund (PPF is offered only while the FY has no PPF row). PPF is just its % of the Debt sleeve, one row per FY (symbol `PPF`). Fund opens a search of AMFI schemes limited to debt and arbitrage funds (arbitrage is Debt in the plan only; the Portfolio pie keeps `mfAssetClass`); a fund already in the plan shows dimmed with "In plan" and cannot be picked; once picked the same % control and figures follow, with a Change link. Funds edit and remove like any row, without Category or Rename. Gold has an **Instrument** control, SGB | GOLDCASE, listing only the instruments not yet in the plan (absent when one is left); then the same % control and figures. Gold rows edit and remove like a fund row, without Category or Rename.
 

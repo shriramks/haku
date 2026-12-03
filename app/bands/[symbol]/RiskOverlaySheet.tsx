@@ -28,9 +28,12 @@ export default function RiskOverlaySheet({ band, onClose }: {
     else onClose()
   }
 
-  /** Blank clears the overlay; a value outside 0–1 is not saved. */
+  /**
+   * Only a value between 0 and 1 is saved. Blank never clears the overlay (a number field also reports unreadable
+   * text as blank): Remove Overlay does.
+   */
   function save() {
-    if (!showWarning) write(isValid ? parsed : null)
+    if (isValid) write(parsed)
   }
 
   return (
@@ -39,7 +42,7 @@ export default function RiskOverlaySheet({ band, onClose }: {
         title="Risk Overlay"
         left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
         right={
-          <button onClick={save} disabled={saving || showWarning}
+          <button onClick={save} disabled={saving || !isValid}
             className="text-accent text-headline font-semibold disabled:opacity-40" style={{ minHeight: 44 }}>
             {saving ? '…' : 'Save'}
           </button>
@@ -63,7 +66,7 @@ export default function RiskOverlaySheet({ band, onClose }: {
         />
         {showWarning && (
           <p className="text-subheadline mt-1.5" style={{ color: 'var(--c-warning)' }}>
-            Enter a value between 0 and 1. Leave blank to clear overlay.
+            Enter a value between 0 and 1.
           </p>
         )}
         {error && <p role="alert" className="text-subheadline mt-1.5 text-negative">{error}</p>}

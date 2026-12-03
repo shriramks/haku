@@ -63,6 +63,8 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
     )
   }, [allocations, transactions, bands, selectedFY, ppfInvested, fundActivity, goldActivity, fundIds, allTimeHoldings, prices, inrRates])
 
+  const planHref = selectedFY ? `/plan?fy=${encodeURIComponent(selectedFY.label)}` : '/plan'
+
   function switchFY(fy: FiscalYear) {
     startSwitch(() => {
       setPickerFY(fy)
@@ -162,7 +164,7 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
           <div className="grid mb-3" style={{ gridTemplateColumns: '1fr 1fr 1fr', alignItems: 'start' }}>
 
             {/* Plan — tappable, navigates to /plan */}
-            <Link href="/plan" className="flex flex-col gap-0.5" style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Link href={planHref} className="flex flex-col gap-0.5" style={{ minHeight: 44, justifyContent: 'center' }}>
               <p className="label-field">Plan</p>
               <p className="text-title-1 font-bold tabnum" style={{ marginTop: 2 }}>
                 <Num amount={totalBudget} />
@@ -207,7 +209,7 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
       ) : sections.length === 0 ? (
         <div className="text-center py-16" style={{ color: 'var(--text-muted)' }}>
           <p className="text-headline font-medium mb-1">Nothing in this plan</p>
-          <Link href="/plan" className="text-body text-accent">Add to the plan →</Link>
+          <Link href={planHref} className="text-body text-accent">Add to the plan →</Link>
         </div>
       ) : (
         <div>
