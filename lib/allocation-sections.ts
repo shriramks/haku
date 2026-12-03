@@ -75,7 +75,7 @@ export function ppfLine(alloc: Pick<StockAllocation, 'allocation_pct'>, fy: Para
     name: 'PPF',
     href: '/portfolio',
     budget,
-    remaining: budget - invested,
+    remaining: rowLeft(budget, { bought: invested, sold: 0, held: invested }),
     currentCost: invested,
   }
 }

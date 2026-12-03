@@ -77,9 +77,12 @@ export interface RowActivity { bought: number; sold: number; held: number }
 
 export const NO_ACTIVITY: RowActivity = { bought: 0, sold: 0, held: 0 }
 
-/** What is left of a row: its plan, plus what was sold this FY, less what was bought. A sale can take it above the plan. */
+/**
+ * What is left of a row: its plan, plus what was sold this FY, less what was bought. A sale can take it above the plan.
+ * Whole rupees, so a row whose share matches what is invested (#215) has exactly nothing left.
+ */
 export function rowLeft(budget: number, { bought, sold }: RowActivity): number {
-  return budget - bought + sold
+  return Math.round(budget - bought + sold) || 0   // `|| 0`: never -0
 }
 
 /** One row's activity from its FY transactions. `quantity` is shares, fund units or grams. */

@@ -14,6 +14,10 @@ describe('Stepper — rendering', () => {
     expect(render(<Stepper value={12} min={1} max={50} step={1} onChange={noop} />)).toContain('value="12"')
   })
 
+  it('shows a finer value to 2 decimals', () => {
+    expect(render(<Stepper value={7.370833} min={0.1} max={50} step={0.1} onChange={noop} />)).toContain('value="7.37"')
+  })
+
   it('renders the suffix when provided', () => {
     expect(render(<Stepper value={10} min={1} max={50} step={1} onChange={noop} suffix="%" />)).toContain('%')
   })

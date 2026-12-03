@@ -2,10 +2,10 @@
 import { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
-import { formatUsd, trimPct } from '@/lib/formatter'
+import { formatUsd, formatShare, trimPct } from '@/lib/formatter'
 import { Num } from '@/components/Num'
 import { DEFAULT_CATEGORY, ALL_CATEGORIES, type FiscalYear, type StockAllocation, type StockCategory } from '@/lib/types'
-import { SLEEVES, SLEEVE_LABEL, PPF_SYMBOL, GOLD_INSTRUMENTS, GOLD_SYMBOL, GOLD_LABEL, allocSleeve, sleevePct, sleeveBudget, rowBudget, round1, pctStep, remainderLine, type Sleeve, type GoldInstrument } from '@/lib/sleeves'
+import { SLEEVES, SLEEVE_LABEL, PPF_SYMBOL, GOLD_INSTRUMENTS, GOLD_SYMBOL, GOLD_LABEL, allocSleeve, sleevePct, sleeveBudget, rowBudget, round1, floor1, matchPct, pctStep, remainderLine, type Sleeve, type GoldInstrument } from '@/lib/sleeves'
 import { rowLeft, NO_ACTIVITY, type RowActivity } from '@/lib/compute'
 import { SleeveSection, PLAN_COLS } from './SleeveSection'
 import { PlanRow, RemainderRow } from './PlanRow'
@@ -234,7 +234,7 @@ function PlanTab({
       if (!rows.length && pct === 0) continue
       lines.push(`${SLEEVE_LABEL[sleeve].toUpperCase().padEnd(10)} ${String(pct).padStart(3)}%   ${l(sleeveAmount(sleeve))}`)
       for (const a of rows) {
-        lines.push(`  ${a.symbol.padEnd(8)} ${String(a.allocation_pct).padStart(3)}%   ${l(rowBudget(a.allocation_pct, sleeveAmount(sleeve)))}`)
+        lines.push(`  ${a.symbol.padEnd(8)} ${formatShare(a.allocation_pct).padStart(3)}%   ${l(rowBudget(a.allocation_pct, sleeveAmount(sleeve)))}`)
       }
     }
     return [
@@ -502,7 +502,11 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   const [renameSaving, setRenameSaving] = useState(false)
   const [confirmRename, setConfirmRename] = useState(false)
 
-  const sliderMax  = round1(Math.min(100, 100 - totalPct + alloc.allocation_pct))
+  const free       = Math.min(100, 100 - totalPct + alloc.allocation_pct)
+  // Whole 0.1s, but never below a matched share that still fits.
+  const sliderMax  = Math.max(floor1(free), Math.min(alloc.allocation_pct, free))
+  const matched    = matchPct(activity.held, totalBudget)
+  const isMatched  = Math.abs(rowBudget(pct, totalBudget) - activity.held) < 1
   const wasBudget  = (alloc.allocation_pct / 100) * totalBudget
   const nowBudget  = (pct / 100) * totalBudget
   const nowPlanPct = round1(totalPct - alloc.allocation_pct + pct)
@@ -591,6 +595,17 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
               <span>{trimPct(sliderMax)}% max</span>
             </div>
           </div>
+          {matched !== null && (
+            <div className="flex justify-center pt-3">
+              <button onClick={() => setPct(matched)} disabled={isMatched}
+                className={`flex items-center justify-center gap-2 rounded-xl text-body font-semibold px-4 tabnum${isMatched ? '' : ' text-accent'}`}
+                style={{ minHeight: 44, ...(isMatched
+                  ? { background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }
+                  : { background: 'rgba(10,132,255,0.12)' }) }}>
+                Match Invested <span><Num amount={activity.held} /></span>
+              </button>
+            </div>
+          )}
         </div>
         <PlanFigures withWas rows={[
           { label: 'Planned',   was: { amount: wasBudget }, now: { amount: nowBudget } },
@@ -772,7 +787,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
 
   // Equity: a stock
   const [symbol, setSymbol]     = useState('')
-  const [pct, setPct]           = useState(start === 'equity' ? Math.max(0.1, round1(Math.min(100, 100 - equityTotal))) : 10)
+  const [pct, setPct]           = useState(start === 'equity' ? Math.max(0.1, floor1(Math.min(100, 100 - equityTotal))) : 10)
   const [category, setCategory] = useState<StockCategory>('Cap-Light Infra')
   const [market, setMarket]     = useState<'IND' | 'Other'>('IND')
   const [yahoo, setYahoo]       = useState('')
@@ -783,11 +798,11 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   const [instrument, setInstrument] = useState<'ppf' | 'fund'>(hasPPF ? 'fund' : 'ppf')
   const [fund, setFund]         = useState<MfSchemeResult | null>(null)
   const isFund = isDebt && (hasPPF || instrument === 'fund')
-  const debtMax = round1(Math.min(100, Math.max(0, 100 - debtTotal)))
+  const debtMax = floor1(Math.min(100, Math.max(0, 100 - debtTotal)))
   const [ppfPct, setPPFPct]     = useState(start === 'debt' ? debtMax : Math.min(10, debtMax))
   // Gold: an SGB or an ETF row, whichever is not in the plan yet
   const [goldInstrument, setGoldInstrument] = useState<GoldInstrument>(goldFree[0] ?? 'sgb')
-  const goldMax = round1(Math.min(100, Math.max(0, 100 - goldTotal)))
+  const goldMax = floor1(Math.min(100, Math.max(0, 100 - goldTotal)))
   const [goldPct, setGoldPct]   = useState(start === 'gold' ? goldMax : Math.min(10, goldMax))
 
   const [saving, setSaving]     = useState(false)
@@ -811,7 +826,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
 
   // An overseas symbol is the Yahoo ticker's base (VUAA.L -> VUAA), so it is typed once.
   const shownSymbol = overseas ? yahoo.trim().toUpperCase().split('.')[0] : symbol
-  const equityMax = round1(Math.min(100, 100 - equityTotal))
+  const equityMax = floor1(Math.min(100, 100 - equityTotal))
 
   // The % control (stepper + slider) and its figures are shared; they read whichever type is showing.
   const sliderMax = isGold ? goldMax : isDebt ? debtMax : equityMax

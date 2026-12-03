@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
   fyPool, sleevePct, sleeveBudget, rowBudget, allocSleeve, stockAllocations, ppfDeposited, withCarryover, GOLD_ETF_SYMBOLS, isGoldEtfSymbol,
-  SLEEVES, pctStep,
+  SLEEVES, pctStep, matchPct, floor1,
 } from '../sleeves'
+import { rowLeft } from '../compute'
 import type { AllocationKind } from '../types'
 
 // Pool 20 L = budget 18 L + carryover 2 L, split 75 / 25 / 0 — the numbers used in the #180 mockup.
@@ -139,6 +140,35 @@ describe('pctStep', () => {
   })
   it('a full-range slider has at most about 100 positions', () => {
     expect(100 / pctStep(100)).toBeLessThanOrEqual(100)
+  })
+})
+
+describe('matchPct', () => {
+  it('plans exactly what is invested, to the rupee', () => {
+    for (const [held, sleeve] of [[176_900, 2_400_000], [176_900.45, 2_400_000], [1, 3_000], [7_654_321, 90_000_000]]) {
+      const pct = matchPct(held, sleeve)!
+      expect(Math.abs(rowBudget(pct, sleeve) - held)).toBeLessThan(0.5)
+      expect(rowLeft(rowBudget(pct, sleeve), { bought: held, sold: 0, held })).toBe(0)
+    }
+  })
+  it('after a sale, what is left is the profit on what was sold', () => {
+    // Bought 3 L, sold half (cost 1.5 L) for 1.8 L.
+    const budget = rowBudget(matchPct(150_000, 2_400_000)!, 2_400_000)
+    expect(rowLeft(budget, { bought: 300_000, sold: 180_000, held: 150_000 })).toBe(30_000)
+  })
+  it('can be over 100% of the sleeve', () => expect(matchPct(300, 200)).toBe(150))
+  it('is null with nothing to match or nothing that can be saved', () => {
+    expect(matchPct(0, 1000)).toBeNull()
+    expect(matchPct(100, 0)).toBeNull()
+    expect(matchPct(1, 1_000_000)).toBeNull()
+    expect(matchPct(100_000, 1000)).toBeNull()
+  })
+})
+
+describe('floor1', () => {
+  it('goes down to the 0.1, not off float noise', () => {
+    expect(floor1(12.679)).toBe(12.6)
+    expect(floor1(100 - 99.7)).toBe(0.3)
   })
 })
 

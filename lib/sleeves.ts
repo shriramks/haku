@@ -8,6 +8,25 @@ import type { PPFTransaction } from './portfolio-types'
 /** Plan % move in 0.1 steps; rounding keeps float sums exact. */
 export const round1 = (n: number) => Math.round(n * 10) / 10
 
+/** A share is stored to 6 decimals (`NUMERIC(9,6)`), fine enough to match an amount to the rupee (#215). */
+export const round6 = (n: number) => Math.round(n * 1e6) / 1e6
+
+/** Down to the 0.1 below: a limit taken from a finer free share must not overshoot it. */
+export const floor1 = (n: number) => Math.floor(n * 10 + 1e-6) / 10
+
+/**
+ * Match Invested (#215): the share of `sleeveAmount` that plans exactly `invested`. Null when there is nothing to
+ * match (nothing invested, or no money in the sleeve) or the share cannot be saved (under 0.01, over `MAX_PCT`).
+ */
+export function matchPct(invested: number, sleeveAmount: number): number | null {
+  if (invested <= 0 || sleeveAmount <= 0) return null
+  const pct = round6((invested / sleeveAmount) * 100)
+  return pct >= 0.01 && pct <= MAX_PCT ? pct : null
+}
+
+/** The most a row share or a split can be saved as. */
+export const MAX_PCT = 999.99
+
 /**
  * Slider / stepper granularity for a % control: 0.1 on a short range, 1 on a wide one — a 0-100 slider in 0.1
  * steps is 1,000 positions across ~350px and jumps under the finger. A value can still be typed to the 0.1.
@@ -121,11 +140,13 @@ export interface Remainder {
 }
 
 /**
- * The remainder of a set of shares of `base` (a sleeve's amount, or the pool): 100 - total. Null when they add up
- * to exactly 100. Used under a sleeve's rows and under the sleeves themselves.
+ * The remainder of a set of shares of `base` (a sleeve's amount, or the pool): 100 - total. Null when that shows as
+ * 0 (under 0.05). The % is rounded to the 0.1; the amount is of the unrounded share, so rows plus remainder make
+ * `base`. Used under a sleeve's rows and under the sleeves themselves.
  */
 export function remainderLine(totalPct: number, base: number): Remainder | null {
-  const free = round1(100 - totalPct)
-  if (free === 0) return null
-  return { kind: free > 0 ? 'unassigned' : 'over', pct: free, amount: rowBudget(free, base) }
+  const free = round6(100 - totalPct)
+  const shown = round1(free)
+  if (shown === 0) return null
+  return { kind: free > 0 ? 'unassigned' : 'over', pct: shown, amount: rowBudget(free, base) }
 }

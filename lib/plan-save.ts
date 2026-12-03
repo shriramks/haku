@@ -1,5 +1,5 @@
 import type { AllocationKind, FiscalYear, StockAllocation } from './types'
-import { allocSleeve, round1, sleevePct, type Sleeve } from './sleeves'
+import { MAX_PCT, allocSleeve, round6, sleevePct, type Sleeve } from './sleeves'
 
 // Plan saves (#194, #202): every change to the plan — the pool (budget and split), a row's share, an added row —
 // goes through one `savePlan` (app/actions.ts), which writes it in one database transaction. The functions here are
@@ -16,8 +16,7 @@ export interface PlanChanges {
   adds: { symbol: string; exchange: string; kind: AllocationKind; category: string; pct: number }[]
 }
 
-/** The most a numeric(5,2) column holds. */
-export const MAX_PCT = 999.99
+export { MAX_PCT }
 
 /** The FY's own figures plus what a save changes: new pool figures, a row's share, or an added row. The rest stays as saved. */
 export function planChanges(
@@ -37,7 +36,7 @@ export function planChanges(
 
 /** The sum of a sleeve's row shares. */
 export function sleeveRowsTotal(rows: Pick<StockAllocation, 'kind' | 'allocation_pct'>[], sleeve: Sleeve): number {
-  return round1(rows.filter(r => allocSleeve(r.kind) === sleeve).reduce((s, r) => s + r.allocation_pct, 0))
+  return round6(rows.filter(r => allocSleeve(r.kind) === sleeve).reduce((s, r) => s + r.allocation_pct, 0))
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

@@ -26,6 +26,13 @@ describe('remainderLine', () => {
     expect(remainderLine(120, 1_500_000)).toEqual({ kind: 'over', pct: -20, amount: -300_000 })
   })
   it('keeps fractional shares exact', () => expect(remainderLine(99.9, 1_000_000)?.pct).toBe(0.1))
+  it('shows a finer share to the 0.1 but keeps its amount exact', () => {
+    expect(remainderLine(97.370833, 2_400_000)).toEqual({ kind: 'unassigned', pct: 2.6, amount: expect.closeTo(63_100, 0) })
+  })
+  it('is null when the gap would show as 0', () => {
+    expect(remainderLine(99.97, 2_400_000)).toBeNull()
+    expect(remainderLine(100.03, 2_400_000)).toBeNull()
+  })
   it('works on the pool too: sleeves that split 95 leave 5 unassigned', () => {
     expect(remainderLine(95, 2_000_000)).toEqual({ kind: 'unassigned', pct: 5, amount: 100_000 })
   })

@@ -137,6 +137,11 @@ export function trimPct(v: number): string {
   return s.endsWith('.0') ? String(Math.round(v)) : s
 }
 
+/** A plan row's share: up to 2 decimals, so only a matched row (#215) shows more than the usual one. */
+export function formatShare(v: number): string {
+  return String(parseFloat(v.toFixed(2)))
+}
+
 /** Gain color token: positive → --c-positive, negative → --c-negative, null → fallback */
 export function getGainColor(value: number | null, fallback = 'var(--text-primary)'): string {
   if (value === null) return fallback

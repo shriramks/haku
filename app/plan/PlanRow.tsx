@@ -1,7 +1,7 @@
 'use client'
 import { Num } from '@/components/Num'
 import { RowShell, RowSymbol } from '@/components/StockListRow'
-import { trimPct } from '@/lib/formatter'
+import { formatShare } from '@/lib/formatter'
 import { rowLeft, type RowActivity } from '@/lib/compute'
 import type { Remainder } from '@/lib/sleeves'
 import type { StockAllocation } from '@/lib/types'
@@ -23,7 +23,7 @@ export function PlanRow({ alloc, budget, activity, onEdit }: {
     <RowShell onClick={onEdit}>
       <div className="grid" style={{ gridTemplateColumns: PLAN_COLS, alignItems: 'center' }}>
         <div className="min-w-0 pr-1"><RowSymbol symbol={alloc.kind === 'mf' ? (alloc.name ?? alloc.symbol) : alloc.symbol} /></div>
-        <span className="text-center text-headline font-semibold tabnum text-accent">{trimPct(alloc.allocation_pct)}%</span>
+        <span className="text-center text-headline font-semibold tabnum text-accent">{formatShare(alloc.allocation_pct)}%</span>
         <span className="text-right text-headline font-medium tabnum" style={{ color: 'var(--text-2)' }}><Num amount={activity.held} /></span>
         {/* No caret: the slot keeps Left on the same line as the section header's. */}
         <span className="flex items-center justify-end gap-1">
