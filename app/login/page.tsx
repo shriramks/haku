@@ -7,7 +7,6 @@ export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [isSignUp, setIsSignUp] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -17,9 +16,7 @@ export default function LoginPage() {
     setError(null)
     const supabase = getSupabaseBrowser()
 
-    const { error } = isSignUp
-      ? await supabase.auth.signUp({ email, password })
-      : await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
       setError(error.message)
@@ -61,7 +58,7 @@ export default function LoginPage() {
           onChange={e => setPassword(e.target.value)}
           required
           minLength={6}
-          autoComplete={isSignUp ? 'new-password' : 'current-password'}
+          autoComplete="current-password"
           className="w-full px-4 py-3.5 rounded-xl outline-none text-base
                      bg-white dark:bg-[#1C1C1E]
                      text-black dark:text-white
@@ -79,15 +76,7 @@ export default function LoginPage() {
           className="w-full py-3.5 rounded-xl font-bold text-base disabled:opacity-40 active:scale-95 transition-transform
                      bg-black text-white dark:bg-white dark:text-black"
         >
-          {loading ? '…' : isSignUp ? 'Create account' : 'Sign in'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => { setIsSignUp(v => !v); setError(null) }}
-          className="w-full text-sm py-2 text-black/40 dark:text-white/40"
-        >
-          {isSignUp ? 'Already have an account? Sign in' : 'New here? Create account'}
+          {loading ? '…' : 'Sign in'}
         </button>
       </form>
     </div>

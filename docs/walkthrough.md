@@ -23,7 +23,7 @@ A screen-by-screen guide for new users — what each screen does and the order t
 
 ## 1. First-time setup
 
-Sign up at the login screen with your email and password. Once in, you land on the **Allocation** screen — which will be empty until you create a plan.
+Sign in at the login screen with your email and password. Once in, you land on the **Allocation** screen — which will be empty until you create a plan.
 
 The five tabs at the bottom are your main navigation:
 
