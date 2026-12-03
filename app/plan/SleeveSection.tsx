@@ -19,7 +19,7 @@ export const PLAN_COLS = '1.25fr 0.7fr 1fr 1fr'
  * Invested and Left are summed over its rows (as Allocation's section headers). A sleeve with no rows has nothing to
  * open and is not a button.
  */
-export function SleeveSection({ sleeve, pct, invested, left, hasRows, children }: {
+export function SleeveSection({ sleeve, pct, invested, left, hasRows, gapLine, children }: {
   sleeve: Sleeve
   /** The sleeve's % of the pool. */
   pct: number
@@ -28,6 +28,8 @@ export function SleeveSection({ sleeve, pct, invested, left, hasRows, children }
   /** What the sleeve's rows have left: their planned amounts, less buys, plus sales. */
   left: number
   hasRows: boolean
+  /** The sleeve's Unassigned / Over line. It stays when the rows are collapsed, so a gap is never out of sight. */
+  gapLine?: ReactNode
   children: ReactNode
 }) {
   // Remembered per device, like the Tax sections.
@@ -61,6 +63,7 @@ export function SleeveSection({ sleeve, pct, invested, left, hasRows, children }
         )}
       </div>
       {open && children}
+      {gapLine}
     </div>
   )
 }

@@ -2,16 +2,17 @@
 import { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
-import { formatUsd, formatShare, trimPct } from '@/lib/formatter'
+import { formatUsd, formatShare } from '@/lib/formatter'
 import { Num } from '@/components/Num'
 import { DEFAULT_CATEGORY, ALL_CATEGORIES, type FiscalYear, type StockAllocation, type StockCategory } from '@/lib/types'
-import { SLEEVES, SLEEVE_LABEL, PPF_SYMBOL, GOLD_INSTRUMENTS, GOLD_SYMBOL, GOLD_LABEL, allocSleeve, sleevePct, sleeveBudget, rowBudget, round1, floor1, matchPct, pctStep, remainderLine, type Sleeve, type GoldInstrument } from '@/lib/sleeves'
+import { SLEEVES, SLEEVE_LABEL, PPF_SYMBOL, GOLD_INSTRUMENTS, GOLD_SYMBOL, GOLD_LABEL, allocSleeve, sleevePct, sleeveBudget, rowBudget, round1, round6, absorbPct, matchPct, pctStep, remainderLine, type Sleeve, type GoldInstrument } from '@/lib/sleeves'
 import { rowLeft, NO_ACTIVITY, type RowActivity } from '@/lib/compute'
 import { SleeveSection, PLAN_COLS } from './SleeveSection'
 import { PlanRow, RemainderRow } from './PlanRow'
 import { PlanSheet, type PlanSave } from './PlanSheet'
 import { planChanges, sleeveRowsTotal, type PlanChanges } from '@/lib/plan-save'
 import { PlanFigures } from './PlanFigures'
+import { GapSheet } from './GapSheet'
 import { FundPicker } from './FundPicker'
 import { fundDisplayName } from '@/lib/fund-name'
 import type { MfSchemeResult } from '@/lib/mf-schemes'
@@ -127,6 +128,8 @@ function PlanTab({
   /** The sleeve the Add sheet opens on (from tapping its Unassigned line); none for the Add to Plan row. */
   const [addStart, setAddStart] = useState<Sleeve | undefined>(undefined)
   const [confirmClear, setConfirmClear] = useState(false)
+  /** The sleeve whose gap sheet is open. */
+  const [gapFor, setGapFor] = useState<Sleeve | null>(null)
   const [copying, setCopying] = useState(false)
   const [clearError, setClearError] = useState<string | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
@@ -147,6 +150,17 @@ function PlanTab({
   const hasPPF = allocations.some(a => a.kind === 'ppf')
   /** Gold instruments not in the plan yet: with none left, nothing can be added under Gold. */
   const goldFree = GOLD_INSTRUMENTS.filter(i => !allocations.some(a => a.kind === 'gold' && a.symbol === GOLD_SYMBOL[i]))
+  const gapOf = (sleeve: Sleeve) => sleevePct(selectedFY, sleeve) > 0 ? remainderLine(rowsTotal(sleeve), sleeveAmount(sleeve)) : null
+  const canAddTo = (sleeve: Sleeve) => sleeve !== 'gold' || goldFree.length > 0
+  const openAdd = (sleeve?: Sleeve) => { setAddStart(sleeve); setShowAdd(true) }
+
+  /** What tapping a sleeve's gap line does: pick a row to take it, or add one; nothing when neither is possible. */
+  function gapTap(sleeve: Sleeve, over: boolean): (() => void) | undefined {
+    const canAbsorb = rowsOf(sleeve).some(r => absorbPct(r.allocation_pct, rowsTotal(sleeve)) !== null)
+    if (canAbsorb) return () => setGapFor(sleeve)
+    return !over && canAddTo(sleeve) ? () => openAdd(sleeve) : undefined
+  }
+  const openGap = gapFor ? gapOf(gapFor) : null
 
   /**
    * Every change to the pool or to a row's share is one `savePlan` (one database transaction: all or none). Returns the
@@ -321,7 +335,7 @@ function PlanTab({
                 const rows = rowsOf(sleeve)
                 const amount = sleeveAmount(sleeve)
                 const pct = sleevePct(selectedFY, sleeve)
-                const remainder = pct > 0 ? remainderLine(rowsTotal(sleeve), amount) : null
+                const remainder = gapOf(sleeve)
                 const invested = rows.reduce((sum, a) => sum + (activity[a.symbol]?.held ?? 0), 0)
                 const left = rows.reduce((sum, a) => sum + rowLeft(rowBudget(a.allocation_pct, amount), activity[a.symbol] ?? NO_ACTIVITY), 0)
                 return (
@@ -331,7 +345,8 @@ function PlanTab({
                     pct={pct}
                     invested={invested}
                     left={left}
-                    hasRows={rows.length > 0}>
+                    hasRows={rows.length > 0}
+                    gapLine={remainder && <RemainderRow line={remainder} onTap={gapTap(sleeve, remainder.kind === 'over')} />}>
                     {rows.map(alloc => (
                       <PlanRow
                         key={alloc.id}
@@ -341,7 +356,6 @@ function PlanTab({
                         onEdit={() => setEditingId(alloc.id)}
                       />
                     ))}
-                    {remainder && <RemainderRow line={remainder} onAdd={sleeve === 'gold' && goldFree.length === 0 ? undefined : () => { setAddStart(sleeve); setShowAdd(true) }} />}
                   </SleeveSection>
                 )
               })}
@@ -413,6 +427,20 @@ function PlanTab({
           <p className="text-headline font-medium mb-2">No plan yet</p>
           <p className="text-body mb-4">Create a plan to start allocating your investments for the year.</p>
         </div>
+      )}
+
+      {gapFor && openGap && (
+        <GapSheet
+          sleeve={gapFor}
+          gap={openGap}
+          totalPct={rowsTotal(gapFor)}
+          rows={rowsOf(gapFor)}
+          amount={sleeveAmount(gapFor)}
+          activity={activity}
+          onClose={() => setGapFor(null)}
+          onSave={async (id, pct) => { const err = await save({ updates: [{ id, pct }] }); if (!err) setGapFor(null); return err }}
+          onAdd={openGap.kind === 'unassigned' && canAddTo(gapFor) ? () => { const sleeve = gapFor; setGapFor(null); openAdd(sleeve) } : undefined}
+        />
       )}
 
       {showAdd && selectedFY && (
@@ -502,14 +530,12 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   const [renameSaving, setRenameSaving] = useState(false)
   const [confirmRename, setConfirmRename] = useState(false)
 
-  const free       = Math.min(100, 100 - totalPct + alloc.allocation_pct)
-  // Whole 0.1s, but never below a matched share that still fits.
-  const sliderMax  = Math.max(floor1(free), Math.min(alloc.allocation_pct, free))
+  const sliderMax  = round6(Math.min(100, 100 - totalPct + alloc.allocation_pct))
   const matched    = matchPct(activity.held, totalBudget)
   const isMatched  = Math.abs(rowBudget(pct, totalBudget) - activity.held) < 1
   const wasBudget  = (alloc.allocation_pct / 100) * totalBudget
   const nowBudget  = (pct / 100) * totalBudget
-  const nowPlanPct = round1(totalPct - alloc.allocation_pct + pct)
+  const nowPlanPct = round6(totalPct - alloc.allocation_pct + pct)
 
   async function handleSave() {
     if (pct <= 0) return
@@ -592,7 +618,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
             />
             <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-faint)' }}>
               <span>0%</span>
-              <span>{trimPct(sliderMax)}% max</span>
+              <span>{formatShare(sliderMax)}% max</span>
             </div>
           </div>
           {matched !== null && (
@@ -787,7 +813,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
 
   // Equity: a stock
   const [symbol, setSymbol]     = useState('')
-  const [pct, setPct]           = useState(start === 'equity' ? Math.max(0.1, floor1(Math.min(100, 100 - equityTotal))) : 10)
+  const [pct, setPct]           = useState(start === 'equity' ? Math.max(0, round6(Math.min(100, 100 - equityTotal))) || 0.1 : 10)
   const [category, setCategory] = useState<StockCategory>('Cap-Light Infra')
   const [market, setMarket]     = useState<'IND' | 'Other'>('IND')
   const [yahoo, setYahoo]       = useState('')
@@ -798,11 +824,11 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   const [instrument, setInstrument] = useState<'ppf' | 'fund'>(hasPPF ? 'fund' : 'ppf')
   const [fund, setFund]         = useState<MfSchemeResult | null>(null)
   const isFund = isDebt && (hasPPF || instrument === 'fund')
-  const debtMax = floor1(Math.min(100, Math.max(0, 100 - debtTotal)))
+  const debtMax = round6(Math.min(100, Math.max(0, 100 - debtTotal)))
   const [ppfPct, setPPFPct]     = useState(start === 'debt' ? debtMax : Math.min(10, debtMax))
   // Gold: an SGB or an ETF row, whichever is not in the plan yet
   const [goldInstrument, setGoldInstrument] = useState<GoldInstrument>(goldFree[0] ?? 'sgb')
-  const goldMax = floor1(Math.min(100, Math.max(0, 100 - goldTotal)))
+  const goldMax = round6(Math.min(100, Math.max(0, 100 - goldTotal)))
   const [goldPct, setGoldPct]   = useState(start === 'gold' ? goldMax : Math.min(10, goldMax))
 
   const [saving, setSaving]     = useState(false)
@@ -826,7 +852,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
 
   // An overseas symbol is the Yahoo ticker's base (VUAA.L -> VUAA), so it is typed once.
   const shownSymbol = overseas ? yahoo.trim().toUpperCase().split('.')[0] : symbol
-  const equityMax = floor1(Math.min(100, 100 - equityTotal))
+  const equityMax = round6(Math.min(100, 100 - equityTotal))
 
   // The % control (stepper + slider) and its figures are shared; they read whichever type is showing.
   const sliderMax = isGold ? goldMax : isDebt ? debtMax : equityMax
@@ -836,7 +862,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   const budget    = rowBudget(value, isGold ? goldAmount : isDebt ? debtAmount : equityAmount)
   const addKey    = isGold ? GOLD_SYMBOL[goldInstrument] : isFund ? fund?.code ?? '' : isDebt ? PPF_SYMBOL : shownSymbol
   const addActivity = activity[addKey] ?? NO_ACTIVITY
-  const nowTotal  = round1((isGold ? goldTotal : isDebt ? debtTotal : equityTotal) + value)
+  const nowTotal  = round6((isGold ? goldTotal : isDebt ? debtTotal : equityTotal) + value)
   const canAdd    = isGold ? value > 0
     : isFund ? (!!fund && value > 0) : isDebt ? value > 0 : (!!shownSymbol && pct > 0 && (!overseas || lookup.status === 'ok'))
 
@@ -982,7 +1008,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
             />
             <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-faint)' }}>
               <span>0%</span>
-              <span>{trimPct(sliderMax)}% max</span>
+              <span>{formatShare(sliderMax)}% max</span>
             </div>
           </div>
         </div>}

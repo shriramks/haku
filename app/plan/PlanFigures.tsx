@@ -1,4 +1,5 @@
-import { Num } from '@/components/Num'
+import { Num, NumUnit } from '@/components/Num'
+import { formatShare } from '@/lib/formatter'
 
 // ── Plan figures (shared by the edit and add sheets) ─────────────────────────
 
@@ -11,7 +12,7 @@ export function PlanFigures({ rows, withWas }: {
 }) {
   const cell = (f: Fig, color: string) => (
     <span className="text-body tabnum" style={{ color }}>
-      {'amount' in f ? <Num amount={f.amount} signed={f.amount < 0} align /> : <Num pct={f.pct} align />}
+      {'amount' in f ? <Num amount={f.amount} signed={f.amount < 0} align /> : <NumUnit digits={formatShare(f.pct)} unit="%" />}
     </span>
   )
   const tone = (f: Fig) => 'amount' in f ? (f.amount < 0 ? 'var(--c-negative)' : 'var(--c-positive)') : (f.pct > 100 ? 'var(--c-negative)' : 'var(--text-primary)')

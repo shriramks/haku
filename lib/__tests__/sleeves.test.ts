@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   fyPool, sleevePct, sleeveBudget, rowBudget, allocSleeve, stockAllocations, ppfDeposited, withCarryover, GOLD_ETF_SYMBOLS, isGoldEtfSymbol,
-  SLEEVES, pctStep, matchPct, floor1,
+  SLEEVES, pctStep, matchPct, absorbPct, remainderLine,
 } from '../sleeves'
 import { rowLeft } from '../compute'
 import type { AllocationKind } from '../types'
@@ -165,11 +165,13 @@ describe('matchPct', () => {
   })
 })
 
-describe('floor1', () => {
-  it('goes down to the 0.1, not off float noise', () => {
-    expect(floor1(12.679)).toBe(12.6)
-    expect(floor1(100 - 99.7)).toBe(0.3)
+describe('absorbPct', () => {
+  it('takes the whole gap, up or down, so the rows make exactly 100', () => {
+    expect(absorbPct(20, 99.655)).toBe(20.345)
+    expect(absorbPct(20, 100.345)).toBe(19.655)
+    expect(remainderLine(99.655 - 20 + absorbPct(20, 99.655)!, 90_000_000)).toBeNull()
   })
+  it('is null for a row smaller than the overshoot', () => expect(absorbPct(5, 105)).toBeNull())
 })
 
 describe('gold ETF symbols', () => {

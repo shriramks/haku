@@ -26,13 +26,11 @@ describe('remainderLine', () => {
     expect(remainderLine(120, 1_500_000)).toEqual({ kind: 'over', pct: -20, amount: -300_000 })
   })
   it('keeps fractional shares exact', () => expect(remainderLine(99.9, 1_000_000)?.pct).toBe(0.1))
-  it('shows a finer share to the 0.1 but keeps its amount exact', () => {
-    expect(remainderLine(97.370833, 2_400_000)).toEqual({ kind: 'unassigned', pct: 2.6, amount: expect.closeTo(63_100, 0) })
+  it('shows a gap however small, down to a rupee', () => {
+    expect(remainderLine(99.98, 9_100_000)).toEqual({ kind: 'unassigned', pct: 0.02, amount: expect.closeTo(1_820, 0) })
+    expect(remainderLine(100.03, 2_400_000)?.kind).toBe('over')
   })
-  it('is null when the gap would show as 0', () => {
-    expect(remainderLine(99.97, 2_400_000)).toBeNull()
-    expect(remainderLine(100.03, 2_400_000)).toBeNull()
-  })
+  it('is null when the gap is worth less than a rupee', () => expect(remainderLine(99.999999, 2_400_000)).toBeNull())
   it('works on the pool too: sleeves that split 95 leave 5 unassigned', () => {
     expect(remainderLine(95, 2_000_000)).toEqual({ kind: 'unassigned', pct: 5, amount: 100_000 })
   })
@@ -118,7 +116,7 @@ describe('RemainderRow', () => {
   it('Unassigned reads muted, with its share and amount on the grid', () => {
     const html = renderToString(<RemainderRow line={{ kind: 'unassigned', pct: 10, amount: 150_000 }} />)
     expect(html).toContain('Unassigned')
-    expect(html).toContain('10<span class="num-u">%</span>')
+    expect(html).toContain('10<!-- -->%')
     expect(html).toContain('1.5<span class="num-u">L</span>')
     expect(html).not.toContain('c-negative')
   })
@@ -126,8 +124,16 @@ describe('RemainderRow', () => {
     const html = renderToString(<RemainderRow line={{ kind: 'over', pct: -20, amount: -300_000 }} />)
     expect(html).toContain('Over')
     expect(html).toContain('c-negative')
-    expect(html).toContain('<span class="num-sgn">−</span>20<span class="num-u">%</span>')
+    expect(html).toContain('−<!-- -->20<!-- -->%')
     expect(html).toContain('<span class="num-sgn">−</span>3<span class="num-u">L</span>')
+  })
+})
+
+describe('a gap line and a closed sleeve', () => {
+  it('the gap line is outside the rows, so it is not part of what collapses', () => {
+    const html = renderToString(
+      <SleeveSection sleeve="equity" pct={75} invested={0} left={0} hasRows gapLine={<b>GAP</b>}><i>ROWS</i></SleeveSection>)
+    expect(html.indexOf('GAP')).toBeGreaterThan(html.indexOf('ROWS'))
   })
 })
 

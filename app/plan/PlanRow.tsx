@@ -39,20 +39,21 @@ export function PlanRow({ alloc, budget, activity, onEdit }: {
 
 /**
  * The line after a set of shares that do not add to 100: what is unassigned, or by how much they overshoot (in the Left
- * column). With `onAdd`, an Unassigned line is one button that opens Add to Plan for the free share: its name and share
- * are the accent colour, the amount stays muted.
+ * column). With `onTap` it is one button that closes the gap: an Unassigned line's name and share are then the accent
+ * colour and its amount stays muted; an Over line stays red.
  */
-export function RemainderRow({ line, onAdd }: { line: Remainder; onAdd?: () => void }) {
+export function RemainderRow({ line, onTap }: { line: Remainder; onTap?: () => void }) {
   const over = line.kind === 'over'
   const color = over ? 'var(--c-negative)' : 'var(--text-2)'
-  const tap = !over && onAdd ? onAdd : null
-  const head = tap ? 'var(--accent)' : color
-  const Row = tap ? 'button' : 'div'
+  const head = !over && onTap ? 'var(--accent)' : color
+  const Row = onTap ? 'button' : 'div'
+  // A gap under 0.005% is still money, so it never reads as 0%.
+  const share = formatShare(Math.abs(line.pct))
   return (
-    <Row onClick={tap ?? undefined} className={`grid px-4 w-full text-left${tap ? ' tap-row' : ''}`}
+    <Row onClick={onTap} className={`grid px-4 w-full text-left${onTap ? ' tap-row' : ''}`}
       style={{ gridTemplateColumns: PLAN_COLS, alignItems: 'center', minHeight: 44 }}>
       <span className="text-body" style={{ color: head }}>{over ? 'Over' : 'Unassigned'}</span>
-      <span className="text-center text-body tabnum" style={{ color: head }}><Num pct={line.pct} signed={over} /></span>
+      <span className="text-center text-body tabnum" style={{ color: head }}>{over ? '−' : ''}{share === '0' ? '<0.01' : share}%</span>
       <span />
       <span className="flex items-center justify-end gap-1">
         <span className="text-body tabnum" style={{ color }}><Num amount={line.amount} signed={over} /></span>

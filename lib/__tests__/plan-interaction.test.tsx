@@ -213,9 +213,22 @@ describe('Plan screen', () => {
   describe('Unassigned line', () => {
     const unassigned = () => screen.getByText('Unassigned').closest('button') as HTMLButtonElement
 
-    it('under Equity opens Add to Plan on Equity, starting at the free share', async () => {
+    it('under Equity offers each row the free share, and saves the one picked', async () => {
+      actions.savePlan.mockResolvedValue({ error: null })
       renderPlan()  // Equity rows add to 70: 30 is free
       await user.click(unassigned())
+      expect(screen.getAllByText('INFY')[1].closest('button')!.textContent).toContain('40% → 70%')
+      await user.click(screen.getByText('Save'))
+      expect(actions.savePlan).not.toHaveBeenCalled()   // nothing picked yet
+      await user.click(screen.getAllByText('NIFTYBEES')[1].closest('button') as HTMLButtonElement)
+      await user.click(screen.getByText('Save'))
+      expect(actions.savePlan.mock.calls[0][0].updates).toEqual([{ id: 'b', pct: 60 }])
+    })
+
+    it('under Equity can add a row instead, starting at the free share', async () => {
+      renderPlan()
+      await user.click(unassigned())
+      await user.click(screen.getAllByText('Add to Plan')[1])
       expect(screen.getByPlaceholderText('INFY')).toBeTruthy()  // the stock's symbol field: the Equity body
       expect(screen.getAllByDisplayValue('30').length).toBeGreaterThan(0)  // the stepper and the slider
     })
@@ -232,6 +245,7 @@ describe('Plan screen', () => {
     it('under Debt with a PPF row already in the plan opens on the fund search', async () => {
       renderPlan(FY, ROWS.map(r => r.symbol === 'PPF' ? { ...r, allocation_pct: 60 } : r))
       await user.click(screen.getAllByText('Unassigned')[1].closest('button') as HTMLButtonElement)
+      await user.click(screen.getAllByText('Add to Plan')[1])
       expect(screen.getByPlaceholderText('Search debt and arbitrage funds…')).toBeTruthy()
       expect(screen.queryByPlaceholderText('INFY')).toBeNull()
     })
@@ -241,26 +255,32 @@ describe('Plan screen', () => {
       renderPlan(fy, [ROWS[0], ROWS[1], ROWS[2], { ...ROWS[3], allocation_pct: 50 }])
       const lines = screen.getAllByText('Unassigned')
       await user.click(lines[lines.length - 1].closest('button') as HTMLButtonElement)
+      await user.click(screen.getAllByText('Add to Plan')[1])
       expect(screen.getByText('Type')).toBeTruthy()
       expect(screen.queryByPlaceholderText('INFY')).toBeNull()                                   // not Equity
       expect(screen.queryByPlaceholderText('Search debt and arbitrage funds…')).toBeNull()       // not Debt
       expect(screen.getAllByDisplayValue('50').length).toBeGreaterThan(0)
     })
 
-    it('under Gold is plain text once SGB and GOLDCASE are both in the plan', () => {
+    it('under Gold offers only the rows once SGB and GOLDCASE are both in the plan', async () => {
       const fy = { ...FY, equity_pct: 60, debt_pct: 30, gold_pct: 10 }
       const gold = [{ ...ROWS[3], allocation_pct: 40 }, row('e', 'SGB', 40, 'gold', 'GOLD')]
       renderPlan(fy, [ROWS[0], ROWS[1], ROWS[2], ...gold])
       const lines = screen.getAllByText('Unassigned')
-      expect(lines[lines.length - 1].closest('button')).toBeNull()
+      await user.click(lines[lines.length - 1].closest('button') as HTMLButtonElement)
+      expect(screen.getAllByText('SGB')).toHaveLength(2)
+      expect(screen.getAllByText('Add to Plan')).toHaveLength(1)   // the screen's own, none in the sheet
     })
 
-    it('Over is not tappable, and neither is the pool line', () => {
+    it('Over opens the rows with no Add to Plan; the pool line is not tappable', async () => {
       renderPlan({ ...FY, equity_pct: 80, debt_pct: 30, gold_pct: 0 }, [row('a', 'INFY', 60), row('b', 'NIFTYBEES', 60), ROWS[2], ROWS[3]])
       // Equity is over (120%); so is the pool (110%): two Over lines, neither a button
       const overs = screen.getAllByText('Over')
       expect(overs).toHaveLength(2)
-      for (const o of overs) expect(o.closest('button')).toBeNull()
+      expect(overs[1].closest('button')).toBeNull()
+      await user.click(overs[0].closest('button') as HTMLButtonElement)
+      expect(screen.getAllByText('INFY')).toHaveLength(2)
+      expect(screen.getAllByText('Add to Plan')).toHaveLength(1)
     })
 
     it('the pool line is plain text when the sleeves leave part of the pool free', () => {
