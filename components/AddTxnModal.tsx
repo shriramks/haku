@@ -55,13 +55,13 @@ const ASSET_TYPES = [
 export default function AddTxnModal({
   onClose,
   initialSymbol,
-  planSymbols,
+  tradeSymbols,
   foreignCurrencies,
 }: {
   onClose: () => void
   initialSymbol?: string
-  planSymbols: string[]
-  /** Quote currency of every plan symbol that is not INR (from the `stocks` master), by symbol. */
+  tradeSymbols: string[]
+  /** Quote currency of every picker symbol that is not INR (from the `stocks` master), by symbol. */
   foreignCurrencies: Record<string, string>
 }) {
   const router = useRouter()
@@ -373,15 +373,15 @@ export default function AddTxnModal({
                         className="text-subheadline" style={{ color: 'var(--text-faint)' }}>clear</button>
                     )}
                   </div>
-                  {planSymbols.length > 0 ? (
+                  {tradeSymbols.length > 0 ? (
                     <ChipGroup
-                      items={planSymbols}
+                      items={tradeSymbols}
                       selected={symbol}
                       onSelect={s => { setSymbol(s); setFxEdited(false) }}
                       variant={txnType === 'buy' ? 'positive' : 'negative'}
                     />
                   ) : (
-                    <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>No stocks in your plan yet</p>
+                    <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>No stocks yet</p>
                   )}
                 </div>
 

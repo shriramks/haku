@@ -19,12 +19,19 @@ import { addStockTransaction, updateStockTransaction, importStockTransactions } 
 const NSE = { symbol: 'TCS', exchange: 'NSE', currency: 'INR', yahooSymbol: 'TCS.NS', region: 'india', name: '' }
 const LSE = { symbol: 'VUAA', exchange: 'LSE', currency: 'USD', yahooSymbol: 'VUAA.L', region: 'us', name: 'Vanguard S&P 500 UCITS ETF' }
 
-function setup(rowSymbol = 'VUAA') {
+function setup(rowSymbol = 'VUAA', stored: object[] = [], readError: { message: string } | null = null) {
   const insert = vi.fn().mockResolvedValue({ error: null })
   const updateEq2 = vi.fn().mockResolvedValue({ error: null })
   const update = vi.fn((_patch: Record<string, unknown>) => ({ eq: () => ({ eq: updateEq2 }) }))
   const single = vi.fn().mockResolvedValue({ data: { symbol: rowSymbol } })
-  const select = vi.fn(() => ({ eq: () => ({ eq: () => ({ single }) }) }))
+  // The import's read of stored trades: one page of `stored`, then an empty one.
+  const range = vi.fn(async (from: number) => ({ data: stored.slice(from), error: readError }))
+  const dated: Record<string, unknown> = {}
+  for (const m of ['eq', 'in', 'gte', 'lte', 'order']) dated[m] = () => dated
+  dated.range = range
+  const select = vi.fn((columns: string) => columns === 'symbol'
+    ? { eq: () => ({ eq: () => ({ single }) }) }
+    : dated)
   createSupabaseServiceClient.mockReturnValue({ from: vi.fn(() => ({ insert, update, select })) })
   return { insert, update }
 }
@@ -153,6 +160,30 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     insert.mockClear()
     const bad = await importStockTransactions([{ ...trade, symbol: 'VUAA' }])
     expect(bad.error).toBe('Enter the rate for VUAA')
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('import: trades already stored are skipped; only the rest are inserted, in one statement', async () => {
+    const fill = { ...trade, symbol: 'TCS', price: 4000 }
+    const { insert } = setup('TCS', [{ symbol: 'TCS', trade_date: fill.trade_date, trade_type: 'buy', quantity: '12.000000', price: '4000.0000' }])
+    const res = await importStockTransactions([fill, fill, { ...fill, trade_type: 'sell' }])
+    expect(res).toEqual({ error: null, imported: 2, skipped: 1 })
+    expect(insert).toHaveBeenCalledTimes(1)
+    expect(insert.mock.calls[0][0].map((r: { trade_type: string }) => r.trade_type)).toEqual(['buy', 'sell'])
+  })
+
+  it('import: a file that is all stored writes and revalidates nothing', async () => {
+    const fill = { ...trade, symbol: 'TCS', price: 4000 }
+    const { insert } = setup('TCS', [fill])
+    expect(await importStockTransactions([fill])).toEqual({ error: null, imported: 0, skipped: 1 })
+    expect(insert).not.toHaveBeenCalled()
+    expect(revalidateTag).not.toHaveBeenCalled()
+  })
+
+  it('import: nothing is written when the stored trades cannot be read', async () => {
+    const { insert } = setup('TCS', [], { message: 'boom' })
+    const res = await importStockTransactions([{ ...trade, symbol: 'TCS', price: 4000 }])
+    expect(res.error).toBe('Could not check for trades already saved')
     expect(insert).not.toHaveBeenCalled()
   })
 })

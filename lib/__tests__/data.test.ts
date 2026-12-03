@@ -40,7 +40,7 @@ import { createSupabaseServiceClient } from '../supabase-service'
 import { createSupabaseServerClient } from '../supabase-server'
 import {
   getAllocations, getPlanRows, getTransactions, getGoldEtfTransactions, getTransactionsBySymbol,
-  getAllStockSymbols, getBuyBands, getBuyTranches, getMFNavs, getStockPrices,
+  getTradeSymbols, getBuyBands, getBuyTranches, getMFNavs, getStockPrices,
   getFiscalYears, getAIKeyStatus, getInvestabilityForSymbol,
 } from '../data'
 
@@ -152,8 +152,8 @@ describe('data.ts — user_id isolation', () => {
     assertUserIdFilter()
   })
 
-  it('getAllStockSymbols reads the caller\'s stock-priced plan rows only', async () => {
-    await getAllStockSymbols()
+  it('getTradeSymbols reads the caller\'s stock-priced plan rows and trades', async () => {
+    await getTradeSymbols()
     assertUserIdFilter()
     expect(queryMock._filterCalls).toContainEqual(['or', 'kind.eq.stock,and(kind.eq.gold,symbol.eq.GOLDCASE)'])
   })

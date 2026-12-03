@@ -13,7 +13,8 @@ export function netDeployed(txns: Pick<FYTxn, 'trade_type' | 'amount'>[]): numbe
 /**
  * Process transactions in date order using the sequential average-cost method.
  * Sells retire `soldQty × currentAvg` from the cost basis — a full exit resets
- * the basis to zero so a subsequent re-entry starts fresh.
+ * the basis to zero so a subsequent re-entry starts fresh. A day's buys come before
+ * its sells (trades carry no time), so the result does not depend on the input order.
  *
  * Returns the current qty held, total cost of those shares, and avg cost per share.
  */
@@ -25,7 +26,7 @@ export function seqCost(txns: Pick<Transaction, 'trade_date' | 'trade_type' | 'q
   buyAvgCost: number
 } {
   const sorted = [...txns].sort((a, b) =>
-    a.trade_date < b.trade_date ? -1 : a.trade_date > b.trade_date ? 1 : 0)
+    a.trade_date.localeCompare(b.trade_date) || Number(a.trade_type === 'sell') - Number(b.trade_type === 'sell'))
   let qty = 0, cost = 0
   let buyQty = 0, buyCost = 0
   for (const t of sorted) {

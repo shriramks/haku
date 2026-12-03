@@ -8,6 +8,8 @@ import { fyHasTrades } from '@/lib/fy-trades'
 import { refreshStockPrices as refreshStockPricesImpl } from '@/lib/stock-price-refresh'
 import { GATE_KEYS, type GateScores } from '@/lib/investability'
 import { mergeByRecency } from '@/lib/compute'
+import { selectAll } from '@/lib/select-all'
+import { newTrades } from '@/lib/import-dedupe'
 import { validateChanges, type PlanChanges } from '@/lib/plan-save'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
 import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
@@ -422,14 +424,15 @@ export async function deleteStockTransaction(id: string): Promise<{ error: strin
 }
 
 /**
- * Batch-inserts stock transactions (CSV import) in chunks, with one revalidation at the end.
+ * Inserts a CSV import's stock transactions, skipping those already stored (`newTrades`), in one statement: all of
+ * them are saved or none is.
  */
 export async function importStockTransactions(
   rows: StockTxnInput[]
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; imported?: number; skipped?: number }> {
   const userId = await getUserId()
   if (!userId) return { error: 'Not signed in' }
-  if (rows.length === 0) return { error: null }
+  if (rows.length === 0) return { error: null, imported: 0, skipped: 0 }
   const svc = createSupabaseServiceClient()
 
   // Validate every row before any Yahoo / master work or write.
@@ -453,15 +456,25 @@ export async function importStockTransactions(
     })
   }
 
-  const inserts = withRate.map(r => ({ ...r, user_id: userId }))
-  const CHUNK = 500
-  for (let i = 0; i < inserts.length; i += CHUNK) {
-    const { error } = await svc.from('transactions').insert(inserts.slice(i, i + CHUNK))
-    if (error) return { error: error.message }
-  }
+  const dates = withRate.map(r => r.trade_date).sort()
+  const stored = await selectAll((from, to) => svc.from('transactions')
+    .select('symbol, trade_date, trade_type, quantity, price')
+    .eq('user_id', userId)
+    .in('symbol', symbols)
+    .gte('trade_date', dates[0])
+    .lte('trade_date', dates[dates.length - 1])
+    .order('id')
+    .range(from, to))
+  if (stored.error) return { error: 'Could not check for trades already saved' }
+
+  const inserts = newTrades(withRate, stored.data).map(r => ({ ...r, user_id: userId }))
+  const skipped = withRate.length - inserts.length
+  if (inserts.length === 0) return { error: null, imported: 0, skipped }
+  const { error } = await svc.from('transactions').insert(inserts)
+  if (error) return { error: error.message }
   expireTag('transactions')
 
-  return { error: null }
+  return { error: null, imported: inserts.length, skipped }
 }
 
 // ── Plan writes ──────────────────────────────────────────────────────────────

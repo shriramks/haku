@@ -55,7 +55,7 @@ computed using the **sequential average-cost method** on this FY's transactions 
 **Same scope as everything else on the allocation screen** — budget, remaining,
 bar fill, donut — all FY-scoped. `currentCost` is no different.
 
-**How it works — process this FY's transactions in date order:**
+**How it works — process this FY's transactions in date order, a day's buys before its sells:**
 
 - **Buy:** add the buy amount to a running cost basis.
 - **Sell:** retire `soldQty × currentAvg` from the cost basis.
@@ -133,6 +133,10 @@ Bottom nav (always visible)
 
 Plan is not a tab: it is reached from Allocation's Plan figure ("Edit plan").
 ```
+
+**Add transaction stock chips:** every stock (and gold ETF) that has been in a plan in any year, plus every one currently held, planned or not, so it can be sold. A sale is not checked against the quantity held.
+
+**Zerodha import:** a trade already saved is skipped, matching on symbol, date, buy/sell, quantity and price, counted (a file with three identical fills against one saved adds two). The file is saved whole or not at all; the result reads `N imported · M already there`. So an imported trade whose quantity, price or date was edited, or whose ticker was renamed, is added again by a re-import of the old file.
 
 **Stock Detail** is a drill-down from both Allocation and Buy Bands.
 It is not in the bottom nav — it is always reached via tap on a stock row.

@@ -13,7 +13,7 @@ export default function ImportPage() {
   const [rows, setRows]             = useState<ParsedRow[]>([])
   const [fileName, setFileName]     = useState('')
   const [importing, setImporting]   = useState(false)
-  const [importedCount, setImportedCount] = useState<number | null>(null)
+  const [result, setResult]         = useState<{ imported: number; skipped: number } | null>(null)
   const [importError, setImportError]     = useState<string | null>(null)
 
   const validRows   = rows.filter(r => !r.error)
@@ -25,7 +25,7 @@ export default function ImportPage() {
     const file = e.target.files?.[0]
     if (!file) return
     setFileName(file.name)
-    setImportedCount(null)
+    setResult(null)
     setImportError(null)
     const reader = new FileReader()
     reader.onload = ev => {
@@ -40,9 +40,8 @@ export default function ImportPage() {
     setImporting(true)
     setImportError(null)
 
-    // Server action chunks inserts — `amount` is omitted
-    // (GENERATED ALWAYS column)
-    const { error } = await importStockTransactions(
+    // `amount` is omitted (GENERATED ALWAYS column)
+    const { error, imported = 0, skipped = 0 } = await importStockTransactions(
       validRows.map(r => ({
         symbol:     r.symbol,
         exchange:   r.exchange,
@@ -60,7 +59,7 @@ export default function ImportPage() {
     }
 
     setImporting(false)
-    setImportedCount(validRows.length)
+    setResult({ imported, skipped })
     setRows([])
     setFileName('')
   }
@@ -193,11 +192,11 @@ export default function ImportPage() {
             <p className="text-negative text-subheadline text-center px-4">{importError}</p>
           )}
 
-          {importedCount !== null && (
+          {result && (
             <div className="rounded-2xl px-4 py-3 text-center"
                  style={{ background: 'rgba(52,199,89,0.1)', border: '1px solid rgba(52,199,89,0.25)' }}>
               <p className="font-semibold text-positive">
-                ✓ {importedCount} transactions imported
+                ✓ {result.imported} imported{result.skipped > 0 && ` · ${result.skipped} already there`}
               </p>
             </div>
           )}

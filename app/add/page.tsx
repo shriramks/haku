@@ -1,8 +1,8 @@
-import { getAllStockSymbols } from '@/lib/data'
+import { getTradeSymbols } from '@/lib/data'
 import AddClient from './AddClient'
 
 export default async function AddPage() {
-  const planSymbols = await getAllStockSymbols()
+  const tradeSymbols = await getTradeSymbols()
 
-  return <AddClient planSymbols={planSymbols} />
+  return <AddClient tradeSymbols={tradeSymbols} />
 }

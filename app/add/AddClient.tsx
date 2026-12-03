@@ -6,7 +6,7 @@ import { addStockTransaction } from '@/app/actions'
 import { todayISO } from '@/lib/formatter'
 import { Num } from '@/components/Num'
 
-export default function AddClient({ planSymbols }: { planSymbols: string[] }) {
+export default function AddClient({ tradeSymbols }: { tradeSymbols: string[] }) {
   const router = useRouter()
   const [symbol, setSymbol]           = useState('')
   const [type, setType]               = useState<'buy' | 'sell'>('buy')
@@ -62,9 +62,9 @@ export default function AddClient({ planSymbols }: { planSymbols: string[] }) {
                 className="text-subheadline" style={{ color: 'var(--text-faint)' }}>clear</button>
             )}
           </div>
-          {planSymbols.length > 0 ? (
+          {tradeSymbols.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {planSymbols.map(s => (
+              {tradeSymbols.map(s => (
                 <button key={s} type="button" onClick={() => setSymbol(s)}
                   className="px-3 py-2 rounded-2xl text-body font-semibold transition-colors"
                   style={symbol === s

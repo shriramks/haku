@@ -4,7 +4,7 @@ import { unstable_cache } from 'next/cache'
 import { createSupabaseServerClient } from './supabase-server'
 import { createSupabaseServiceClient } from './supabase-service'
 import { verifiedUserId } from './verified-user'
-import { GOLD_PRICE_KEY, type StockPriceInfo } from './stock-prices'
+import { GOLD_PRICE_KEY, heldSymbols, type StockPriceInfo } from './stock-prices'
 import type { FiscalYear, StockAllocation, Transaction, FYTxn, BuyBand, BuyTranche, Investability, DividendTransaction, BuyBandSnapshot } from './types'
 import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOverride, EPFTransaction } from './portfolio-types'
 import { USDINR_PRICE_KEY, type FxRate } from './fx'
@@ -248,15 +248,20 @@ export const getTransactionsBySymbol = cachedUserScoped(
   }
 )
 
-/** Every stock-priced symbol (`stockPlanRows`) ever given an allocation, across all fiscal years — the Add-transaction
- * picker's stock chips (root layout → BottomNav → AddTxnModal, and the /add shortcut page).
- * Not scoped to current holdings: a symbol stays listed until removed from whichever FY plan
- * it was added to, even if fully sold. */
-export const getAllStockSymbols = userScoped(
+/**
+ * The Add-transaction picker's stock chips (root layout → BottomNav → AddTxnModal, and the /add shortcut page):
+ * every stock-priced symbol (`stockPlanRows`) ever given an allocation in any FY, and every symbol currently held,
+ * planned or not, so it can be sold.
+ */
+export const getTradeSymbols = userScoped(
   [],
   async (userId: string): Promise<string[]> => {
-    const { data } = await stockPlanRows(createSupabaseServiceClient(), userId, 'symbol')
-    return [...new Set((data ?? []).map(a => a.symbol as string))].sort()
+    const [{ data }, stocks, etfs] = await Promise.all([
+      stockPlanRows(createSupabaseServiceClient(), userId, 'symbol'),
+      getTransactions(),
+      getGoldEtfTransactions(),
+    ])
+    return [...new Set([...(data ?? []).map(a => a.symbol as string), ...heldSymbols([...stocks, ...etfs])])].sort()
   }
 )
 

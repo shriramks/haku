@@ -122,7 +122,7 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
     const txns   = [
       mkTxn('ITC', 'buy',  100, 400),
       mkTxn('ITC', 'sell', 100, 380),
-      mkTxn('ITC', 'buy',   50, 360),
+      { ...mkTxn('ITC', 'buy',   50, 360), trade_date: '2025-08-01' },
     ]
     const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
     expect(row.currentCost).toBe(50 * 360)  // 18000 — old pre-harvest cost doesn't bleed in
@@ -203,6 +203,11 @@ describe('seqCost', () => {
     expect(r.avgCost).toBe(0)
   })
 
+  it('same day: buys are applied before sells, whatever order they arrive in', () => {
+    const buy = mkTxn('X', 'buy', 10, 100), sell = mkTxn('X', 'sell', 10, 110)
+    for (const txns of [[buy, sell], [sell, buy]]) expect(seqCost(txns).qty).toBe(0)
+  })
+
   it('exit then re-entry → cost reflects only re-entry, not blended avg', () => {
     // Buy 100 at ₹400, sell all, re-buy 50 at ₹360
     // Aggregate avg would be (40k + 18k) / 150 ≈ ₹386 — WRONG
@@ -210,7 +215,7 @@ describe('seqCost', () => {
     const txns = [
       mkTxn('X', 'buy',  100, 400),
       mkTxn('X', 'sell', 100, 450),
-      mkTxn('X', 'buy',   50, 360),
+      { ...mkTxn('X', 'buy',   50, 360), trade_date: '2025-08-01' },
     ]
     const r = seqCost(txns)
     expect(r.qty).toBe(50)
@@ -271,7 +276,7 @@ describe('seqCost — buyAvgCost (buy-only weighted average, sells ignored)', ()
     const txns = [
       mkTxn('X', 'buy',  100, 900),
       mkTxn('X', 'sell', 100, 950),   // irrelevant to buyAvgCost
-      mkTxn('X', 'buy',  200, 700),
+      { ...mkTxn('X', 'buy',  200, 700), trade_date: '2025-08-01' },
     ]
     const r = seqCost(txns)
     expect(r.buyAvgCost).toBeCloseTo((100 * 900 + 200 * 700) / 300)   // ≈ 766.67
