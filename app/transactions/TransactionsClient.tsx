@@ -106,6 +106,9 @@ export default function TransactionsClient({
   const [portfolioLoaded,    setPortfolioLoaded]    = useState(false)
   const [allHistoryLoaded,   setAllHistoryLoaded]   = useState(initialAllHistoryLoaded)
   const [allHistoryLoading,  setAllHistoryLoading]  = useState(false)
+  // A lazy load that failed: what is on screen would be a part of the list passing for all of it.
+  const [loadFailed,         setLoadFailed]         = useState(false)
+  const [loadTry,            setLoadTry]            = useState(0)
 
   // View: the month-grouped Log (default) or per-FY Yearly totals.
   const [view,         setView]         = useState<TxnView>('log')
@@ -151,9 +154,9 @@ export default function TransactionsClient({
       setPpfTxns(ppfTransactions)
       setEpfTxns(epfTransactions)
       setPortfolioLoaded(true)
-    })
+    }).catch(() => { if (!stale) setLoadFailed(true) })
     return () => { stale = true }
-  }, [initial]) // filterSymbol is a stable URL param — intentionally omitted from deps
+  }, [initial, loadTry]) // filterSymbol is a stable URL param — intentionally omitted from deps
 
   // When the date filter moves outside the current FY, fetch the full all-time
   // transaction history on demand (hits the server-side cache — fast when warm).
@@ -168,8 +171,8 @@ export default function TransactionsClient({
       setTxns(allTxns)
       setAllHistoryLoaded(true)
       setAllHistoryLoading(false)
-    })
-  }, [dateFilter, view, allHistoryLoaded, initialFyId, currentFY])
+    }).catch(() => { setAllHistoryLoading(false); setLoadFailed(true) })
+  }, [dateFilter, view, allHistoryLoaded, initialFyId, currentFY, loadTry])
 
   // Clear symbol filter when switching away from stocks
   useEffect(() => {
@@ -475,7 +478,15 @@ export default function TransactionsClient({
       </div>
 
       {/* ── Txn list ── */}
-      {allHistoryLoading || yearlyLoading ? (
+      {loadFailed ? (
+        <div className="flex flex-col items-center gap-3 py-16">
+          <p className="text-headline font-medium">Could not load</p>
+          <button onClick={() => { setLoadFailed(false); setLoadTry(n => n + 1) }}
+            className="text-body font-semibold text-accent" style={{ minHeight: 44, minWidth: 44 }}>
+            Retry
+          </button>
+        </div>
+      ) : allHistoryLoading || yearlyLoading ? (
         <div className="flex flex-col items-center justify-center gap-2"
              style={{
                color: 'var(--text-muted)',

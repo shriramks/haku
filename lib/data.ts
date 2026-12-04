@@ -9,6 +9,7 @@ import type { FiscalYear, StockAllocation, Transaction, FYTxn, BuyBand, BuyTranc
 import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOverride, EPFTransaction } from './portfolio-types'
 import { USDINR_PRICE_KEY } from './fx'
 import { selectAll } from './select-all'
+import { must } from './must'
 import { getStocks } from './stock-master'
 import { activityBy, netDeployed, fundActivityByScheme, goldActivityByInstrument, type RowActivity } from './compute'
 import { todayISO } from './formatter'
@@ -62,11 +63,11 @@ const getPlanYears = cachedUserScoped(
   { key: ['fiscal_years', 'no_stored_carryover'], tags: ['fiscal_years'], revalidate: 3600 },
   [],
   async (userId: string): Promise<Omit<FiscalYear, 'carryover_inr'>[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('fiscal_years')
       .select('id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
       .eq('user_id', userId)
-      .order('start_date', { ascending: true })
+      .order('start_date', { ascending: true }))
     // numeric(5,2) can arrive as a string; the sleeve %s are numbers everywhere downstream
     return (data ?? []).map(fy => ({ ...fy, equity_pct: Number(fy.equity_pct), debt_pct: Number(fy.debt_pct), gold_pct: Number(fy.gold_pct) }))
   }
@@ -106,9 +107,9 @@ async function getFYDeployed(fy: Pick<FiscalYear, 'id' | 'start_date' | 'end_dat
 export const getAllocations = userScoped(
   [],
   async (userId: string, fyId: string): Promise<StockAllocation[]> => {
-    const { data } = await stockPlanRows(createSupabaseServiceClient(), userId, 'id, fy_id, symbol, exchange, kind, allocation_pct, category')
+    const data = must(await stockPlanRows(createSupabaseServiceClient(), userId, 'id, fy_id, symbol, exchange, kind, allocation_pct, category')
       .eq('fy_id', fyId)
-      .order('allocation_pct', { ascending: false })
+      .order('allocation_pct', { ascending: false }))
     return data ?? []
   }
 )
@@ -117,12 +118,12 @@ export const getAllocations = userScoped(
 export const getPlanRows = userScoped(
   [],
   async (userId: string, fyId: string): Promise<StockAllocation[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('stock_allocations')
       .select('id, fy_id, symbol, exchange, kind, allocation_pct, category')
       .eq('user_id', userId)
       .eq('fy_id', fyId)
-      .order('allocation_pct', { ascending: false })
+      .order('allocation_pct', { ascending: false }))
     return data ?? []
   }
 )
@@ -143,10 +144,10 @@ export async function getPlanAllocations(fyId: string): Promise<StockAllocation[
 /** Display names (`fundDisplayName`) of AMFI schemes by code, from the `mf_schemes` master. A code it lacks is absent. */
 export async function getSchemeNames(codes: string[]): Promise<Record<string, string>> {
   if (codes.length === 0) return {}
-  const { data } = await createSupabaseServiceClient()
+  const data = must(await createSupabaseServiceClient()
     .from('mf_schemes')
     .select('scheme_code, scheme_name')
-    .in('scheme_code', codes)
+    .in('scheme_code', codes))
   const out: Record<string, string> = {}
   for (const r of (data ?? []) as { scheme_code: string; scheme_name: string }[]) out[r.scheme_code] = fundDisplayName(r.scheme_name)
   return out
@@ -168,7 +169,7 @@ function stockTxnReader(key: string, half: 'stocks' | 'gold_etf') {
         .order('trade_date', { ascending: false })
         .order('created_at', { ascending: false })
         .order('id')
-      const { data } = await selectAll((first, last) => ordered.range(first, last))
+      const data = must(await selectAll((first, last) => ordered.range(first, last)))
       return data
     }
   )
@@ -241,14 +242,14 @@ export const getTransactionsBySymbol = cachedUserScoped(
   { key: ['transactions_by_symbol', 'by_trade_date'], tags: ['transactions'], revalidate: 3600 },
   [],
   async (userId: string, symbol: string): Promise<Transaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('transactions')
       .select('id, symbol, exchange, trade_date, trade_type, quantity, price, fx_rate, amount, notes')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('trade_date', { ascending: false })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data
   }
 )
@@ -261,12 +262,12 @@ export const getTransactionsBySymbol = cachedUserScoped(
 export const getTradeSymbols = userScoped(
   [],
   async (userId: string): Promise<string[]> => {
-    const [{ data }, stocks, etfs] = await Promise.all([
+    const [plan, stocks, etfs] = await Promise.all([
       stockPlanRows(createSupabaseServiceClient(), userId, 'symbol'),
       getTransactions(),
       getGoldEtfTransactions(),
     ])
-    return [...new Set([...(data ?? []).map(a => a.symbol as string), ...heldSymbols([...stocks, ...etfs])])].sort()
+    return [...new Set([...(must(plan) ?? []).map(a => a.symbol as string), ...heldSymbols([...stocks, ...etfs])])].sort()
   }
 )
 
@@ -274,11 +275,11 @@ export const getBuyBands = cachedUserScoped(
   { key: ['buy_bands'], tags: ['buy_bands'], revalidate: 300 },
   [],
   async (userId: string): Promise<BuyBand[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('buy_bands')
       .select('id, symbol, anchor_type, eps, pat_now, pat_3yr_ago, roce_3yr_avg, mcap, index_level, index_pe, buy_low, buy_high, mid_low, mid_high, trim_price, cmp, week_52_low, week_52_high, last_updated_at, generated_at, is_current, notes, risk_multiplier, trend_cmp, trend_ma200w, trend_high_52w, gold_per_gram')
       .eq('user_id', userId)
-      .order('generated_at', { ascending: false })
+      .order('generated_at', { ascending: false }))
     return data ?? []
   }
 )
@@ -287,11 +288,11 @@ export const getMFFunds = cachedUserScoped(
   { key: ['mf_funds'], tags: ['mf_funds'], revalidate: 3600 },
   [],
   async (userId: string): Promise<MFund[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('mf_funds')
       .select('id, scheme_code, scheme_name, scheme_type')
       .eq('user_id', userId)
-      .order('scheme_name')
+      .order('scheme_name'))
     return (data ?? []) as MFund[]
   }
 )
@@ -300,14 +301,14 @@ export const getMFTransactions = cachedUserScoped(
   { key: ['mf_transactions'], tags: ['mf_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<MFTransaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('mf_transactions')
       .select('id, fund_id, trade_date, trade_type, units, nav, amount')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
       .order('trade_type', { ascending: true })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data as MFTransaction[]
   }
 )
@@ -329,10 +330,10 @@ export interface MFNavInfo {
 export async function getMFNavs(schemeCodes: string[]): Promise<Record<string, MFNavInfo>> {
   if (schemeCodes.length === 0) return {}
 
-  const { data } = await createSupabaseServiceClient()
+  const data = must(await createSupabaseServiceClient()
     .from('mf_navs')
     .select('scheme_code, nav, prev_nav, nav_date')
-    .in('scheme_code', schemeCodes)
+    .in('scheme_code', schemeCodes))
 
   const result: Record<string, MFNavInfo> = {}
   for (const row of (data ?? []) as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string }[]) {
@@ -355,10 +356,10 @@ export async function getMFNavs(schemeCodes: string[]): Promise<Record<string, M
 export async function getStockPrices(symbols: string[]): Promise<Record<string, StockPriceInfo>> {
   if (symbols.length === 0) return {}
 
-  const { data } = await createSupabaseServiceClient()
+  const data = must(await createSupabaseServiceClient()
     .from('stock_prices')
     .select('symbol, cmp, prev_close, fetched_at')
-    .in('symbol', symbols)
+    .in('symbol', symbols))
 
   const result: Record<string, StockPriceInfo> = {}
   for (const row of (data ?? []) as { symbol: string; cmp: number; prev_close: number | null; fetched_at: string }[]) {
@@ -380,13 +381,13 @@ export const getSGBTransactions = cachedUserScoped(
   { key: ['sgb_transactions'], tags: ['sgb_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<SGBTransaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('sgb_transactions')
       .select('id, trade_date, trade_type, grams, price_per_gram, amount, maturity_date, gold_type, name')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data as SGBTransaction[]
   }
 )
@@ -395,13 +396,13 @@ export const getPPFTransactions = cachedUserScoped(
   { key: ['ppf_transactions'], tags: ['ppf_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<PPFTransaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('ppf_transactions')
       .select('id, trade_date, trade_type, amount, notes')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data as PPFTransaction[]
   }
 )
@@ -410,11 +411,11 @@ export const getPPFOverride = cachedUserScoped(
   { key: ['ppf_balance_override'], tags: ['ppf_balance_override'], revalidate: 3600 },
   null,
   async (userId: string): Promise<PPFBalanceOverride | null> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('ppf_balance_override')
       .select('id, balance, as_of_date')
       .eq('user_id', userId)
-      .limit(1)
+      .limit(1))
     return (data?.[0] ?? null) as PPFBalanceOverride | null
   }
 )
@@ -423,13 +424,13 @@ export const getEPFTransactions = cachedUserScoped(
   { key: ['epf_transactions', 'wage_month'], tags: ['epf_transactions'], revalidate: 3600 },
   [],
   async (userId: string): Promise<EPFTransaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('epf_transactions')
       .select('id, trade_date, wage_month, trade_type, amount, notes')
       .eq('user_id', userId)
       .order('trade_date', { ascending: true })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data as EPFTransaction[]
   }
 )
@@ -438,13 +439,13 @@ export const getBuyTranches = cachedUserScoped(
   { key: ['buy_tranches'], tags: ['buy_tranches'], revalidate: 120 },
   [],
   async (userId: string, fyId: string): Promise<BuyTranche[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('buy_tranches')
       .select('id, symbol, qty, price, sort_order, fy_id, created_at')
       .eq('user_id', userId)
       .eq('fy_id', fyId)
       .order('symbol')
-      .order('sort_order')
+      .order('sort_order'))
     return data ?? []
   }
 )
@@ -453,11 +454,11 @@ export const getBuyTranches = cachedUserScoped(
 export const getAIKeyStatus = userScoped(
   { hasKey: false },
   async (userId: string): Promise<{ hasKey: boolean }> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('user_settings')
       .select('gemini_api_key')
       .eq('user_id', userId)
-      .maybeSingle()
+      .maybeSingle())
     return { hasKey: !!data?.gemini_api_key }
   }
 )
@@ -466,11 +467,11 @@ export const getInvestability = userScoped(
   [],
   async (userId: string, symbols: string[]): Promise<Pick<Investability, 'symbol' | 'investable' | 'total_score'>[]> => {
     if (symbols.length === 0) return []
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('investability')
       .select('symbol, investable, total_score')
       .eq('user_id', userId)
-      .in('symbol', symbols)
+      .in('symbol', symbols))
     return data ?? []
   }
 )
@@ -478,12 +479,12 @@ export const getInvestability = userScoped(
 export const getInvestabilityForSymbol = userScoped(
   null,
   async (userId: string, symbol: string): Promise<Investability | null> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('investability')
       .select('id, symbol, assessed_at, g1_moat, g2_owner_earnings, g3_capital_efficiency, g4_innovation, g5_execution_track, g6_sector_winds, g7_governance, g8_supply_regulatory, g9_market_cap, g10_capital_discipline, total_score, investable, notes, rationale')
       .eq('user_id', userId)
       .eq('symbol', symbol)
-      .maybeSingle()
+      .maybeSingle())
     return data ?? null
   }
 )
@@ -492,14 +493,14 @@ export const getDividendsForSymbol = cachedUserScoped(
   { key: ['dividend_transactions'], tags: ['dividend_transactions'], revalidate: 300 },
   [],
   async (userId: string, symbol: string): Promise<DividendTransaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('dividend_transactions')
       .select('id, symbol, exchange, ex_date, per_share, shares, amount, created_at')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('ex_date', { ascending: false })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data
   }
 )
@@ -508,13 +509,13 @@ export const getAllDividends = cachedUserScoped(
   { key: ['dividend_transactions_all'], tags: ['dividend_transactions'], revalidate: 300 },
   [],
   async (userId: string): Promise<DividendTransaction[]> => {
-    const { data } = await selectAll((from, to) => createSupabaseServiceClient()
+    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
       .from('dividend_transactions')
       .select('id, symbol, exchange, ex_date, per_share, shares, amount, created_at')
       .eq('user_id', userId)
       .order('ex_date', { ascending: false })
       .order('id')
-      .range(from, to))
+      .range(from, to)))
     return data
   }
 )
@@ -524,14 +525,14 @@ export const getLatestSnapshot = cachedUserScoped(
   { key: ['buy_band_snapshots'], tags: ['buy_band_snapshots'], revalidate: 300 },
   null,
   async (userId: string, symbol: string): Promise<BuyBandSnapshot | null> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('buy_band_snapshots')
       .select('id, symbol, pat_now, pat_3yr_ago, op_profit_cr, revenue_cr, g_computed, op_margin, label, snapshotted_at')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('snapshotted_at', { ascending: false })
       .limit(1)
-      .maybeSingle()
+      .maybeSingle())
     return data ?? null
   }
 )
@@ -540,13 +541,13 @@ export const getLatestSnapshots = cachedUserScoped(
   { key: ['buy_band_snapshots_two'], tags: ['buy_band_snapshots'], revalidate: 300 },
   [],
   async (userId: string, symbol: string): Promise<BuyBandSnapshot[]> => {
-    const { data } = await createSupabaseServiceClient()
+    const data = must(await createSupabaseServiceClient()
       .from('buy_band_snapshots')
       .select('id, symbol, pat_now, pat_3yr_ago, op_profit_cr, revenue_cr, g_computed, op_margin, label, snapshotted_at')
       .eq('user_id', userId)
       .eq('symbol', symbol)
       .order('snapshotted_at', { ascending: false })
-      .limit(2)
+      .limit(2))
     return data ?? []
   }
 )
@@ -556,13 +557,13 @@ export const getLatestSnapshots = cachedUserScoped(
  * previous trading day's. Null when `date` precedes all known rates. Uncached.
  */
 export async function getFxRateOn(date: string): Promise<number | null> {
-  const { data } = await createSupabaseServiceClient()
+  const data = must(await createSupabaseServiceClient()
     .from('fx_rates')
     .select('rate')
     .eq('currency', 'USD')
     .lte('rate_date', date)
     .order('rate_date', { ascending: false })
-    .limit(1)
+    .limit(1))
   return data?.[0] ? Number(data[0].rate) : null
 }
 

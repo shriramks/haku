@@ -41,7 +41,7 @@ export function checkPeFresh(asOf: string, now: Date): void {
 
 /** Fresh S&P 500 PE from multpl, range-guarded and freshness-checked. */
 export async function fetchSp500Pe(now = new Date()): Promise<number> {
-  const res = await fetch(PE_URL, { headers: { 'User-Agent': 'Mozilla/5.0' } })
+  const res = await fetch(PE_URL, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`multpl fetch failed: ${res.status}`)
   const { pe, asOf } = parseMultplPe(await res.text())
   checkSp500PeRange(pe)

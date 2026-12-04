@@ -1,4 +1,5 @@
 'use server'
+import { after } from 'next/server'
 
 import { revalidatePath } from 'next/cache'
 import { expireTag } from '@/lib/expire-tag'
@@ -54,7 +55,7 @@ export async function searchAmfiSchemes(query: string, debtOnly = false): Promis
   const userId = await getUserId()
   if (!userId) return { error: 'Not authenticated' }
   try {
-    return { schemes: await searchMfSchemes(createSupabaseServiceClient(), query, new Date(), debtOnly) }
+    return { schemes: await searchMfSchemes(createSupabaseServiceClient(), query, new Date(), debtOnly, after) }
   } catch (err) {
     console.error('searchAmfiSchemes failed', err)
     return { error: 'Search failed' }

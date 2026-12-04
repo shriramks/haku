@@ -47,7 +47,8 @@ describe('fetchAmfiNavHistory', () => {
     const rows = await fetchAmfiNavHistory(new Date(2026, 8, 18), new Date(2026, 8, 19))
 
     expect(mockFetch).toHaveBeenCalledWith(
-      'https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt=18-Sep-2026&todt=19-Sep-2026'
+      'https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt=18-Sep-2026&todt=19-Sep-2026',
+      { signal: expect.any(AbortSignal) },
     )
     expect(rows).toHaveLength(4)
   })
@@ -74,7 +75,7 @@ describe('fetchAmfiLatestNavs', () => {
 
     const rows = await fetchAmfiLatestNavs()
 
-    expect(mockFetch).toHaveBeenCalledWith('https://portal.amfiindia.com/spages/NAVAll.txt')
+    expect(mockFetch).toHaveBeenCalledWith('https://portal.amfiindia.com/spages/NAVAll.txt', { signal: expect.any(AbortSignal) })
     expect(rows).toHaveLength(4)
   })
 

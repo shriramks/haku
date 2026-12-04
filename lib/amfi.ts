@@ -91,7 +91,7 @@ export function parseAmfiSchemes(text: string): AmfiScheme[] {
  * Portfolio Prices button, which must get a fresh feed, not a cached one.
  */
 async function fetchAmfi<T>(url: string, label: string, noun: string, parse: (text: string) => T[]): Promise<T[]> {
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })   // the history report is ~9 MB
   if (!res.ok) throw new Error(`AMFI ${label} fetch failed: ${res.status}`)
   const rows = parse(await res.text())
   if (rows.length === 0) throw new Error(`AMFI ${label} had no ${noun}`)

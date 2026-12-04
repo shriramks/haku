@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { generateTranchesForSymbol } from '@/lib/tranche-pipeline'
+import { rowLeftFor } from '@/lib/row-left'
 
 export async function POST(
   req: NextRequest,
@@ -8,16 +9,17 @@ export async function POST(
 ) {
   const { symbol } = await params
   const upperSymbol = symbol.toUpperCase()
-  const { fyId, remainingInr } = await req.json().catch(() => ({})) as { fyId?: string; remainingInr?: number }
+  const { fyId } = await req.json().catch(() => ({})) as { fyId?: string }
 
   if (!fyId) return NextResponse.json({ error: 'fyId required' }, { status: 400 })
-  if (!Number.isFinite(remainingInr)) return NextResponse.json({ error: 'remainingInr required' }, { status: 400 })
 
   const supabase = await createSupabaseServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const result = await generateTranchesForSymbol(supabase, user.id, upperSymbol, fyId, remainingInr!)
+  // The budget is read here, not taken from the screen: a screen left open misses trades entered since.
+  const remainingInr = await rowLeftFor(fyId, upperSymbol)
+  const result = await generateTranchesForSymbol(supabase, user.id, upperSymbol, fyId, remainingInr)
 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
 

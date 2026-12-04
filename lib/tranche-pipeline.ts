@@ -24,7 +24,7 @@ export type TrancheGenResult =
  * Replaces a symbol's buy levels for a FY. The new rows are saved before the old ones are removed, so a failed save
  * keeps the old levels.
  *
- * `remainingInr` is the deployable budget: the row's Left on screen.
+ * `remainingInr` is the deployable budget: the row's Left (`rowLeftFor`).
  *
  * Blocked outcomes (mid/watch/trim zone) make no DB changes.
  */

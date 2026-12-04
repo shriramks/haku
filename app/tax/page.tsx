@@ -3,6 +3,7 @@ import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { mfAssetClass, groupBy, netStockQty, goldEtfAsGoldTxns } from '@/lib/tax-compute'
 import { resolveCmp } from '@/lib/stock-prices'
 import { getStocks } from '@/lib/stock-master'
+import { must } from '@/lib/must'
 import { inrTransactions } from '@/lib/trade-fx'
 import type { AdvanceTaxPaidRow } from '@/lib/types'
 import TaxClient from './TaxClient'
@@ -11,7 +12,7 @@ export default async function TaxPage() {
   const userId = await getUserId()
   const svc    = createSupabaseServiceClient()
 
-  const empty = Promise.resolve({ data: [] as never[] })
+  const empty = Promise.resolve({ data: [] as never[], error: null })
 
   const [
     fiscalYears,
@@ -22,7 +23,7 @@ export default async function TaxPage() {
     sgbRows,
     goldEtfTxns,
     dividends,
-    { data: advanceTaxPaid },
+    advanceTaxPaidRead,
   ] = await Promise.all([
     getFiscalYears(),
     getTransactions(),
@@ -84,7 +85,7 @@ export default async function TaxPage() {
         cmps={cmps}
         sgbTxns={sgbTxns}
         dividends={dividends}
-        advanceTaxPaid={(advanceTaxPaid ?? []) as AdvanceTaxPaidRow[]}
+        advanceTaxPaid={(must(advanceTaxPaidRead) ?? []) as AdvanceTaxPaidRow[]}
       />
     </>
   )

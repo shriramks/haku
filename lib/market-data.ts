@@ -6,11 +6,13 @@
 import { parseYahooFxHistory, type FxRate } from './fx'
 
 const YAHOO_UA = 'Mozilla/5.0'
+const TIMEOUT_MS = 8000
+/** Every Yahoo call: the user agent, and a limit so a stalled request reads as a failed one. */
+const yahooInit = (timeoutMs = TIMEOUT_MS): RequestInit => ({ headers: { 'User-Agent': YAHOO_UA }, signal: AbortSignal.timeout(timeoutMs) })
 
 export interface CmpQuote {
   price: number
   previousClose: number | null
-  changePercent: number | null
   week52Low: number | null
   week52High: number | null
 }
@@ -19,7 +21,7 @@ export interface CmpQuote {
 export async function fetchYahooQuote(yahooSymbol: string): Promise<CmpQuote | null> {
   try {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}`
-    const res = await fetch(url, { headers: { 'User-Agent': YAHOO_UA } })
+    const res = await fetch(url, yahooInit())
     if (!res.ok) return null
     const json = await res.json()
     const meta = json?.chart?.result?.[0]?.meta
@@ -27,7 +29,6 @@ export async function fetchYahooQuote(yahooSymbol: string): Promise<CmpQuote | n
     return {
       price:         meta.regularMarketPrice as number,
       previousClose: (meta.previousClose as number) ?? null,
-      changePercent: (meta.regularMarketChangePercent as number) ?? null,
       week52Low:     (meta.fiftyTwoWeekLow  as number) ?? null,
       week52High:    (meta.fiftyTwoWeekHigh as number) ?? null,
     }
@@ -52,7 +53,7 @@ export async function fetchYahooInstrument(yahooSymbol: string, timeoutMs = 5000
   try {
     const res = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}`,
-      { headers: { 'User-Agent': YAHOO_UA }, signal: AbortSignal.timeout(timeoutMs) },
+      yahooInit(timeoutMs),
     )
     if (!res.ok) return null
     const meta = (await res.json())?.chart?.result?.[0]?.meta
@@ -77,7 +78,7 @@ export async function yahooListingExists(yahooSymbol: string, timeoutMs = 5000):
   try {
     const res = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}`,
-      { headers: { 'User-Agent': YAHOO_UA }, signal: AbortSignal.timeout(timeoutMs) },
+      yahooInit(timeoutMs),
     )
     if (res.status === 404) return false
     if (!res.ok) return null
@@ -104,7 +105,7 @@ export async function fetchYearChart(yahooSymbol: string): Promise<YearChart> {
   try {
     const res = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=1y&interval=1d`,
-      { headers: { 'User-Agent': YAHOO_UA } }
+      yahooInit()
     )
     if (!res.ok) return { price: null, week52Low: null }
     const json = await res.json()
@@ -121,7 +122,6 @@ export async function fetchYearChart(yahooSymbol: string): Promise<YearChart> {
 export interface CmpQuoteBatch {
   prices: Record<string, number>
   prevClose: Record<string, number | null>
-  changePercent: Record<string, number | null>
   week52: Record<string, { low: number | null; high: number | null }>
 }
 
@@ -131,58 +131,19 @@ export interface QuoteTarget {
   yahooSymbol: string
 }
 
-/** Fetches CMP + prev close + 52W low/high for multiple instruments in one request.
- *  Tries Yahoo v7 batch first; falls back to parallel v8 chart calls if the
- *  batch returns empty results (Yahoo frequently blocks server-side batch
- *  requests while the per-symbol chart endpoint remains accessible). */
+/** CMP + prev close + 52W low/high for several instruments, one chart request each, in parallel.
+ *  (Yahoo's batch quote endpoint refuses server-side requests.) */
 export async function fetchCmpBatch(targets: QuoteTarget[]): Promise<CmpQuoteBatch> {
-  const symbolByYahoo = new Map(targets.map(t => [t.yahooSymbol, t.symbol]))
-  // Attempt 1: Yahoo v7 batch endpoint
-  try {
-    const joined = targets.map(t => encodeURIComponent(t.yahooSymbol)).join(',')
-    const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${joined}`
-    const res = await fetch(url, { headers: { 'User-Agent': YAHOO_UA } })
-    if (res.ok) {
-      const json = await res.json()
-      const results: {
-        symbol: string
-        regularMarketPrice: number
-        regularMarketPreviousClose?: number
-        regularMarketChangePercent?: number
-        fiftyTwoWeekLow?: number
-        fiftyTwoWeekHigh?: number
-      }[] = json?.quoteResponse?.result ?? []
-      if (results.length > 0) {
-        const prices: Record<string, number> = {}
-        const prevClose: Record<string, number | null> = {}
-        const changePercent: Record<string, number | null> = {}
-        const week52: Record<string, { low: number | null; high: number | null }> = {}
-        for (const r of results) {
-          const sym = symbolByYahoo.get(r.symbol)
-          if (!sym) continue
-          if (r.regularMarketPrice) prices[sym] = r.regularMarketPrice
-          prevClose[sym] = r.regularMarketPreviousClose ?? null
-          changePercent[sym] = r.regularMarketChangePercent ?? null
-          week52[sym] = { low: r.fiftyTwoWeekLow ?? null, high: r.fiftyTwoWeekHigh ?? null }
-        }
-        return { prices, prevClose, changePercent, week52 }
-      }
-    }
-  } catch { /* fall through to per-symbol fallback */ }
-
-  // Attempt 2: Parallel per-symbol v8 chart calls
   const quotes = await Promise.all(targets.map(t => fetchYahooQuote(t.yahooSymbol).then(q => ({ sym: t.symbol, q }))))
   const prices: Record<string, number> = {}
   const prevClose: Record<string, number | null> = {}
-  const changePercent: Record<string, number | null> = {}
   const week52: Record<string, { low: number | null; high: number | null }> = {}
   for (const { sym, q } of quotes) {
     if (q?.price) prices[sym] = q.price
     prevClose[sym] = q?.previousClose ?? null
-    changePercent[sym] = q?.changePercent ?? null
     week52[sym] = { low: q?.week52Low ?? null, high: q?.week52High ?? null }
   }
-  return { prices, prevClose, changePercent, week52 }
+  return { prices, prevClose, week52 }
 }
 
 export interface GoldQuote {
@@ -202,7 +163,7 @@ interface FuturesMeta { price: number; prevClose: number | null }
 async function fetchFuturesMeta(symbol: string): Promise<FuturesMeta | null> {
   const res = await fetch(
     `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`,
-    { headers: { 'User-Agent': YAHOO_UA } },
+    yahooInit(),
   )
   if (!res.ok) return null
   const json = await res.json()
@@ -236,7 +197,7 @@ export async function fetchUsdInrHistory(range: string): Promise<FxRate[]> {
   try {
     const res = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/USDINR=X?range=${range}&interval=1d`,
-      { headers: { 'User-Agent': YAHOO_UA } },
+      yahooInit(),
     )
     if (!res.ok) return []
     return parseYahooFxHistory(await res.json())
@@ -308,7 +269,7 @@ export async function fetchWeeklyChart(yahooSymbol: string, range: string): Prom
   try {
     const res = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=${range}&interval=1wk`,
-      { headers: { 'User-Agent': YAHOO_UA } },
+      yahooInit(),
     )
     if (!res.ok) return null
     return parseYahooWeeklyChart(await res.json())

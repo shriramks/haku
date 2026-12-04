@@ -136,7 +136,7 @@ export default function AddTxnModal({
       if (stale) return
       setFxRate(r ? String(parseFloat(r.toFixed(4))) : '')
       setFxLoading(false)
-    })
+    }).catch(() => { if (!stale) { setFxRate(''); setFxLoading(false) } })
     return () => { stale = true }
   }, [isForeign, date, fxEdited])
 
@@ -225,9 +225,7 @@ export default function AddTxnModal({
     : null
 
   // ── Submit ─────────────────────────────────────────────────────────────────
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setLoading(true); setError(null)
+  async function save() {
     let err: string | null = null
 
     if (assetType === 'stock') {
@@ -269,6 +267,13 @@ export default function AddTxnModal({
     if (err) { setError(err); return }
     setDone(true)
     setTimeout(() => { router.refresh(); onClose() }, 700)
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true); setError(null)
+    // A call that rejects (offline, or a read the server could not make) must not leave the button spinning.
+    await save().catch(() => { setLoading(false); setError('Could not save') })
   }
 
   const chipLabel = ASSET_TYPES.find(t => t.id === assetType)!.label

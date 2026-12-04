@@ -179,7 +179,7 @@ export default function BandDetailClient({
       const res = await fetch(`/api/tranches/generate/${encodeURIComponent(symbol)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fyId, remainingInr: fyRemaining }),
+        body: JSON.stringify({ fyId }),
       })
       const json = await res.json()
       if (!res.ok) {

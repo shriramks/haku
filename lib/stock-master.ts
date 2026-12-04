@@ -51,7 +51,10 @@ async function readStocks(symbols: string[]): Promise<Record<string, Stock> | nu
 
 /** Master rows for `symbols`, keyed by symbol. A symbol with no row is absent — callers skip it, never guess a suffix. */
 export async function getStocks(symbols: string[]): Promise<Record<string, Stock>> {
-  return (await readStocks(symbols)) ?? {}
+  const rows = await readStocks(symbols)
+  // Never an empty map for a failed read: a caller would take a USD instrument for a rupee one.
+  if (!rows) throw new Error('Could not read the instruments')
+  return rows
 }
 
 /**

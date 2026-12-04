@@ -180,6 +180,17 @@ describe('searchMfSchemes', () => {
     expect(out).toEqual([{ code: '100001', name: 'Example Liquid Fund - Direct Plan - Growth', type: 'Debt Scheme - Liquid Fund' }])
   })
 
+  it('searches a stale list at once and hands the refresh to defer', async () => {
+    fetchAmfiSchemes.mockResolvedValue([{ schemeCode: '1', schemeName: 'F', schemeType: '' }])
+    const { service, upserts } = fakeService({ synced: '2026-10-01T00:00:00Z' })
+    const deferred: (() => Promise<void>)[] = []
+    await searchMfSchemes(service, 'parag', now, false, work => { deferred.push(work) })
+    expect(fetchAmfiSchemes).not.toHaveBeenCalled()
+    expect(deferred).toHaveLength(1)
+    await deferred[0]()
+    expect(upserts).toHaveLength(1)
+  })
+
   it('does not sync a fresh master', async () => {
     const { service } = fakeService({ synced: fresh })
     await searchMfSchemes(service, 'parag', now)

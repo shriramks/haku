@@ -24,6 +24,7 @@ export async function fetchNseDividends(symbol: string): Promise<DividendEntry[]
       Accept: 'application/json',
       Referer: 'https://www.nseindia.com',
     },
+    signal: AbortSignal.timeout(10_000),
   })
   if (!res.ok) throw new Error(`NSE corporate actions fetch failed: ${res.status} for ${symbol}`)
 
@@ -61,6 +62,7 @@ export async function fetchNseIndex(indexName: string): Promise<NseIndexData> {
       Accept: 'application/json',
       Referer: 'https://www.nseindia.com',
     },
+    signal: AbortSignal.timeout(10_000),
   })
   if (!res.ok) throw new Error(`NSE fetch failed: ${res.status}`)
 

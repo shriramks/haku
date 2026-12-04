@@ -433,3 +433,18 @@ describe('getFxRateOn', () => {
     expect(await getFxRateOn('2000-01-01')).toBeNull()
   })
 })
+
+describe('a failed read', () => {
+  // It must reject, so that `unstable_cache` keeps nothing; an empty result would be cached and shown as data.
+  it.each([
+    ['a plain read', () => getBuyBands()],
+    ['a paged read', () => getTransactionsBySymbol('TCS')],
+    ['the plan years', () => getFiscalYears()],
+  ])('%s throws rather than returning empty', async (_name, read) => {
+    const failing = makeQueryMock()
+    failing.then = ((resolve: (v: unknown) => void) => Promise.resolve({ data: null, error: { message: 'db down' } }).then(resolve)) as never
+    failing.range = () => failing
+    vi.mocked(createSupabaseServiceClient).mockReturnValue({ from: () => failing } as never)
+    await expect(read()).rejects.toThrow('db down')
+  })
+})

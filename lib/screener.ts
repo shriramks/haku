@@ -42,6 +42,7 @@ export async function fetchScreenerHtml(symbol: string, consolidated: boolean): 
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
       Accept: 'text/html',
     },
+    signal: AbortSignal.timeout(10_000),
   })
   if (!res.ok) throw new Error(`Screener fetch failed: ${res.status} for ${symbol}`)
   return res.text()

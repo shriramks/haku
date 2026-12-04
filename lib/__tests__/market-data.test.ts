@@ -70,7 +70,6 @@ describe('fetchGoldPrice', () => {
 })
 
 describe('instrument-agnostic fetchers (#152)', () => {
-  const v7 = (result: object[]) => ({ ok: true, json: async () => ({ quoteResponse: { result } }) })
   const stubByUrl = (handler: (url: string) => unknown) => {
     const fetchMock = vi.fn(async (url: string) => handler(String(url)))
     vi.stubGlobal('fetch', fetchMock)
@@ -78,26 +77,17 @@ describe('instrument-agnostic fetchers (#152)', () => {
   }
   const urls = (m: ReturnType<typeof stubByUrl>) => m.mock.calls.map(c => String(c[0]))
 
-  it('fetchCmpBatch asks Yahoo for the given symbols as-is and keys the result by plain symbol', async () => {
-    const fetchMock = stubByUrl(() => v7([
-      { symbol: 'VUAA.L', regularMarketPrice: 110, regularMarketPreviousClose: 109 },
-      { symbol: 'TCS.NS', regularMarketPrice: 4000, regularMarketPreviousClose: 3950 },
-    ]))
+  it('fetchCmpBatch reads one chart per given Yahoo symbol, never adding a suffix, and keys by plain symbol', async () => {
+    const quote = (regularMarketPrice: number, previousClose: number) =>
+      ({ ok: true, json: async () => ({ chart: { result: [{ meta: { regularMarketPrice, previousClose } }] } }) })
+    const fetchMock = stubByUrl(url => (url.includes('VUAA.L') ? quote(110, 109) : quote(4000, 3950)))
     const out = await fetchCmpBatch([
       { symbol: 'VUAA', yahooSymbol: 'VUAA.L' },
       { symbol: 'TCS', yahooSymbol: 'TCS.NS' },
     ])
-    expect(urls(fetchMock)[0]).toContain('symbols=VUAA.L,TCS.NS')
+    expect(urls(fetchMock).map(u => u.split('/chart/')[1].split('?')[0]).sort()).toEqual(['TCS.NS', 'VUAA.L'])
     expect(out.prices).toEqual({ VUAA: 110, TCS: 4000 })
     expect(out.prevClose).toEqual({ VUAA: 109, TCS: 3950 })
-  })
-
-  it('fetchCmpBatch falls back to per-symbol charts on the given Yahoo symbol, never adding a suffix', async () => {
-    const fetchMock = stubByUrl(url => (url.includes('/v7/') ? v7([]) : chart(110)))
-    const out = await fetchCmpBatch([{ symbol: 'VUAA', yahooSymbol: 'VUAA.L' }])
-    expect(urls(fetchMock).some(u => u.includes('/chart/VUAA.L'))).toBe(true)
-    expect(urls(fetchMock).some(u => u.includes('.NS'))).toBe(false)
-    expect(out.prices).toEqual({ VUAA: 110 })
   })
 
   it('fetchCmp and fetchYearChart use the Yahoo symbol exactly as given', async () => {

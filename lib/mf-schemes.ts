@@ -80,10 +80,25 @@ async function latestSyncedAt(service: SupabaseClient): Promise<string | null> {
   return (data?.[0]?.synced_at as string | undefined) ?? null
 }
 
+// One refresh at a time per server instance: every keystroke of a search would otherwise start its own.
+let refreshing = false
+
+async function refreshStaleSchemes(service: SupabaseClient, now: Date): Promise<void> {
+  if (refreshing) return
+  refreshing = true
+  try {
+    await syncMfSchemes(service, now)
+  } catch (err) {
+    console.error('mf_schemes sync failed, searching the stale list:', err instanceof Error ? err.message : err)
+  } finally {
+    refreshing = false
+  }
+}
+
 /**
- * Top SEARCH_LIMIT schemes whose name contains every typed term. Syncs first when the master is
- * empty or stale; a failed sync of a stale (non-empty) master is swallowed so search keeps working
- * on the old list, while a failed first sync throws since there is nothing to search.
+ * Top SEARCH_LIMIT schemes whose name contains every typed term. An empty master is synced first (and a failure
+ * throws, since there is nothing to search). A stale one is searched as it is and refreshed through `defer`
+ * (`after` in a server action), so no search waits for the whole AMFI list.
  */
 export async function searchMfSchemes(
   service: SupabaseClient,
@@ -91,19 +106,14 @@ export async function searchMfSchemes(
   now: Date = new Date(),
   /** Only funds the Portfolio files under Debt (arbitrage included) — the plan's Debt sleeve. Filtered before the limit. */
   debtOnly = false,
+  defer: (work: () => Promise<void>) => void = work => { void work() },
 ): Promise<MfSchemeResult[]> {
   const terms = searchTerms(query)
   if (terms.join(' ').length < MIN_QUERY_CHARS) return []
 
   const synced = await latestSyncedAt(service)
-  if (needsSchemeSync(synced, now)) {
-    try {
-      await syncMfSchemes(service, now)
-    } catch (err) {
-      if (synced === null) throw err
-      console.error('mf_schemes sync failed, searching the stale list:', err instanceof Error ? err.message : err)
-    }
-  }
+  if (synced === null) await syncMfSchemes(service, now)
+  else if (needsSchemeSync(synced, now)) defer(() => refreshStaleSchemes(service, now))
 
   let q = service.from('mf_schemes').select('scheme_code, scheme_name, scheme_type')
   for (const t of terms) q = q.ilike('scheme_name', `%${t}%`)
