@@ -34,8 +34,8 @@ type EPFType   = EPFTransaction['trade_type']
 
 // Interest is neither cash in nor cash out, so it takes the accent colour instead of green/red.
 const PPF_TYPES: readonly { id: PPFType; label: string; color: string }[] = [
-  { id: 'deposit',    label: 'Deposit',    color: '#34C759' },
-  { id: 'withdrawal', label: 'Withdrawal', color: '#FF3B30' },
+  { id: 'deposit',    label: 'Deposit',    color: 'var(--c-positive)' },
+  { id: 'withdrawal', label: 'Withdrawal', color: 'var(--c-negative)' },
   { id: 'interest',   label: 'Interest',   color: 'var(--accent)' },
 ]
 const EPF_TYPES: readonly { id: EPFType; label: string; color: string }[] = [
@@ -198,7 +198,7 @@ export default function AddTxnModal({
   const ppfColor  = PPF_TYPES.find(o => o.id === ppfType)!.color
   const heroColor = assetType === 'epf'  ? 'var(--accent)'
     : assetType === 'ppf'  ? ppfColor
-    :                        (txnType === 'buy' ? '#34C759' : '#FF3B30')
+    :                        (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)')
 
   // Interest is booked once a year against its FY's 31 Mar, so the row lands in (and is labelled
   // with) the right year. Switching into interest defaults the date there; switching out restores today.
@@ -298,7 +298,7 @@ export default function AddTxnModal({
                 <button key={t} type="button" onClick={() => setTxnType(t)}
                   className="flex-1 text-headline font-bold transition-colors"
                   style={txnType === t
-                    ? { background: t === 'buy' ? '#34C759' : '#FF3B30', color: '#fff' }
+                    ? { background: t === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)', color: 'white' }
                     : { background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
                   {t === 'buy' ? 'Buy' : 'Sell'}
                 </button>
@@ -329,24 +329,18 @@ export default function AddTxnModal({
               )}
               {assetType === 'mf' && (
                 <p className="text-subheadline tabnum mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {mfUnits} units × ₹{mfNav}
+                  {mfUnits} units × {mfNav}
                 </p>
               )}
               {assetType === 'gold' && (
                 <p className="text-subheadline tabnum mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {`${goldQty}g × ₹${goldPrice}/g`}
+                  {`${goldQty}g × ${goldPrice}/g`}
                 </p>
               )}
             </>
           ) : (
             <>
-              <p className="font-bold" style={{ fontSize: 34, letterSpacing: -0.5, color: 'var(--text-faint)' }}>₹ —</p>
-              <p className="text-subheadline mt-0.5" style={{ color: 'var(--text-faint)' }}>
-                {assetType === 'stock' ? 'enter qty & price below'
-                  : assetType === 'mf' ? 'enter units & NAV below'
-                  : assetType === 'gold' ? 'enter grams & price below'
-                  : 'enter amount below'}
-              </p>
+              <p className="font-bold" style={{ fontSize: 34, letterSpacing: -0.5, color: 'var(--text-faint)' }}>—</p>
             </>
           )}
         </div>
@@ -365,7 +359,7 @@ export default function AddTxnModal({
                     <p className="label-field">Stock</p>
                     {symbol && (
                       <button type="button" onClick={() => setSymbol('')}
-                        className="text-subheadline" style={{ color: 'var(--text-faint)' }}>clear</button>
+                        className="tap-area text-subheadline" style={{ color: 'var(--text-2)' }}>clear</button>
                     )}
                   </div>
                   {!options ? (
@@ -378,7 +372,7 @@ export default function AddTxnModal({
                       variant={txnType === 'buy' ? 'positive' : 'negative'}
                     />
                   ) : (
-                    <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>No stocks yet</p>
+                    <p className="text-subheadline" style={{ color: 'var(--text-2)' }}>No stocks yet</p>
                   )}
                 </div>
 
@@ -397,7 +391,7 @@ export default function AddTxnModal({
                     <div className="flex items-baseline justify-between mb-1.5">
                       <p className="label-field">{currency} to INR rate</p>
                       {fxEdited && (
-                        <button type="button" onClick={() => setFxEdited(false)} className="text-subheadline text-accent">Reset to close on date</button>
+                        <button type="button" onClick={() => setFxEdited(false)} className="tap-area text-subheadline text-accent">Reset to close on date</button>
                       )}
                     </div>
                     <input type="number" inputMode="decimal" step="any" value={fxLoading && !fxEdited ? '' : fxRate}
@@ -412,7 +406,7 @@ export default function AddTxnModal({
 
                 <Button type="submit" loading={loading}
                   disabled={!options || !qty || !price || !symbol || (isForeign && !parseFloat(fxRate))} fullWidth
-                  style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? '#34C759' : '#FF3B30') }}>
+                  style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
                   {done ? '✓ Added' : `${txnType === 'buy' ? 'Buy' : 'Sell'} ${symbol || '…'}`}
                 </Button>
               </>
@@ -427,7 +421,7 @@ export default function AddTxnModal({
                     <div className="flex items-center gap-3 px-3 py-3 rounded-xl" style={{ background: 'var(--bg-tertiary)' }}>
                         <p className="flex-1 text-body font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{fundDisplayName(mfFund.name)}</p>
                         <button type="button" onClick={() => setMFFund(null)}
-                          className="text-subheadline flex-shrink-0" style={{ color: 'var(--text-faint)' }}>Change</button>
+                          className="tap-area text-subheadline flex-shrink-0" style={{ color: 'var(--text-2)' }}>Change</button>
                       </div>
                   ) : (
                     <>
@@ -446,12 +440,12 @@ export default function AddTxnModal({
                               className="block w-full px-3 py-2.5 text-left"
                               style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', minHeight: 52, borderTop: '1px solid var(--border-faint)' }}>
                               <p className="text-body font-semibold">{highlightMatch(s.name, mfQuery.trim())}</p>
-                              <p className="text-footnote mt-0.5" style={{ color: 'var(--text-faint)' }}>{schemeTypeLine(s)}</p>
+                              <p className="text-footnote mt-0.5" style={{ color: 'var(--text-2)' }}>{schemeTypeLine(s)}</p>
                             </button>
                           ))}
                         </div>
                       ) : mfSearchable ? (
-                        <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
+                        <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-2)' }}>
                           {mfSearching ? 'Searching…' : mfSearchFailed ? 'Search failed' : 'No matching funds'}
                         </p>
                       ) : null}
@@ -475,7 +469,7 @@ export default function AddTxnModal({
                 {error && <p className="text-negative text-subheadline text-center">{error}</p>}
 
                 <Button type="submit" loading={loading} disabled={!mfFund || !mfUnits || !mfNav} fullWidth
-                  style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? '#34C759' : '#FF3B30') }}>
+                  style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
                   {done ? '✓ Added' : txnType === 'buy' ? 'Buy' : 'Sell'}
                 </Button>
               </>
@@ -490,9 +484,9 @@ export default function AddTxnModal({
                       className="flex-1 rounded-xl text-subheadline font-bold transition-colors"
                       style={{
                         height: 40,
-                        background: goldType === t ? 'rgba(255,214,10,0.10)' : 'var(--bg-tertiary)',
-                        border: goldType === t ? '1.5px solid rgba(255,214,10,0.40)' : '1.5px solid transparent',
-                        color: goldType === t ? 'rgba(255,214,10,0.90)' : 'var(--text-muted)',
+                        background: goldType === t ? 'color-mix(in srgb, var(--c-gold) 10%, transparent)' : 'var(--bg-tertiary)',
+                        border: goldType === t ? '1.5px solid color-mix(in srgb, var(--c-gold) 40%, transparent)' : '1.5px solid transparent',
+                        color: goldType === t ? 'color-mix(in srgb, var(--c-gold) 90%, transparent)' : 'var(--text-muted)',
                       }}>
                       {t === 'sgb' ? 'SGB' : 'Physical'}
                     </button>
@@ -535,14 +529,10 @@ export default function AddTxnModal({
                   </div>
                 )}
 
-                {goldType === 'physical' && (
-                  <p className="text-footnote" style={{ color: 'var(--text-faint)' }}>Valued at current 24K market rate</p>
-                )}
-
                 {error && <p className="text-negative text-subheadline text-center">{error}</p>}
 
                 <Button type="submit" loading={loading} disabled={!goldQty || !goldPrice} fullWidth
-                  style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? '#34C759' : '#FF3B30') }}>
+                  style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
                   {done ? '✓ Added' : txnType === 'buy' ? 'Save Buy' : 'Save Sell'}
                 </Button>
               </>
@@ -554,7 +544,6 @@ export default function AddTxnModal({
                 <div>
                   <FieldLabel>Date</FieldLabel>
                   <DateInput value={date} onChange={setDate} />
-                  {ppfType === 'interest' && <InterestDateHint />}
                 </div>
                 <div>
                   <FieldLabel>Amount</FieldLabel>
@@ -590,7 +579,6 @@ export default function AddTxnModal({
                   <div>
                     <FieldLabel>Date</FieldLabel>
                     <DateInput value={date} onChange={setDate} />
-                    <InterestDateHint />
                   </div>
                 )}
                 <div>
@@ -660,21 +648,13 @@ function SegmentToggle<T extends string>({ options, value, onChange }: {
           <button key={o.id} type="button" onClick={() => onChange(o.id)}
             className="flex-1 text-headline font-bold transition-colors"
             style={value === o.id
-              ? { background: o.color, color: '#fff' }
+              ? { background: o.color, color: 'white' }
               : { background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
             {o.label}
           </button>
         ))}
       </div>
     </div>
-  )
-}
-
-function InterestDateHint() {
-  return (
-    <p className="text-footnote mt-1.5" style={{ color: 'var(--text-faint)' }}>
-      Use 31 Mar of the FY this interest is for
-    </p>
   )
 }
 

@@ -423,7 +423,7 @@ function FilledPieChart({ equity, debt, gold }: { equity: number; debt: number; 
             dominantBaseline="central"
             fontSize={s.label.fontSize}
             fontWeight="700"
-            fill={s.darkLabel ? 'rgba(0,0,0,0.68)' : 'rgba(255,255,255,0.90)'}
+            fill={s.darkLabel ? 'var(--pie-label-on-light)' : 'var(--pie-label-on-dark)'}
             style={{ fontFamily: 'system-ui, -apple-system' }}
           >
             {Math.round(s.pct)}%
@@ -444,11 +444,11 @@ function SectionHeader({ id, label, invested, gainPct, currentValue, open, onTog
   return (
     <button id={`sec-${id}`} onClick={onToggle}
             className="grid w-full items-baseline gap-x-2 px-4 list-row"
-            style={{ background: 'rgba(255,255,255,0.025)', gridTemplateColumns: SECTION_HEADER_COLS, scrollMarginTop: 72 }}>
+            style={{ background: 'var(--section-tint)', gridTemplateColumns: SECTION_HEADER_COLS, scrollMarginTop: 72 }}>
       <span className="text-headline font-bold truncate text-left" style={{ color: 'var(--text-primary)' }}>{label}</span>
       <span className="text-headline tabnum" style={{ color: 'var(--text-2)' }}>{invested}</span>
       <span className="text-headline font-semibold tabnum"
-            style={{ color: currentValue !== null ? 'var(--text-2)' : 'var(--text-faint)' }}>
+            style={{ color: currentValue !== null ? 'var(--text-2)' : 'var(--text-2)' }}>
         <Num amount={currentValue} align />
       </span>
       {gainPct !== null ? (

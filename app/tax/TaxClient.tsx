@@ -262,7 +262,7 @@ export default function TaxClient({
           <div className="flex items-center gap-1">
             <button
               onClick={() => router.push('/portfolio')}
-              className="flex items-center justify-center flex-shrink-0"
+              className="tap-area flex items-center justify-center flex-shrink-0"
               style={{ width: 32, height: 32, marginLeft: -6, color: 'var(--accent)' }}
               aria-label="Back to Portfolio">
               <svg width="10" height="16" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">

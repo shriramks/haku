@@ -77,7 +77,7 @@ export default function RiskOverlaySheet({ band, onClose }: {
             onClick={() => write(null)}
             disabled={saving}
             className="w-full py-3 rounded-xl text-body font-medium text-negative disabled:opacity-40"
-            style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>
+            style={{ background: 'color-mix(in srgb, var(--c-negative) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--c-negative) 18%, transparent)' }}>
             Remove Overlay
           </button>
         </div>

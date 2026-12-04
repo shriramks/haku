@@ -33,7 +33,7 @@ function zoneDescription(zone: Zone): string {
 function condCssColor(cond: CondResult): string {
   if (cond === 'PASS') return 'var(--c-positive)'
   if (cond === 'FAIL') return 'var(--c-negative)'
-  return 'var(--text-faint)'
+  return 'var(--text-2)'
 }
 
 function condDisplayLabel(cond: CondResult): string {
@@ -65,7 +65,7 @@ export default function SnowballSheet({ symbol, snowball, snapshot, priorSnapsho
       <SheetHeader
         title={
           <div className="flex flex-col items-center" style={{ gap: 1 }}>
-            <span className="text-footnote font-semibold" style={{ color: 'var(--text-faint)', letterSpacing: '0.06em' }}>{symbol}</span>
+            <span className="text-footnote font-semibold" style={{ color: 'var(--text-2)', letterSpacing: '0.06em' }}>{symbol}</span>
             <span className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>Snowball Check</span>
           </div>
         }
@@ -146,8 +146,8 @@ export default function SnowballSheet({ symbol, snowball, snapshot, priorSnapsho
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0 20px', paddingTop: 4 }}>
               {/* Header */}
               <span />
-              <span className="text-caption1 font-semibold tabnum" style={{ color: 'var(--text-faint)', letterSpacing: '0.05em', textAlign: 'right' }}>CURRENT</span>
-              <span className="text-caption1 font-semibold tabnum" style={{ color: 'var(--text-faint)', letterSpacing: '0.05em', textAlign: 'right' }}>PRIOR</span>
+              <span className="text-caption1 font-semibold tabnum" style={{ color: 'var(--text-2)', letterSpacing: '0.05em', textAlign: 'right' }}>CURRENT</span>
+              <span className="text-caption1 font-semibold tabnum" style={{ color: 'var(--text-2)', letterSpacing: '0.05em', textAlign: 'right' }}>PRIOR</span>
 
               {/* Growth */}
               <span className="text-subheadline" style={{ color: 'var(--text-primary)', paddingTop: 12, paddingBottom: 2 }}>Growth</span>
@@ -160,9 +160,9 @@ export default function SnowballSheet({ symbol, snowball, snapshot, priorSnapsho
               <span className="text-subheadline tabnum" style={{ color: 'var(--text-muted)', textAlign: 'right', paddingBottom: 12 }}>{formatPct(priorSnapshot?.op_margin ?? null)}</span>
 
               {/* Snapshot labels */}
-              <span className="text-footnote" style={{ color: 'var(--text-faint)' }}>Snapshot</span>
-              <span className="text-footnote tabnum" style={{ color: 'var(--text-faint)', textAlign: 'right' }}>{snapshot?.label ?? '—'}</span>
-              <span className="text-footnote tabnum" style={{ color: 'var(--text-faint)', textAlign: 'right' }}>{priorSnapshot?.label ?? '—'}</span>
+              <span className="text-footnote" style={{ color: 'var(--text-2)' }}>Snapshot</span>
+              <span className="text-footnote tabnum" style={{ color: 'var(--text-2)', textAlign: 'right' }}>{snapshot?.label ?? '—'}</span>
+              <span className="text-footnote tabnum" style={{ color: 'var(--text-2)', textAlign: 'right' }}>{priorSnapshot?.label ?? '—'}</span>
             </div>
           </>
         )}

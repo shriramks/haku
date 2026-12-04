@@ -28,22 +28,22 @@ export default function BandBar({ buyLow, buyHigh, midLow, midHigh, trimPrice, c
       <div className="relative">
         <div className="relative h-7 rounded-lg overflow-hidden flex" style={{ background: 'var(--bg-tertiary)' }}>
           <div className="h-full flex items-center justify-center"
-               style={{ width: `${deepW}%`, background: 'rgba(4,120,87,0.28)' }}>
+               style={{ width: `${deepW}%`, background: 'var(--band-deep)' }}>
             {deepW > 8 && <span className="text-footnote font-semibold truncate px-1 text-signal-buy">DEEP</span>}
           </div>
           <div className="h-full flex items-center justify-center"
-               style={{ width: `${buyW}%`, background: 'rgba(34,197,94,0.35)' }}>
+               style={{ width: `${buyW}%`, background: 'var(--band-buy)' }}>
             <span className="text-footnote font-semibold text-signal-buy truncate px-1">BUY</span>
           </div>
           {showWait && (
             <div className="h-full flex items-center justify-center"
                  style={{ width: `${waitW}%`,
-                   background: 'repeating-linear-gradient(-45deg, #B8DECC 0px, #B8DECC 3px, #D6EDE5 3px, #D6EDE5 8px)' }}>
-              {waitW > 5 && <span className="text-footnote font-semibold truncate px-1" style={{ color: '#3A8A5A' }}>WAIT</span>}
+                   background: 'repeating-linear-gradient(-45deg, var(--band-wait) 0px, var(--band-wait) 3px, var(--band-wait-alt) 3px, var(--band-wait-alt) 8px)' }}>
+              {waitW > 5 && <span className="text-footnote font-semibold truncate px-1" style={{ color: 'var(--band-wait-text)' }}>WAIT</span>}
             </div>
           )}
           <div className="h-full flex items-center justify-center"
-               style={{ width: `${midW}%`, background: 'rgba(249,115,22,0.30)' }}>
+               style={{ width: `${midW}%`, background: 'var(--band-hold)' }}>
             <span className="text-footnote font-semibold text-signal-hold truncate px-1">HOLD</span>
           </div>
         </div>
@@ -76,25 +76,25 @@ export default function BandBar({ buyLow, buyHigh, midLow, midHigh, trimPrice, c
       <div className="flex justify-between mt-2 text-footnote tabnum">
         <div className="text-center">
           <p className="font-semibold text-signal-buy">&lt;{formatPrice(buyLow)}</p>
-          <p style={{ color: 'var(--text-faint)' }}>Deep</p>
+          <p style={{ color: 'var(--text-2)' }}>Deep</p>
         </div>
         <div className="text-center">
           <p className="font-semibold text-signal-buy">{symbol}{formatPriceNum(buyLow)}–{formatPriceNum(buyHigh)}</p>
-          <p style={{ color: 'var(--text-faint)' }}>Buy</p>
+          <p style={{ color: 'var(--text-2)' }}>Buy</p>
         </div>
         {showWait && (
           <div className="text-center">
-            <p className="font-semibold" style={{ color: '#5EAA80' }}>{symbol}{formatPriceNum(buyHigh)}–{formatPriceNum(midLow)}</p>
-            <p style={{ color: 'var(--text-faint)' }}>Wait</p>
+            <p className="font-semibold" style={{ color: 'var(--band-wait-label)' }}>{symbol}{formatPriceNum(buyHigh)}–{formatPriceNum(midLow)}</p>
+            <p style={{ color: 'var(--text-2)' }}>Wait</p>
           </div>
         )}
         <div className="text-center">
           <p className="font-semibold text-signal-hold">{symbol}{formatPriceNum(midLow)}–{formatPriceNum(midHigh)}</p>
-          <p style={{ color: 'var(--text-faint)' }}>Hold</p>
+          <p style={{ color: 'var(--text-2)' }}>Hold</p>
         </div>
         <div className="text-center">
           <p className="font-semibold text-signal-trim">≥{formatPrice(trimPrice)}</p>
-          <p style={{ color: 'var(--text-faint)' }}>Trim</p>
+          <p style={{ color: 'var(--text-2)' }}>Trim</p>
         </div>
       </div>
     </div>

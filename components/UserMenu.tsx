@@ -193,7 +193,7 @@ export default function UserMenu({ extraSections = [] }: Props) {
                     style={{
                       minHeight: 52,
                       background: theme === t ? 'var(--bg-secondary)' : 'transparent',
-                      boxShadow: theme === t ? '0 1px 4px rgba(0,0,0,0.12)' : undefined,
+                      boxShadow: theme === t ? 'var(--shadow-chip)' : undefined,
                       color: theme === t ? 'var(--accent)' : 'var(--text-muted)',
                     }}>
                     <span className="w-5 h-5 flex items-center justify-center">
@@ -211,11 +211,10 @@ export default function UserMenu({ extraSections = [] }: Props) {
               {renderMenuSection('AI Settings', [
                 {
                   label: 'Gemini API Key',
-                  hint: 'Used for band generation and investability checks',
                   icon: <SparkIcon className="w-5 h-5" />,
                   trailing: (
                     <span className="text-subheadline"
-                          style={{ color: hasKey === null ? 'var(--text-faint)' : hasKey ? 'var(--c-positive)' : 'var(--text-muted)' }}>
+                          style={{ color: hasKey === null ? 'var(--text-2)' : hasKey ? 'var(--c-positive)' : 'var(--text-muted)' }}>
                       {hasKey === null ? '…' : hasKey ? 'Set' : 'Not set'}
                     </span>
                   ),
@@ -247,7 +246,7 @@ export default function UserMenu({ extraSections = [] }: Props) {
                         onClick={clearKey}
                         disabled={savingKey}
                         className="flex-1 min-h-[44px] rounded-xl text-subheadline text-negative disabled:opacity-40"
-                        style={{ background: 'rgba(255,59,48,0.10)' }}>
+                        style={{ background: 'color-mix(in srgb, var(--c-negative) 10%, transparent)' }}>
                         Clear
                       </button>
                     )}
@@ -281,7 +280,7 @@ export default function UserMenu({ extraSections = [] }: Props) {
               onClick={signOut}
               disabled={signingOut}
               className="w-full py-2.5 rounded-xl text-body font-semibold text-negative disabled:opacity-40"
-              style={{ background: 'rgba(255,59,48,0.10)' }}>
+              style={{ background: 'color-mix(in srgb, var(--c-negative) 10%, transparent)' }}>
               {signingOut ? 'Signing out…' : 'Sign Out'}
             </button>
           </div>

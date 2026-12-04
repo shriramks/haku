@@ -213,7 +213,7 @@ export default function DividendsClient({
             onClick={() => setFilterOpen(true)}
             className="flex items-center gap-1.5 px-3 h-9 rounded-full flex-shrink-0 text-subheadline font-medium"
             style={hasFilters
-              ? { background: 'rgba(10,132,255,0.12)', color: 'var(--accent)', border: '1px solid rgba(10,132,255,0.25)' }
+              ? { background: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)', border: '1px solid color-mix(in srgb, var(--accent) 25%, transparent)' }
               : { background: 'var(--bg-tertiary)', color: 'var(--text-2)', border: '1px solid var(--border)' }}>
             <FilterIcon className="w-3.5 h-3.5" />
             Filter
@@ -226,12 +226,12 @@ export default function DividendsClient({
           {filterSymbol && (
             <div
               className="flex items-center gap-1.5 px-3 h-9 rounded-full flex-shrink-0 text-subheadline font-medium"
-              style={{ background: 'rgba(10,132,255,0.12)', color: 'var(--accent)', border: '1px solid rgba(10,132,255,0.25)' }}>
+              style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)', border: '1px solid color-mix(in srgb, var(--accent) 25%, transparent)' }}>
               {filterSymbol}
               <button
                 onClick={() => setFilterSymbol(null)}
                 className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold leading-none"
-                style={{ background: 'rgba(10,132,255,0.20)', color: 'var(--accent)' }}>
+                style={{ background: 'color-mix(in srgb, var(--accent) 20%, transparent)', color: 'var(--accent)' }}>
                 ×
               </button>
             </div>
@@ -240,12 +240,12 @@ export default function DividendsClient({
           {filterYear && (
             <div
               className="flex items-center gap-1.5 px-3 h-9 rounded-full flex-shrink-0 text-subheadline font-medium"
-              style={{ background: 'rgba(10,132,255,0.12)', color: 'var(--accent)', border: '1px solid rgba(10,132,255,0.25)' }}>
+              style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)', border: '1px solid color-mix(in srgb, var(--accent) 25%, transparent)' }}>
               {filterYear}
               <button
                 onClick={() => setFilterYear(null)}
                 className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold leading-none"
-                style={{ background: 'rgba(10,132,255,0.20)', color: 'var(--accent)' }}>
+                style={{ background: 'color-mix(in srgb, var(--accent) 20%, transparent)', color: 'var(--accent)' }}>
                 ×
               </button>
             </div>
@@ -304,7 +304,7 @@ export default function DividendsClient({
               style={{
                 background: segment === s ? 'var(--bg-secondary)' : 'transparent',
                 color: segment === s ? 'var(--text-primary)' : 'var(--text-muted)',
-                boxShadow: segment === s ? '0 1px 4px rgba(0,0,0,0.10)' : undefined,
+                boxShadow: segment === s ? 'var(--shadow-chip)' : undefined,
               }}>
               {s === 'stocks' ? 'By Stock' : 'Timeline'}
             </button>
@@ -315,16 +315,13 @@ export default function DividendsClient({
       {/* Empty state */}
       {dividends.length === 0 ? (
         <div className="px-4 py-12 text-center">
-          <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>
+          <p className="text-subheadline" style={{ color: 'var(--text-2)' }}>
             No dividends recorded yet
-          </p>
-          <p className="text-footnote mt-2" style={{ color: 'var(--text-faint)', lineHeight: 1.5 }}>
-            Tap the refresh button above to fetch for all your stocks
           </p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="px-4 py-12 text-center">
-          <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>
+          <p className="text-subheadline" style={{ color: 'var(--text-2)' }}>
             No dividends match these filters
           </p>
         </div>
@@ -344,7 +341,7 @@ export default function DividendsClient({
                   <p className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>
                     {sym}
                   </p>
-                  <p className="text-footnote mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                  <p className="text-footnote mt-0.5" style={{ color: 'var(--text-2)' }}>
                     {count} payment{count !== 1 ? 's' : ''}
                   </p>
                 </div>
@@ -368,7 +365,7 @@ export default function DividendsClient({
                 <p className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>
                   {d.symbol}
                 </p>
-                <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-2)' }}>
                   {formatDate(d.ex_date)} · {trimZero(d.per_share, 2)}/share · {d.shares.toLocaleString('en-IN')} shares
                 </p>
               </div>
@@ -410,7 +407,7 @@ export default function DividendsClient({
           <button
             onClick={() => setFilterSymbol(null)}
             className="w-full flex items-center justify-between px-5"
-            style={{ minHeight: 52, background: !filterSymbol ? 'rgba(10,132,255,0.04)' : undefined }}>
+            style={{ minHeight: 52, background: !filterSymbol ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined }}>
             <span className="text-body" style={{ color: !filterSymbol ? 'var(--accent)' : 'var(--text-primary)', fontWeight: !filterSymbol ? 500 : 400 }}>
               All stocks
             </span>
@@ -421,7 +418,7 @@ export default function DividendsClient({
               key={sym}
               onClick={() => setFilterSymbol(sym)}
               className="w-full flex items-center justify-between px-5"
-              style={{ minHeight: 52, background: filterSymbol === sym ? 'rgba(10,132,255,0.04)' : undefined }}>
+              style={{ minHeight: 52, background: filterSymbol === sym ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined }}>
               <span className="text-body" style={{ color: filterSymbol === sym ? 'var(--accent)' : 'var(--text-primary)', fontWeight: filterSymbol === sym ? 500 : 400 }}>
                 {sym}
               </span>
@@ -438,7 +435,7 @@ export default function DividendsClient({
               <button
                 onClick={() => setFilterYear(null)}
                 className="w-full flex items-center justify-between px-5"
-                style={{ minHeight: 52, background: !filterYear ? 'rgba(10,132,255,0.04)' : undefined }}>
+                style={{ minHeight: 52, background: !filterYear ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined }}>
                 <span className="text-body" style={{ color: !filterYear ? 'var(--accent)' : 'var(--text-primary)', fontWeight: !filterYear ? 500 : 400 }}>
                   All years
                 </span>
@@ -449,7 +446,7 @@ export default function DividendsClient({
                   key={year}
                   onClick={() => setFilterYear(year)}
                   className="w-full flex items-center justify-between px-5"
-                  style={{ minHeight: 52, background: filterYear === year ? 'rgba(10,132,255,0.04)' : undefined }}>
+                  style={{ minHeight: 52, background: filterYear === year ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined }}>
                   <span className="text-body" style={{ color: filterYear === year ? 'var(--accent)' : 'var(--text-primary)', fontWeight: filterYear === year ? 500 : 400 }}>
                     {year}
                   </span>
@@ -545,7 +542,7 @@ export default function DividendsClient({
                         {formatDate(item.ex_date)}
                       </p>
                     </div>
-                    <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                    <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-2)' }}>
                       {trimZero(item.per_share, 2)}/share
                     </p>
                   </div>

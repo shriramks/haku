@@ -48,7 +48,7 @@ export function FundPicker({ inPlan, onPick }: { inPlan: Set<string>; onPick: (s
             {results.map(s => <FundResult key={s.code} scheme={s} inPlan={inPlan.has(s.code)} onPick={onPick} />)}
           </div>
         ) : searchable ? (
-          <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-faint)' }}>
+          <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-2)' }}>
             {searching ? 'Searching…' : failed ? 'Search failed' : 'No matching funds'}
           </p>
         ) : null}

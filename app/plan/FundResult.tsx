@@ -10,7 +10,7 @@ export function FundResult({ scheme, inPlan, onPick }: { scheme: MfSchemeResult;
         <p className="text-body font-semibold">{scheme.name}</p>
         {inPlan && <span className="text-footnote font-semibold flex-shrink-0" style={{ color: 'var(--text-muted)' }}>In plan</span>}
       </div>
-      <p className="text-footnote mt-0.5" style={{ color: 'var(--text-faint)' }}>{schemeTypeLine(scheme)}</p>
+      <p className="text-footnote mt-0.5" style={{ color: 'var(--text-2)' }}>{schemeTypeLine(scheme)}</p>
     </button>
   )
 }

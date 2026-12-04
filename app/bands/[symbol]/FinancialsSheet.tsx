@@ -121,7 +121,7 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
                 Financials changed. Regen Bands to apply.
               </p>
             )}
-            <p className="text-subheadline mb-3" style={{ color: 'var(--text-faint)' }}>
+            <p className="text-subheadline mb-3" style={{ color: 'var(--text-2)' }}>
               {allocation?.category ? `${allocation.category} · ` : ''}PE
             </p>
             <div className="flex flex-col gap-3 mb-4">

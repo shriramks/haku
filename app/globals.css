@@ -31,6 +31,25 @@
   --signal-hold:  #FF9500;
   --signal-trim:  #FF3B30;
   --signal-deep:  #30D158;
+  /* A section header's wash; only dark shows one */
+  --section-tint: transparent;
+  /* Raised chip and floating nav */
+  --shadow-chip:  0 1px 4px rgba(0,0,0,0.11);
+  --shadow-nav:   0 8px 28px rgba(0,0,0,0.13), 0 2px 6px rgba(0,0,0,0.07);
+  /* Grouped screen behind white fields (sign-in) */
+  --bg-grouped:   #F2F2F7;
+  --bg-field:     #FFFFFF;
+  /* Band bar zones */
+  --band-deep:      rgba(4,120,87,0.28);
+  --band-buy:       rgba(34,197,94,0.35);
+  --band-hold:      rgba(249,115,22,0.30);
+  --band-wait:      #B8DECC;
+  --band-wait-alt:  #D6EDE5;
+  --band-wait-text: #3A8A5A;
+  --band-wait-label: #5EAA80;
+  /* Labels drawn on a pie slice */
+  --pie-label-on-light: rgba(0,0,0,0.68);
+  --pie-label-on-dark:  rgba(255,255,255,0.90);
   --safe-top:     env(safe-area-inset-top,    0px);
   --safe-bottom:  env(safe-area-inset-bottom, 0px);
   --nav-h:        64px;
@@ -54,11 +73,17 @@
     --bar-fill:     #4A7FD4;
     --accent:       #0A84FF;
     --c-region-us:  #F08A57;
+    --section-tint: rgba(255,255,255,0.025);
+    --bg-grouped:   #000000;
+    --bg-field:     #1C1C1E;
   }
 }
 
 /* ── Manual theme overrides (beat the media query via element+attr specificity) */
 html[data-theme="dark"] {
+  --section-tint: rgba(255,255,255,0.025);
+  --bg-grouped:   #000000;
+  --bg-field:   #1C1C1E;
   --bg-primary:   #000000;
   --bg-primary-rgb: 0,0,0;
   --bg-secondary: #1C1C1E;
@@ -77,6 +102,9 @@ html[data-theme="dark"] {
   --c-region-us:  #F08A57;
 }
 html[data-theme="light"] {
+  --section-tint: transparent;
+  --bg-grouped:   #F2F2F7;
+  --bg-field:     #FFFFFF;
   --bg-primary:   #FFFFFF;
   --bg-primary-rgb: 255,255,255;
   --bg-secondary: #FFFFFF;
@@ -130,6 +158,18 @@ body {
 }
 
 /* ── Utility classes ─────────────────────────────────────────────────────── */
+/* A small control keeps its look and takes taps over at least 44×44. */
+.tap-area { position: relative; }
+.tap-area::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
 .tabnum {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";

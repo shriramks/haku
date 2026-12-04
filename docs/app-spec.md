@@ -202,7 +202,7 @@ computing one as `100 − other`.
 
 **Priority order:**
 1. FY selector
-2. Primary action row — operational actions only (`Refresh CMP`, `Regen Bands`); global valuation settings such as `Set 10Y Yield` belong under the settings icon, not in this row. `Regen Financials` lives inside the Financials sheet (per-stock), not in this row.
+2. Primary action row — operational actions only (`Refresh CMP`, `Regen Bands`); global valuation settings such as `Set 10Y Yield` belong under the settings icon, not in this row. `Set 10Y Yield` is typed and shown in % (`7.12`) and stored as the decimal; Save stays off until the stored value has been read. `Regen Financials` lives inside the Financials sheet (per-stock), not in this row.
 3. Per-stock rows (expanded view) — each card shows:
    - Primary: Stock symbol + signal badge + CMP
    - Key visual: Band bar with CMP position
@@ -427,6 +427,6 @@ label word (see Vocabulary above) and the same format (e.g. ₹3.8L not ₹3,80,
 | Screen | Empty state | Loading |
 |--------|-------------|---------|
 | Allocation | "No stocks in plan — add one in Plan" | Skeleton rows |
-| Buy Bands | "No bands yet — add financials to generate" | Skeleton rows |
+| Buy Bands | "No bands yet" | Skeleton rows |
 | Stock Detail | Shows header + "No bands yet" + Edit Financials button | Inline |
 | Transactions | "No transactions yet" | Skeleton rows |

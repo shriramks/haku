@@ -616,7 +616,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
               className="w-full accent-accent"
               style={{ height: 4 }}
             />
-            <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-faint)' }}>
+            <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-2)' }}>
               <span>0%</span>
               <span>{formatShare(sliderMax)}% max</span>
             </div>
@@ -627,7 +627,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
                 className={`flex items-center justify-center gap-2 rounded-xl text-body font-semibold px-4 tabnum${isMatched ? '' : ' text-accent'}`}
                 style={{ minHeight: 44, ...(isMatched
                   ? { background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }
-                  : { background: 'rgba(10,132,255,0.12)' }) }}>
+                  : { background: 'color-mix(in srgb, var(--accent) 12%, transparent)' }) }}>
                 Match Invested <span><Num amount={activity.held} /></span>
               </button>
             </div>
@@ -675,12 +675,12 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
               />
               <button onClick={askRename}
                 disabled={!renameTo || renameTo === alloc.symbol}
-                className="text-accent text-subheadline font-semibold disabled:opacity-40"
-                style={{ background: 'rgba(10,132,255,0.12)', border: '1px solid rgba(10,132,255,0.20)', borderRadius: 8, padding: '4px 12px', minHeight: 32 }}>
+                className="tap-area text-accent text-subheadline font-semibold disabled:opacity-40"
+                style={{ background: 'color-mix(in srgb, var(--accent) 12%, transparent)', border: '1px solid color-mix(in srgb, var(--accent) 20%, transparent)', borderRadius: 8, padding: '4px 12px', minHeight: 32 }}>
                 Save
               </button>
               <button onClick={cancelRename}
-                className="text-subheadline" style={{ color: 'var(--text-faint)', padding: '0 4px' }}>
+                className="tap-area text-subheadline" style={{ color: 'var(--text-2)', padding: '0 4px' }}>
                 Cancel
               </button>
             </div>
@@ -710,7 +710,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
           ) : (
             <button onClick={() => setConfirmRemove(true)}
               className="w-full py-3 rounded-xl text-body font-medium text-negative"
-              style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>
+              style={{ background: 'color-mix(in srgb, var(--c-negative) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--c-negative) 18%, transparent)' }}>
               Remove from Plan
             </button>
           )}
@@ -1006,7 +1006,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
               className="w-full accent-accent"
               style={{ height: 4 }}
             />
-            <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-faint)' }}>
+            <div className="flex justify-between text-footnote mt-1" style={{ color: 'var(--text-2)' }}>
               <span>0%</span>
               <span>{formatShare(sliderMax)}% max</span>
             </div>
@@ -1127,7 +1127,7 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
               })}
             </div>
             {selectedYear && (
-              <p className="text-subheadline mt-1.5" style={{ color: 'var(--text-faint)' }}>
+              <p className="text-subheadline mt-1.5" style={{ color: 'var(--text-2)' }}>
                 Apr {selectedYear} – Mar {selectedYear + 1}
               </p>
             )}
@@ -1145,12 +1145,7 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
               <input type="checkbox" checked={copyStocks}
                 onChange={e => setCopyStocks(e.target.checked)}
                 className="w-5 h-5 rounded accent-accent" />
-              <div>
-                <p className="text-body">Copy {sourceAllocs.length} rows from {sourceFY?.label}</p>
-                <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>
-                  Allocation %s and categories are copied
-                </p>
-              </div>
+              <p className="text-body">Copy {sourceAllocs.length} rows from {sourceFY?.label}</p>
             </label>
           )}
         </div>

@@ -193,7 +193,7 @@ signal.deep  → color.deep
 HIG minimum is 44×44pt. Every interactive element must meet this.
 
 ### How to achieve it without visual bloat
-A button that looks small can still have a 44px tap target:
+A button that looks small can still have a 44px tap target. When making the box itself 44px would change the layout, add the `tap-area` class (`app/globals.css`): the look is unchanged and taps register over at least 44×44.
 ```tsx
 // The text is small but the surrounding div catches taps
 <div className="flex items-center justify-center" style={{ minHeight: 44, minWidth: 44 }}>

@@ -133,8 +133,8 @@ function MarketCapRuleModal({ mcap, onClose }: { mcap: number | null; onClose: (
           const active = b.value === applied
           return (
             <div key={b.value} className="flex items-center justify-between" style={{ minHeight: 44 }}>
-              <span className="text-body" style={{ color: active ? 'var(--text-primary)' : 'var(--text-faint)' }}>{b.label}</span>
-              <span className="text-body tabnum" style={{ color: active ? 'var(--accent)' : 'var(--text-faint)', fontWeight: active ? 600 : 400 }}>{b.value.toFixed(2)}</span>
+              <span className="text-body" style={{ color: active ? 'var(--text-primary)' : 'var(--text-2)' }}>{b.label}</span>
+              <span className="text-body tabnum" style={{ color: active ? 'var(--accent)' : 'var(--text-2)', fontWeight: active ? 600 : 400 }}>{b.value.toFixed(2)}</span>
             </div>
           )
         })}
@@ -148,8 +148,8 @@ function MarketCapRuleRow({ mcap }: { mcap: number | null }) {
   return (
     <>
       <button className="flex items-center justify-between w-full" onClick={() => setOpen(true)}
-              style={{ minHeight: 32, borderTop: 'none' }}>
-        <span style={{ fontSize: 13, color: 'var(--text-faint)' }}>Market Cap Rule</span>
+              style={{ minHeight: 44, borderTop: 'none' }}>
+        <span style={{ fontSize: 13, color: 'var(--text-2)' }}>Market Cap Rule</span>
         <span className="tabnum" style={{ fontSize: 13, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 2 }}>
           {getSizeModValueLabel(mcap)}
           <span style={{ fontSize: 13 }}>›</span>

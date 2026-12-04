@@ -122,7 +122,7 @@ export function PlanSheet({ fy, fyHasTrades, prevFYLabel, onClose, onSave, onDel
             ) : (
               <button onClick={() => setConfirmDelete(true)}
                 className="w-full py-3 rounded-xl text-body font-medium text-negative"
-                style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>
+                style={{ background: 'color-mix(in srgb, var(--c-negative) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--c-negative) 18%, transparent)' }}>
                 Delete Plan
               </button>
             )}

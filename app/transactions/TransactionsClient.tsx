@@ -285,7 +285,7 @@ export default function TransactionsClient({
           <button
             onClick={resetFilters}
             className="text-headline"
-            style={{ color: hasFilters ? '#FF3B30' : 'var(--text-muted)' }}
+            style={{ color: hasFilters ? 'var(--c-negative)' : 'var(--text-muted)' }}
             disabled={!hasFilters}>
             Reset
           </button>
@@ -318,7 +318,7 @@ export default function TransactionsClient({
             <button key={t} onClick={() => setTypeFilter(t)}
               className="flex-1 py-2.5 text-body font-medium transition-colors"
               style={typeFilter === t
-                ? { background: 'var(--accent)', color: '#fff' }
+                ? { background: 'var(--accent)', color: 'white' }
                 : { background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
               {t === 'all' ? 'All' : t === 'buy' ? 'Buys' : 'Sells'}
             </button>
@@ -604,9 +604,6 @@ function EmptyState({ hasFilters }: { hasFilters: boolean }) {
       <p className="text-headline font-medium">
         {hasFilters ? 'No matching transactions' : 'No transactions yet'}
       </p>
-      <p className="text-body">
-        {hasFilters ? 'Try adjusting your filters' : 'Tap + to log your first trade'}
-      </p>
     </div>
   )
 }
@@ -670,7 +667,7 @@ function AssetSubSheet({ value, onApply, onClose }: {
           className="w-full flex items-center justify-between px-5"
           style={{
             minHeight: 52,
-            background: allSelected ? 'rgba(10,132,255,0.04)' : undefined,
+            background: allSelected ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined,
           }}>
           <span className="text-body"
                 style={{ color: allSelected ? 'var(--accent)' : 'var(--text-primary)', fontWeight: allSelected ? 500 : 400 }}>
@@ -686,7 +683,7 @@ function AssetSubSheet({ value, onApply, onClose }: {
               className="w-full flex items-center justify-between px-5"
               style={{
                 minHeight: 52,
-                background: sel ? 'rgba(10,132,255,0.04)' : undefined,
+                background: sel ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined,
               }}>
               <span className="text-body"
                     style={{ color: sel ? 'var(--accent)' : 'var(--text-primary)', fontWeight: sel ? 500 : 400 }}>
@@ -740,7 +737,7 @@ function StockSubSheet({ symbols, value, onSelect, onClose }: {
           className="w-full flex items-center justify-between px-5"
           style={{
             minHeight: 52,
-            background: value === 'all' ? 'rgba(10,132,255,0.04)' : undefined,
+            background: value === 'all' ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined,
           }}>
           <span className="text-body"
                 style={{ color: value === 'all' ? 'var(--accent)' : 'var(--text-primary)', fontWeight: value === 'all' ? 500 : 400 }}>
@@ -754,7 +751,7 @@ function StockSubSheet({ symbols, value, onSelect, onClose }: {
             className="w-full flex items-center justify-between px-5"
             style={{
               minHeight: 52,
-              background: value === s ? 'rgba(10,132,255,0.04)' : undefined,
+              background: value === s ? 'color-mix(in srgb, var(--accent) 4%, transparent)' : undefined,
             }}>
             <span className="text-body"
                   style={{ color: value === s ? 'var(--accent)' : 'var(--text-primary)', fontWeight: value === s ? 500 : 400 }}>
@@ -809,7 +806,7 @@ function DateSubSheet({ value, fiscalYears, onApply, onClose }: {
         <button
           onClick={() => onApply(null)}
           className="text-headline"
-          style={{ color: value ? '#FF3B30' : 'var(--text-muted)' }}
+          style={{ color: value ? 'var(--c-negative)' : 'var(--text-muted)' }}
           disabled={!value}>
           Clear
         </button>

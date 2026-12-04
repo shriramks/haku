@@ -8,8 +8,7 @@ import { effectiveBands } from '@/lib/band-calculator'
 import FYPicker from '@/components/FYPicker'
 import UserMenu from '@/components/UserMenu'
 import { RefreshIcon, SparkleIcon, ChevronRightIcon, YieldIcon } from '@/components/icons'
-import BottomSheet from '@/components/BottomSheet'
-import SheetHeader from '@/components/SheetHeader'
+import KeyboardSheet from '@/components/KeyboardSheet'
 import { RowShell, RowSymbol } from '@/components/StockListRow'
 import { priceFormatter } from '@/lib/formatter'
 import { resolveCmp, type StockPriceInfo } from '@/lib/resolve-cmp'
@@ -60,6 +59,9 @@ interface Props {
   savedPrices: Record<string, StockPriceInfo>
 }
 
+/** A stored yield (0.0712) as the % typed and shown (7.12). */
+const toPercent = (decimal: number | string) => String(Number((Number(decimal) * 100).toFixed(2)))
+
 /** How many band requests run together. */
 const AT_ONCE = 3
 
@@ -83,7 +85,8 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
   const [picked, setPickedFY] = useState<FiscalYear | null>(null)
   const [actionError, setActionError] = useState('')
   const [showYieldSheet, setShowYieldSheet] = useState(false)
-  const [riskFree, setRiskFree] = useState('0.07')
+  // The India 10Y yield as typed, in %. Empty until read, so a failed read can never be saved over it.
+  const [riskFree, setRiskFree] = useState('')
   const [savingRiskFree, setSavingRiskFree] = useState(false)
   const [riskFreeError, setRiskFreeError] = useState('')
 
@@ -142,12 +145,14 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
   async function openYieldSheet() {
     setShowYieldSheet(true)
     setRiskFreeError('')
+    setRiskFree('')
     try {
       const res = await fetch('/api/settings/gemini-key')
       const json = await res.json()
-      if (json.riskFree != null) setRiskFree(String(json.riskFree))
+      if (!res.ok || json.riskFree == null) throw new Error('not read')
+      setRiskFree(toPercent(json.riskFree))
     } catch {
-      // keep current value
+      setRiskFreeError('Could not load')
     }
   }
 
@@ -158,13 +163,12 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
       const res = await fetch('/api/settings/gemini-key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ riskFree: riskFree.trim() }),
+        body: JSON.stringify({ riskFree: Number((Number(riskFree) / 100).toFixed(4)) }),
       })
       const json = await res.json()
       if (!res.ok) {
         setRiskFreeError(json.error ?? 'Failed to save')
       } else {
-        if (json.riskFree != null) setRiskFree(String(json.riskFree))
         setShowYieldSheet(false)
       }
     } catch {
@@ -277,7 +281,7 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
                     {priceFormatter(currencies[row.symbol]).num(cmp)}
                   </p>
                 ) : (
-                  <p className="text-subheadline flex-shrink-0" style={{ color: 'var(--text-faint)' }}>No CMP</p>
+                  <p className="text-subheadline flex-shrink-0" style={{ color: 'var(--text-2)' }}>No CMP</p>
                 )}
 
                 <ChevronRightIcon className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--text-faint)' }} />
@@ -288,37 +292,33 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
       </div>
 
       {showYieldSheet && (
-        <BottomSheet onClose={() => setShowYieldSheet(false)}>
-          <SheetHeader
-            title="Set 10Y Yield"
-            left={<button onClick={() => setShowYieldSheet(false)} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
-            right={
-              <button onClick={saveRiskFree} disabled={savingRiskFree || !riskFree.trim()}
-                className="text-accent text-headline font-semibold disabled:opacity-40" style={{ minHeight: 44 }}>
-                {savingRiskFree ? 'Saving…' : 'Save'}
-              </button>
-            }
-          />
-          <div className="px-5 pt-4">
-            <p className="label-field mb-2">
-              India 10Y yield
-            </p>
-            <input
-              type="number"
-              step="0.0001"
-              inputMode="decimal"
-              value={riskFree}
-              onChange={e => setRiskFree(e.target.value)}
-              className="w-full px-4 py-3.5 rounded-2xl text-headline outline-none"
-              style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}
-              autoFocus
-            />
-            <p className="text-subheadline mt-2" style={{ color: 'var(--text-muted)' }}>
-              Enter as a decimal, for example `0.07` for 7%.
-            </p>
+        <KeyboardSheet title="Set 10Y Yield" onClose={() => setShowYieldSheet(false)}
+          left={<button onClick={() => setShowYieldSheet(false)} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
+          right={
+            <button onClick={saveRiskFree} disabled={savingRiskFree || !(Number(riskFree) > 0)}
+              className="text-accent text-headline font-semibold disabled:opacity-40" style={{ minHeight: 44 }}>
+              {savingRiskFree ? 'Saving…' : 'Save'}
+            </button>
+          }>
+          <div className="px-5 pt-4 pb-4">
+            <p className="label-field mb-2">India 10Y yield</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                step="0.01"
+                inputMode="decimal"
+                aria-label="India 10Y yield, percent"
+                value={riskFree}
+                onChange={e => setRiskFree(e.target.value)}
+                className="flex-1 min-w-0 px-4 py-3.5 rounded-2xl text-headline tabnum outline-none"
+                style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}
+                autoFocus
+              />
+              <span className="text-headline" style={{ color: 'var(--text-2)' }}>%</span>
+            </div>
             {riskFreeError && <p className="text-subheadline text-negative mt-2">{riskFreeError}</p>}
           </div>
-        </BottomSheet>
+        </KeyboardSheet>
       )}
     </div>
   )

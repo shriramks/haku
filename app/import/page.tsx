@@ -82,9 +82,6 @@ export default function ImportPage() {
             </Link>
             <h1 className="text-title-2 font-bold">Import from Zerodha</h1>
           </div>
-          <p className="text-subheadline mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            Upload your Zerodha trade book CSV
-          </p>
         </div>
 
         <div className="px-4 pt-4 pb-28 space-y-4">
@@ -130,8 +127,8 @@ export default function ImportPage() {
           {/* Error rows */}
           {invalidRows.length > 0 && (
             <div className="rounded-2xl overflow-hidden"
-                 style={{ border: '1px solid rgba(255,59,48,0.2)' }}>
-              <div className="px-4 py-2.5" style={{ background: 'rgba(255,59,48,0.06)' }}>
+                 style={{ border: '1px solid color-mix(in srgb, var(--c-negative) 20%, transparent)' }}>
+              <div className="px-4 py-2.5" style={{ background: 'color-mix(in srgb, var(--c-negative) 6%, transparent)' }}>
                 <p className="text-subheadline font-semibold text-negative">
                   {invalidRows.length} row{invalidRows.length > 1 ? 's' : ''} skipped (will not be imported)
                 </p>
@@ -204,7 +201,7 @@ export default function ImportPage() {
 
           {result && (
             <div className="rounded-2xl px-4 py-3 text-center"
-                 style={{ background: 'rgba(52,199,89,0.1)', border: '1px solid rgba(52,199,89,0.25)' }}>
+                 style={{ background: 'color-mix(in srgb, var(--c-positive) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--c-positive) 25%, transparent)' }}>
               <p className="font-semibold text-positive">
                 ✓ {result.imported} imported{result.skipped > 0 && ` · ${result.skipped} already there`}
               </p>
@@ -223,18 +220,6 @@ export default function ImportPage() {
               {importing ? 'Importing…' : `Import ${validRows.length} transaction${validRows.length !== 1 ? 's' : ''}`}
             </button>
           )}
-
-          {/* Help text */}
-          <div className="rounded-2xl p-4 space-y-1.5"
-               style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-faint)' }}>
-            <p className="text-subheadline font-semibold" style={{ color: 'var(--text-2)' }}>How to export from Zerodha</p>
-            <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>
-              Console → Reports → Trade book → Select date range → Download CSV
-            </p>
-            <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>
-              Required columns: symbol, trade_date, trade_type, quantity, price, exchange
-            </p>
-          </div>
 
         </div>
       </div>

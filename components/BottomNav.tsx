@@ -15,7 +15,7 @@ const TABS = [
 const pillStyle: React.CSSProperties = {
   background: 'var(--bg-nav)',
   borderRadius: 28,
-  boxShadow: '0 8px 28px rgba(0,0,0,0.13), 0 2px 6px rgba(0,0,0,0.07)',
+  boxShadow: 'var(--shadow-nav)',
 }
 
 // Rendered once from app/layout.tsx so it persists across every client-side navigation —

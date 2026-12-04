@@ -65,7 +65,7 @@ export function AllocationRowView({ line }: { line: AllocationLine }) {
 
         <div className="text-center">
           {isDone ? (
-            <p className="text-subheadline tabnum" style={{ color: 'var(--text-faint)' }}>Complete</p>
+            <p className="text-subheadline tabnum" style={{ color: 'var(--text-2)' }}>Complete</p>
           ) : (
             <p className="text-headline tabnum" style={{ color: 'var(--text-2)' }}>
               <span className="font-medium"><Num amount={line.remaining} /></span>

@@ -110,7 +110,7 @@ export default function MFFundDetailClient({ fund, transactions, nav, prevNav, n
       ) : (
         grouped.map(({ month, items }) => (
           <div key={month}>
-            <div className="px-4 py-1.5" style={{ background: 'rgba(255,255,255,0.02)' }}>
+            <div className="px-4 py-1.5" style={{ background: 'var(--section-tint)' }}>
               <span className="label-section">{month}</span>
             </div>
             {items.map(t => (
@@ -137,7 +137,7 @@ function DetailRow({ label, value, valueColor, caption, last: _last }: {
           {value}
         </p>
         {caption && (
-          <p className="text-footnote mt-0.5" style={{ color: 'var(--text-faint)' }}>{caption}</p>
+          <p className="text-footnote mt-0.5" style={{ color: 'var(--text-2)' }}>{caption}</p>
         )}
       </div>
     </div>

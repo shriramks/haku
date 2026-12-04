@@ -244,13 +244,13 @@ export default function BandDetailClient({
       <div className="flex items-center justify-between px-4 gap-2"
         style={{ minHeight: 40, background: 'var(--bg-primary)' }}>
         <button onClick={generateBands} disabled={generating || reloading}
-          className="flex items-center gap-1.5 disabled:opacity-40 text-accent text-subheadline rounded-lg px-2.5 py-1.5"
+          className="tap-area flex items-center gap-1.5 disabled:opacity-40 text-accent text-subheadline rounded-lg px-2.5 py-1.5"
           style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', minHeight: 32 }}>
           <SparkleIcon className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
           {generating || reloading ? 'Generating…' : 'Regen Bands'}
         </button>
         <button onClick={refreshCMP} disabled={refreshing}
-          className="flex items-center gap-1.5 disabled:opacity-40 text-accent text-subheadline rounded-lg px-2.5 py-1.5"
+          className="tap-area flex items-center gap-1.5 disabled:opacity-40 text-accent text-subheadline rounded-lg px-2.5 py-1.5"
           style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', minHeight: 32 }}>
           <RefreshIcon className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           {refreshing ? 'Refreshing…' : 'Refresh CMP'}
@@ -278,7 +278,7 @@ export default function BandDetailClient({
               <div style={{ textAlign: 'center' }}>
                 <p className="label-field" style={{ marginBottom: 4 }}>Current price</p>
                 <p style={{ fontSize: 30, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>
-                  {cmp != null ? String(parseFloat(cmp.toFixed(2))) : '—'}
+                  {cmp != null ? fmt.num(cmp) : '—'}
                 </p>
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -289,7 +289,7 @@ export default function BandDetailClient({
           </>
         ) : (
           <div className="h-7 rounded-lg flex items-center px-3 mb-4" style={{ background: 'var(--bg-tertiary)' }}>
-            <p className="text-subheadline" style={{ color: 'var(--text-faint)' }}>{isGold ? 'No bands yet — Regen Bands' : 'No bands yet — set financials to generate'}</p>
+            <p className="text-subheadline" style={{ color: 'var(--text-2)' }}>No bands yet</p>
           </div>
         )}
       </div>
@@ -302,7 +302,7 @@ export default function BandDetailClient({
           style={{ minHeight: 44 }}>
           <span className="text-body" style={{ color: 'var(--text-2)' }}>Risk Overlay</span>
           <div className="flex items-center gap-2">
-            <span className="text-body tabnum" style={{ color: hasOverlay ? 'var(--text-2)' : 'var(--text-faint)' }}>
+            <span className="text-body tabnum" style={{ color: hasOverlay ? 'var(--text-2)' : 'var(--text-2)' }}>
               {hasOverlay ? String(riskMultiplier) : 'None'}
             </span>
             <span className="text-body text-accent">›</span>
@@ -317,14 +317,7 @@ export default function BandDetailClient({
             onClick={() => setShowSnowball(true)}
             className="flex items-center justify-between w-full px-4 py-3"
             style={{ minHeight: 56 }}>
-            <div style={{ textAlign: 'left' }}>
-              <p className="text-body" style={{ color: 'var(--text-2)' }}>Snowball</p>
-              {!initialSnapshot && (
-                <p className="text-subheadline" style={{ color: 'var(--text-faint)', marginTop: 2 }}>
-                  Set up financials to track
-                </p>
-              )}
-            </div>
+            <span className="text-body" style={{ color: 'var(--text-2)' }}>Snowball</span>
             <div className="flex items-center gap-2">
               {snowball && snowball.signal !== 'INSUFFICIENT_DATA' ? (
                 <span
@@ -342,7 +335,7 @@ export default function BandDetailClient({
                   {signalLabel(snowball.signal)}
                 </span>
               ) : initialSnapshot && !snowball ? (
-                <span className="text-subheadline" style={{ color: 'var(--text-faint)' }}>No bands</span>
+                <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>No bands</span>
               ) : null}
               <ChevronRightIcon className="w-4 h-4" style={{ color: 'var(--text-faint)' }} />
             </div>
@@ -356,14 +349,7 @@ export default function BandDetailClient({
           onClick={() => setShowInvestability(true)}
           className="flex items-center justify-between w-full px-4 py-3"
           style={{ minHeight: 56 }}>
-          <div style={{ textAlign: 'left' }}>
-            <p className="text-body" style={{ color: 'var(--text-2)' }}>Investability</p>
-            {!investability && (
-              <p className="text-subheadline" style={{ color: 'var(--text-faint)', marginTop: 2 }}>
-                Run the 10-gate scorecard
-              </p>
-            )}
-          </div>
+          <span className="text-body" style={{ color: 'var(--text-2)' }}>Investability</span>
           <div className="flex items-center gap-2">
             {investability && (
               <span
@@ -427,7 +413,7 @@ export default function BandDetailClient({
             style={{ minHeight: 44 }}>
             <span className="text-body" style={{ color: 'var(--text-2)' }}>Gold inputs</span>
             <div className="flex items-center gap-2">
-              {goldZoneNow && <span className="text-subheadline" style={{ color: 'var(--text-faint)' }}>{GOLD_ZONE_LABEL[goldZoneNow]}</span>}
+              {goldZoneNow && <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>{GOLD_ZONE_LABEL[goldZoneNow]}</span>}
               <span className="text-body text-accent">›</span>
             </div>
           </button>
@@ -442,7 +428,7 @@ export default function BandDetailClient({
           style={{ minHeight: 44 }}>
           <span className="text-body" style={{ color: 'var(--text-2)' }}>Financials</span>
           <div className="flex items-center gap-2">
-            <span className="text-subheadline" style={{ color: 'var(--text-faint)' }}>
+            <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>
               {financialSummary}
             </span>
             <span className="text-body text-accent">›</span>
@@ -457,8 +443,8 @@ export default function BandDetailClient({
           style={{ minHeight: 44 }}>
           <span className="text-body" style={{ color: 'var(--text-2)' }}>Band Computation</span>
           <div className="flex items-center gap-2">
-            <span className="text-subheadline" style={{ color: staleBands ? 'var(--c-warning)' : 'var(--text-faint)' }}>
-              {staleBands ? 'Bands need regen' : 'Path, factor, formula'}
+            <span className="text-subheadline" style={{ color: staleBands ? 'var(--c-warning)' : 'var(--text-2)' }}>
+              {staleBands && 'Bands need regen'}
             </span>
             <span className="text-body text-accent">›</span>
           </div>

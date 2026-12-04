@@ -187,7 +187,7 @@ function EditActions({ confirming, saveDisabled, saving, onStartDelete, onKeep, 
         </button>
         <button onClick={onDelete}
           className="flex-1 py-2.5 rounded-xl text-body font-medium text-negative"
-          style={{ background: 'rgba(255,59,48,0.08)', border: '1px solid rgba(255,59,48,0.18)' }}>
+          style={{ background: 'color-mix(in srgb, var(--c-negative) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--c-negative) 18%, transparent)' }}>
           Delete
         </button>
       </div>
@@ -197,7 +197,7 @@ function EditActions({ confirming, saveDisabled, saving, onStartDelete, onKeep, 
     <div className="flex items-center justify-between">
       <button onClick={onStartDelete}
         className="px-4 py-2.5 rounded-xl text-body font-medium text-negative"
-        style={{ background: 'rgba(255,59,48,0.1)', border: '1px solid rgba(255,59,48,0.2)' }}>
+        style={{ background: 'color-mix(in srgb, var(--c-negative) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--c-negative) 20%, transparent)' }}>
         Delete
       </button>
       <div className="flex gap-2">
@@ -358,11 +358,11 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
         ? capitalize(activeEdit.trade_type)
         : editDirection === 'in' ? 'BUY' : 'SELL'
     const badgeClass = editDirection === 'in' ? 'text-positive' : editDirection === 'out' ? 'text-negative' : ''
-    const badgeBg    = editDirection === 'in' ? 'rgba(52,199,89,0.15)' : editDirection === 'out' ? 'rgba(255,59,48,0.15)' : 'var(--bg-tertiary)'
+    const badgeBg    = editDirection === 'in' ? 'color-mix(in srgb, var(--c-positive) 15%, transparent)' : editDirection === 'out' ? 'color-mix(in srgb, var(--c-negative) 15%, transparent)' : 'var(--bg-tertiary)'
     const badgeStyle = editDirection === 'neutral' ? { background: badgeBg, color: 'var(--text-muted)' } : { background: badgeBg }
 
     return (
-      <div className="px-4 py-3" style={{ background: 'rgba(10,132,255,0.04)' }}>
+      <div className="px-4 py-3" style={{ background: 'color-mix(in srgb, var(--accent) 4%, transparent)' }}>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${editDotClass}`} />
@@ -513,7 +513,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
                       )}
                       className="flex-1 py-2.5 text-body font-medium transition-colors capitalize"
                       style={activeEdit.trade_type === tt
-                        ? { background: 'var(--accent)', color: '#fff' }
+                        ? { background: 'var(--accent)', color: 'white' }
                         : { background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
                       {tt}
                     </button>
@@ -561,7 +561,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
              style={{ color: 'var(--text-2)', fontStyle: compactLabel.italic ? 'italic' : 'normal' }}>
             {compactLabel.text}
             {compactLabel.faint && (
-              <span className="text-subheadline" style={{ color: 'var(--text-faint)', fontStyle: 'normal' }}> · {compactLabel.faint}</span>
+              <span className="text-subheadline" style={{ color: 'var(--text-2)', fontStyle: 'normal' }}> · {compactLabel.faint}</span>
             )}
           </p>
         ) : (

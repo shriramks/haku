@@ -100,7 +100,7 @@ export default function GoldDetailClient({ batchKey, transactions, goldPrice }: 
       ) : (
         grouped.map(({ month, items }) => (
           <div key={month}>
-            <div className="px-4 py-1.5" style={{ background: 'rgba(255,255,255,0.02)' }}>
+            <div className="px-4 py-1.5" style={{ background: 'var(--section-tint)' }}>
               <span className="label-section">{month}</span>
             </div>
             {items.map(t => (

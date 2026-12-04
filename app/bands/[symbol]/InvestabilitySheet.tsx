@@ -137,7 +137,7 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
       <SheetHeader
         title={
           <div className="flex flex-col items-center" style={{ gap: 1 }}>
-            <span className="text-footnote font-semibold" style={{ color: 'var(--text-faint)', letterSpacing: '0.06em' }}>{symbol}</span>
+            <span className="text-footnote font-semibold" style={{ color: 'var(--text-2)', letterSpacing: '0.06em' }}>{symbol}</span>
             <span className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>Investability</span>
           </div>
         }
@@ -182,11 +182,6 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
               <p className="text-body font-medium" style={{ color: 'var(--accent)' }}>
                 {generating ? 'Analysing with Gemini…' : (Object.keys(rationale).length > 0 ? 'Regenerate' : 'Generate with AI')}
               </p>
-              {!generating && (
-                <p className="text-footnote" style={{ color: 'var(--text-muted)' }}>
-                  {Object.keys(rationale).length > 0 ? 'AI-scored · tap to refresh' : 'Gemini scores all 10 gates'}
-                </p>
-              )}
             </div>
           </div>
           <ChevronRightIcon className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />

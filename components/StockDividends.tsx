@@ -136,7 +136,7 @@ export default function StockDividends({
         {dividends.length === 0 ? (
           <p
             className="px-4 py-3 text-subheadline"
-            style={{ color: 'var(--text-faint)' }}
+            style={{ color: 'var(--text-2)' }}
           >
             No dividends recorded — tap refresh to fetch
           </p>
@@ -151,7 +151,7 @@ export default function StockDividends({
                 <p className="text-subheadline tabnum" style={{ color: 'var(--text-2)' }}>
                   {formatDate(d.ex_date)}
                 </p>
-                <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-2)' }}>
                   {trimZero(d.per_share, 2)}/share · {d.shares.toLocaleString('en-IN')} shares
                 </p>
               </div>
@@ -224,7 +224,7 @@ export default function StockDividends({
                     <p className="text-subheadline tabnum" style={{ color: 'var(--text-primary)' }}>
                       {formatDate(item.ex_date)}
                     </p>
-                    <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-faint)' }}>
+                    <p className="text-footnote tabnum mt-0.5" style={{ color: 'var(--text-2)' }}>
                       {trimZero(item.per_share, 2)}/share
                     </p>
                   </div>

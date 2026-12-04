@@ -53,14 +53,14 @@ export default function TrancheSection({
           onClick={onGenerate}
           disabled={!hasBands || generating}
           className="flex-1 flex items-center justify-center gap-1.5 text-body font-semibold rounded-xl disabled:opacity-40"
-          style={{ minHeight: 40, background: 'rgba(0,122,255,0.08)', border: '1px solid rgba(0,122,255,0.25)', color: 'var(--accent)' }}>
+          style={{ minHeight: 44, background: 'color-mix(in srgb, var(--accent) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--accent) 25%, transparent)', color: 'var(--accent)' }}>
           <SparkleIcon className="w-3.5 h-3.5" />
           {generating ? 'Generating…' : 'Generate'}
         </button>
         <button
           onClick={() => setEditingId(editingId === 'new' ? null : 'new')}
           className="flex-1 flex items-center justify-center gap-1.5 text-body font-semibold rounded-xl"
-          style={{ minHeight: 40, background: 'rgba(0,122,255,0.08)', border: '1px solid rgba(0,122,255,0.25)', color: 'var(--accent)' }}>
+          style={{ minHeight: 44, background: 'color-mix(in srgb, var(--accent) 8%, transparent)', border: '1px solid color-mix(in srgb, var(--accent) 25%, transparent)', color: 'var(--accent)' }}>
           <PlusIcon className="w-3.5 h-3.5" />
           Manual
         </button>
@@ -105,8 +105,8 @@ export default function TrancheSection({
           </div>
         ))}
         {tranches.length === 0 && editingId !== 'new' && (
-          <p className="px-4 py-3 text-subheadline" style={{ color: 'var(--text-faint)' }}>
-            No levels yet — tap Generate
+          <p className="px-4 py-3 text-subheadline" style={{ color: 'var(--text-2)' }}>
+            No levels yet
           </p>
         )}
       </div>
@@ -214,7 +214,7 @@ function TrancheInputRow({ initialQty = '', initialPrice = '', maxAmount, inrPer
       </div>
 
       {overBudget && (
-        <p className="text-subheadline mb-2 tabnum" style={{ color: '#FF3B30' }}>
+        <p className="text-subheadline mb-2 tabnum" style={{ color: 'var(--c-negative)' }}>
           Exceeds by {formatINRFine(amount - maxAmount)}
         </p>
       )}
@@ -228,7 +228,7 @@ function TrancheInputRow({ initialQty = '', initialPrice = '', maxAmount, inrPer
           {onDelete && (
             <button onClick={onDelete}
               className="px-4 py-2.5 rounded-xl text-body font-medium text-negative"
-              style={{ background: 'rgba(255,59,48,0.10)', border: '1px solid rgba(255,59,48,0.20)' }}>
+              style={{ background: 'color-mix(in srgb, var(--c-negative) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--c-negative) 20%, transparent)' }}>
               Delete
             </button>
           )}

@@ -29,7 +29,7 @@ export function ConfirmButtons({
       </button>
       <button onClick={onConfirm} disabled={loading || disabled}
         className={`px-3 rounded-xl text-subheadline font-semibold disabled:opacity-40 ${negative ? 'text-negative' : 'text-accent'}`}
-        style={{ background: negative ? 'rgba(255,59,48,0.10)' : 'rgba(10,132,255,0.12)', minHeight: 44 }}>
+        style={{ background: negative ? 'color-mix(in srgb, var(--c-negative) 10%, transparent)' : 'color-mix(in srgb, var(--accent) 12%, transparent)', minHeight: 44 }}>
         {loading ? '…' : confirmLabel}
       </button>
     </div>

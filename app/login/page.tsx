@@ -28,7 +28,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-[#F2F2F7] dark:bg-black [padding-bottom:0!important]">
+    <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-[var(--bg-grouped)] [padding-bottom:0!important]">
       {/* Logo */}
       <div className="text-center mb-12">
         <div className="text-6xl mb-4">📈</div>
@@ -46,7 +46,7 @@ export default function LoginPage() {
           required
           autoComplete="email"
           className="w-full px-4 py-3.5 rounded-xl outline-none text-base
-                     bg-white dark:bg-[#1C1C1E]
+                     bg-[var(--bg-field)]
                      text-black dark:text-white
                      placeholder:text-black/30 dark:placeholder:text-white/30
                      border border-black/10 dark:border-white/10"
@@ -60,7 +60,7 @@ export default function LoginPage() {
           minLength={6}
           autoComplete="current-password"
           className="w-full px-4 py-3.5 rounded-xl outline-none text-base
-                     bg-white dark:bg-[#1C1C1E]
+                     bg-[var(--bg-field)]
                      text-black dark:text-white
                      placeholder:text-black/30 dark:placeholder:text-white/30
                      border border-black/10 dark:border-white/10"

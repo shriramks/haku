@@ -224,7 +224,7 @@ export function HarvestingBody({
       <DetailRow label="Harvestable now" bold>
         {unrealisedLoss !== null && unrealisedLoss < 0
           ? <Num amount={unrealisedLoss} signed align />
-          : <span style={{ color: 'var(--text-faint)' }}>None</span>
+          : <span style={{ color: 'var(--text-2)' }}>None</span>
         }
       </DetailRow>
     </div>
