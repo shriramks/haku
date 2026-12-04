@@ -140,7 +140,12 @@ export default function AddTxnModal({
   useEffect(() => {
     let stale = false
     loadAddOptions()
-      .then(o => { if (!stale) setOptions(o) })
+      .then(o => {
+        if (stale) return
+        setOptions(o)
+        // A preselected stock with no chip (looked at, never planned or held) would be picked invisibly.
+        setSymbol(s => (o.symbols.includes(s) ? s : ''))
+      })
       .catch(() => { if (!stale) setOptionsFailed(true) })
     return () => { stale = true }
   }, [optionsTry])

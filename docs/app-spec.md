@@ -134,7 +134,7 @@ Bottom nav (always visible)
 Plan is not a tab: it is reached from Allocation's Plan figure ("Edit plan").
 ```
 
-**Add transaction stock chips:** every stock (and gold ETF) that has been in a plan in any year, plus every one currently held, planned or not, so it can be sold. A sale is not checked against the quantity held. The sheet reads its stocks, their currencies and the held funds when it opens (`loadAddOptions`); a failed read shows "Could not load" with Retry, and a stock cannot be saved before the read.
+**Add transaction stock chips:** every stock (and gold ETF) that has been in a plan in any year, plus every one currently held, planned or not, so it can be sold. A sale is not checked against the quantity held. The sheet reads its stocks, their currencies and the held funds when it opens (`loadAddOptions`); a failed read shows "Could not load" with Retry, and a stock cannot be saved before the read. On a stock screen (Stock Detail, Band Detail, Portfolio stock) + starts with that stock picked.
 
 **Zerodha import:** a trade already saved is skipped, matching on symbol, date, buy/sell, quantity and price, counted (a file with three identical fills against one saved adds two). The file is saved whole or not at all; the result reads `N imported · M already there`. So an imported trade whose quantity, price or date was edited, or whose ticker was renamed, is added again by a re-import of the old file.
 
@@ -209,6 +209,8 @@ computing one as `100 − other`.
    - Secondary: Band ranges (Deep / Buy / Mid / Trim prices)
    - Action: Tranches — Generate / Add / list
 4. Scenario toggle (Bear / Normal / Bull) — affects band calculations
+
+**Regen Bands (all)** runs three stocks at a time, shows how many are done, and names the ones that failed (they keep their old bands). Switching year replaces the page (no extra Back step), with a spinner until the new year is read.
 
 **Buy levels** change only on Generate or a hand edit (Add, edit, delete, Clear all). Regen Bands and Refresh CMP leave them as they are. A failed write shows in the sheet.
 

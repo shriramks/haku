@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { importStockTransactions } from '@/app/actions'
 import { formatINRFine } from '@/lib/formatter'
 import { Num } from '@/components/Num'
@@ -71,7 +72,16 @@ export default function ImportPage() {
 
         {/* Header */}
         <div className="px-4 pt-4 pb-3">
-          <h1 className="text-title-2 font-bold">Import from Zerodha</h1>
+          <div className="flex items-center gap-1">
+            <Link href="/transactions" aria-label="Back to Transactions"
+              className="flex items-center justify-center flex-shrink-0 text-accent"
+              style={{ width: 44, height: 44, marginLeft: -14 }}>
+              <svg width="10" height="16" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <path d="M7 1L1 7l6 6" />
+              </svg>
+            </Link>
+            <h1 className="text-title-2 font-bold">Import from Zerodha</h1>
+          </div>
           <p className="text-subheadline mt-0.5" style={{ color: 'var(--text-muted)' }}>
             Upload your Zerodha trade book CSV
           </p>
@@ -198,6 +208,9 @@ export default function ImportPage() {
               <p className="font-semibold text-positive">
                 ✓ {result.imported} imported{result.skipped > 0 && ` · ${result.skipped} already there`}
               </p>
+              <Link href="/transactions" className="flex items-center justify-center text-body font-semibold text-accent" style={{ minHeight: 44 }}>
+                View transactions
+              </Link>
             </div>
           )}
 

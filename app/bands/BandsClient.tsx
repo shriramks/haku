@@ -1,6 +1,8 @@
 'use client'
-import { useState, useMemo } from 'react'
+import { useState, useTransition, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { runPool } from '@/lib/run-pool'
+import { LoadingSpinner } from '@/components/LoadingSpinner'
 import type { StockRow, BuyBand, FiscalYear } from '@/lib/types'
 import { effectiveBands } from '@/lib/band-calculator'
 import FYPicker from '@/components/FYPicker'
@@ -58,10 +60,27 @@ interface Props {
   savedPrices: Record<string, StockPriceInfo>
 }
 
+/** How many band requests run together. */
+const AT_ONCE = 3
+
+async function regenBands(symbol: string): Promise<boolean> {
+  const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'bands' }),
+  })
+  const json = await res.json()
+  return res.ok && !!json.band
+}
+
 export default function BandsClient({ rows, bands, fiscalYears, selectedFY, currencies, savedPrices }: Props) {
   const router = useRouter()
   const [refreshingAll, setRefreshingAll] = useState(false)
   const [regeneratingAll, setRegeneratingAll] = useState(false)
+  const [regenDone, setRegenDone] = useState(0)
+  // Switching FY changes the URL and takes the next server render.
+  const [switching, startSwitch] = useTransition()
+  const [picked, setPickedFY] = useState<FiscalYear | null>(null)
   const [actionError, setActionError] = useState('')
   const [showYieldSheet, setShowYieldSheet] = useState(false)
   const [riskFree, setRiskFree] = useState('0.07')
@@ -78,14 +97,8 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
       const { failed } = await refreshBandPrices(rows.map(r => r.symbol))
       const notRefreshed = new Set(failed)
 
-      for (const symbol of rows.map(r => r.symbol).filter(s => indexSet.has(s) && !notRefreshed.has(s))) {
-        const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'bands' }),
-        })
-        if (!res.ok) notRefreshed.add(symbol)
-      }
+      const indexRows = rows.map(r => r.symbol).filter(s => indexSet.has(s) && !notRefreshed.has(s))
+      for (const symbol of await runPool(indexRows, AT_ONCE, regenBands)) notRefreshed.add(symbol)
       await revalidateBuyBands()
       router.refresh()
 
@@ -105,36 +118,25 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
 
   async function regenAllBands() {
     setRegeneratingAll(true)
+    setRegenDone(0)
     setActionError('')
-
-    const failed: string[] = []
-
-    for (const { symbol } of rows) {
-      try {
-        const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'bands' }),
-        })
-        const json = await res.json()
-        if (!res.ok || !json.band) failed.push(symbol)
-      } catch {
-        failed.push(symbol)
-      }
+    try {
+      const failed = await runPool(rows.map(r => r.symbol), AT_ONCE, regenBands, setRegenDone)
+      if (failed.length > 0) setActionError(`Failed to regen bands for ${failed.join(', ')}`)
+      await revalidateBuyBands()
+      router.refresh()
+    } catch {
+      setActionError('Could not reload the bands')
+    } finally {
+      setRegeneratingAll(false)
     }
+  }
 
-    await revalidateBuyBands()
-    router.refresh()
-
-    if (failed.length > 0) {
-      setActionError(
-        failed.length === 1
-          ? `Failed to regen bands for ${failed[0]}`
-          : `Failed to regen bands for ${failed.length} stocks`
-      )
-    }
-
-    setRegeneratingAll(false)
+  function switchFY(fy: FiscalYear) {
+    startSwitch(() => {
+      setPickedFY(fy)
+      router.replace(`/bands?fy=${encodeURIComponent(fy.label)}`, { scroll: false })
+    })
   }
 
   async function openYieldSheet() {
@@ -189,8 +191,8 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
           <div className="flex items-center gap-2">
             <FYPicker
               fiscalYears={fiscalYears}
-              selectedFY={selectedFY}
-              onSelect={fy => router.push(`/bands?fy=${encodeURIComponent(fy.label)}`)}
+              selectedFY={switching ? picked : selectedFY}
+              onSelect={switchFY}
             />
             <UserMenu
               extraSections={[
@@ -223,7 +225,7 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
             className="flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 text-accent text-subheadline rounded-xl px-3 py-2"
             style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', minHeight: 44 }}>
             <SparkleIcon className={`w-3.5 h-3.5 ${regeneratingAll ? 'animate-spin' : ''}`} />
-            {regeneratingAll ? 'Regenerating…' : 'Regen Bands'}
+            {regeneratingAll ? `Regenerating ${regenDone}/${rows.length}` : 'Regen Bands'}
           </button>
         </div>
         {actionError && (
@@ -233,7 +235,9 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
 
       {/* Stock rows */}
       <div>
-        {sortedRows.map((row) => {
+        {switching ? (
+          <div className="flex justify-center py-16"><LoadingSpinner /></div>
+        ) : sortedRows.map((row) => {
           const band      = bands.find(b => b.symbol === row.symbol)
           const isDone    = row.remaining <= 0
           // effectiveBands applies the risk overlay so the list bar matches

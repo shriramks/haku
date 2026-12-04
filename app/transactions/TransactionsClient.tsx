@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { loadAllStockTransactions } from '@/app/actions'
@@ -253,6 +254,8 @@ export default function TransactionsClient({
 
   // Yearly sums every FY and the portfolio tables (MF/Gold/PPF/EPF) — wait for both.
   const yearlyLoading = isYearly && (!allHistoryLoaded || !portfolioLoaded)
+  // An empty list is only empty once every table that could fill it has arrived.
+  const awaitingPortfolio = !filterSymbol && !portfolioLoaded && displayed.length === 0
 
   // Show asset tag in rows only when multiple asset types are visible
   const showAssetTag = assetFilter.size !== 1 && !filterSymbol && !filterFundId
@@ -401,7 +404,7 @@ export default function TransactionsClient({
               {filterSymbol ?? (filterFundId ? (filterFundName ?? 'Mutual Fund') : 'Transactions')}
             </h1>
             {(filterSymbol || filterFundId) && (
-              <a href="/transactions" className="text-subheadline text-accent">← All</a>
+              <Link href="/transactions" className="text-subheadline text-accent">← All</Link>
             )}
           </div>
           <UserMenu />
@@ -439,13 +442,13 @@ export default function TransactionsClient({
                 </button>
               )}
             </div>
-            <a
+            <Link
               href="/import"
               className="flex items-center gap-1.5 text-body font-medium flex-shrink-0"
               style={{ minHeight: 44, color: 'var(--accent)', textDecoration: 'none' }}>
               <ImportIcon className="w-4 h-4" />
               Import
-            </a>
+            </Link>
           </div>
 
           {viewMenuOpen && (
@@ -486,7 +489,7 @@ export default function TransactionsClient({
             Retry
           </button>
         </div>
-      ) : allHistoryLoading || yearlyLoading ? (
+      ) : allHistoryLoading || yearlyLoading || awaitingPortfolio ? (
         <div className="flex flex-col items-center justify-center gap-2"
              style={{
                color: 'var(--text-muted)',

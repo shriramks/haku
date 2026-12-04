@@ -21,25 +21,19 @@ const pillStyle: React.CSSProperties = {
 // Rendered once from app/layout.tsx so it persists across every client-side navigation —
 // mounting it per-page (the old pattern) remounted it, and its effects, on every tab switch.
 // These two routes have no tab bar; everywhere else renders it.
+/** The stock a screen is about, if it is a stock screen; + starts with it picked. */
+function stockOnScreen(path: string): string | undefined {
+  const m = /^\/(?:stocks|bands|portfolio\/stock)\/([^/]+)$/.exec(path)
+  return m ? decodeURIComponent(m[1]) : undefined
+}
+
 const HIDDEN_PATHS = ['/login', '/offline']
 
 export default function BottomNav() {
   const path = usePathname()
   const hidden = HIDDEN_PATHS.includes(path)
   const [addOpen, setAddOpen] = useState(false)
-  const [addSymbol, setAddSymbol] = useState<string | undefined>(undefined)
   const [storedFY, setStoredFY] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (hidden) return
-    function handleOpenAddTxn(e: Event) {
-      const symbol = (e as CustomEvent).detail?.symbol as string | undefined
-      setAddSymbol(symbol || undefined)
-      setAddOpen(true)
-    }
-    document.addEventListener('open-add-txn', handleOpenAddTxn)
-    return () => document.removeEventListener('open-add-txn', handleOpenAddTxn)
-  }, [hidden])
 
   useEffect(() => {
     if (hidden) return
@@ -70,7 +64,8 @@ export default function BottomNav() {
         {/* Tabs pill */}
         <div className="flex items-center justify-around flex-1 p-2 backdrop-blur-xl pointer-events-auto" style={pillStyle}>
           {TABS.map(({ href, label, Icon }) => {
-            const active   = path === href || path.startsWith(href + '/')
+            // A stock page is opened from Allocation, so it stays under that tab.
+            const active   = path === href || path.startsWith(href + '/') || (href === '/allocation' && path.startsWith('/stocks/'))
             return (
               <Link key={href} href={tabHref(href)}
                 className="flex flex-col items-center gap-1 px-3 py-2 rounded-2xl transition-colors relative"
@@ -88,7 +83,7 @@ export default function BottomNav() {
 
         {/* Add pill */}
         <button
-          onClick={() => { setAddSymbol(undefined); setAddOpen(true) }}
+          onClick={() => setAddOpen(true)}
           className="flex items-center justify-center active:scale-95 transition-transform backdrop-blur-xl pointer-events-auto"
           style={{ ...pillStyle, padding: '23px 18px' }}>
           <PlusIcon className="w-[25px] h-[25px]" style={{ color: 'var(--text-primary)' }} />
@@ -96,7 +91,7 @@ export default function BottomNav() {
 
       </nav>
 
-      {addOpen && <AddTxnModal onClose={() => { setAddOpen(false); setAddSymbol(undefined) }} initialSymbol={addSymbol} />}
+      {addOpen && <AddTxnModal onClose={() => setAddOpen(false)} initialSymbol={stockOnScreen(path)} />}
     </>
   )
 }
