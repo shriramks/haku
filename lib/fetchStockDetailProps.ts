@@ -1,13 +1,13 @@
 import {
   getFiscalYears, getAllocations, getTransactions, getBuyBands, getBuyTranches,
-  getCurrentFY, getAIKeyStatus, getTransactionsBySymbol, getInvestabilityForSymbol,
+  getCurrentFY, getTransactionsBySymbol, getInvestabilityForSymbol,
   getLatestSnapshots, getStockPrices, getInrPerUnit, getGoldEtfTransactions,
 } from './data'
 import { sleeveBudget, allocSleeve, GOLD_BAND_SYMBOL } from './sleeves'
 import { getStocks } from './stock-master'
 import { computeStockRows, seqCost } from './compute'
 import type { StockPriceInfo } from './resolve-cmp'
-import type { FiscalYear, StockAllocation, BuyBand, BuyTranche, StockRow, Investability, Transaction, BuyBandSnapshot } from './types'
+import type { FiscalYear, StockAllocation, BuyBand, BuyTranche, StockRow, Investability, BuyBandSnapshot } from './types'
 
 export interface StockDetailProps {
   fy: FiscalYear | null
@@ -17,9 +17,7 @@ export interface StockDetailProps {
   tranches: BuyTranche[]  // filtered to symbol, sorted price desc
   allTimeQty: number
   allTimeCost: number
-  hasKey: boolean
   investability: Investability | null
-  symbolTxns: Transaction[]
   initialSnapshot: BuyBandSnapshot | null
   initialPriorSnapshot: BuyBandSnapshot | null
   /** Quote currency of the symbol's prices, and INR per unit of it (1 for INR). */
@@ -51,37 +49,24 @@ export async function fetchStockDetailProps(
     : getCurrentFY(fiscalYears, fyParam)
 
   const [
-    allocations, transactions, bands, tranches,
-    aiKeyStatus, symbolTxns, investability, snapshots, prices, inrRates,
-  ] = fy
-    ? await Promise.all([
-        getAllocations(fy.id),
-        getTransactions(fy.id),
-        getBuyBands(),
-        getBuyTranches(fy.id),
-        getAIKeyStatus(),
-        getTransactionsBySymbol(symbol),
-        getInvestabilityForSymbol(symbol),
-        getLatestSnapshots(symbol),
-        getStockPrices([symbol]),
-        getInrPerUnit([symbol]),
-      ])
-    : await Promise.all([
-        Promise.resolve([]),
-        Promise.resolve([]),
-        getBuyBands(),
-        Promise.resolve([]),
-        getAIKeyStatus(),
-        getTransactionsBySymbol(symbol),
-        getInvestabilityForSymbol(symbol),
-        getLatestSnapshots(symbol),
-        getStockPrices([symbol]),
-        getInrPerUnit([symbol]),
-      ])
+    allocations, transactions, goldEtfTxns, bands, tranches,
+    symbolTxns, investability, snapshots, prices, inrRates, stocks,
+  ] = await Promise.all([
+    fy ? getAllocations(fy.id) : [],
+    fy ? getTransactions(fy.id) : [],
+    // The gold ETF's buys are kept apart from the stock transactions (#197); this FY's count toward its row.
+    fy && symbol === GOLD_BAND_SYMBOL ? getGoldEtfTransactions(fy.id) : [],
+    getBuyBands(),
+    fy ? getBuyTranches(fy.id) : [],
+    getTransactionsBySymbol(symbol),
+    getInvestabilityForSymbol(symbol),
+    getLatestSnapshots(symbol),
+    getStockPrices([symbol]),
+    getInrPerUnit([symbol]),
+    getStocks([symbol]),
+  ])
 
-  // The gold ETF's buys are kept apart from the stock transactions (#197); this FY's count toward its row.
-  const goldEtfTxns = fy && symbol === GOLD_BAND_SYMBOL ? await getGoldEtfTransactions(fy.id) : []
-  const rows = computeStockRows(allocations, [...transactions, ...goldEtfTxns], bands, a => sleeveBudget(fy, allocSleeve(a.kind)), undefined, prices, inrRates)
+  const rows = computeStockRows(allocations, [...transactions, ...goldEtfTxns], a => sleeveBudget(fy, allocSleeve(a.kind)))
   const fyRow = rows.find(r => r.symbol === symbol) ?? null
   const allTimePosition = seqCost(symbolTxns as Parameters<typeof seqCost>[0])
 
@@ -90,10 +75,9 @@ export async function fetchStockDetailProps(
   const stockTranches = (tranches as BuyTranche[])
     .filter(t => t.symbol === symbol)
     .sort((a, b) => b.price - a.price)
-  const { hasKey } = aiKeyStatus as { hasKey: boolean }
 
   const snapshotArr = snapshots as BuyBandSnapshot[]
-  const currency = (await getStocks([symbol]))[symbol]?.currency ?? 'INR'
+  const currency = stocks[symbol]?.currency ?? 'INR'
   return {
     fy,
     fyRow,
@@ -102,9 +86,7 @@ export async function fetchStockDetailProps(
     tranches: stockTranches,
     allTimeQty: allTimePosition.qty,
     allTimeCost: allTimePosition.cost,
-    hasKey,
     investability: (investability as Investability | null) ?? null,
-    symbolTxns: (symbolTxns as Transaction[]),
     initialSnapshot: snapshotArr[0] ?? null,
     initialPriorSnapshot: snapshotArr[1] ?? null,
     currency,

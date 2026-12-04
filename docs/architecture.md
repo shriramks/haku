@@ -59,6 +59,8 @@ Among the portfolio/allocation tables, `getAllocations` and `getPlanRows` (`stoc
 
 **Who is signed in:** server code takes the user id only from `getUserId` / `verifiedUserId` (`lib/verified-user.ts`), which verifies the access token's signature with `getClaims()`; `proxy.ts` uses the same check. Never use `getSession()` on the server for identity or gating: it returns whatever the cookie says, and the cached reads use the service role, which row security does not check. With an asymmetric signing key (the project's, ES256) the check is local; with a shared secret it would cost an Auth call each time. A token stays valid until it expires, even if its account is deleted in the meantime.
 
+**Only what is shown:** a page reads what its screen draws, and nothing for the sheets that may open over it — the Add transaction sheet reads its own options when opened (`loadAddOptions` in `app/portfolio/actions.ts`), and the root layout reads nothing. `computeStockRows` returns a row's plan, trades, Left and cost, with no prices or all-time holdings.
+
 **Failed reads:** a reader never turns a Supabase error into an empty result; it passes the response through `must` (`lib/must.ts`), which throws. `unstable_cache` keeps nothing from a rejected call, so a passing failure is not served for the rest of the TTL. `app/error.tsx` shows "Could not load" with Retry; client-side loads and saves catch the rejection and say so.
 
 **Outside calls** (Yahoo, NSE, Screener, AMFI, multpl) all carry an `AbortSignal.timeout`, so a stalled source reads as a failed one.

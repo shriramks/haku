@@ -23,7 +23,7 @@ const pillStyle: React.CSSProperties = {
 // These two routes have no tab bar; everywhere else renders it.
 const HIDDEN_PATHS = ['/login', '/offline']
 
-export default function BottomNav({ tradeSymbols, foreignCurrencies }: { tradeSymbols: string[]; foreignCurrencies: Record<string, string> }) {
+export default function BottomNav() {
   const path = usePathname()
   const hidden = HIDDEN_PATHS.includes(path)
   const [addOpen, setAddOpen] = useState(false)
@@ -96,7 +96,7 @@ export default function BottomNav({ tradeSymbols, foreignCurrencies }: { tradeSy
 
       </nav>
 
-      {addOpen && <AddTxnModal onClose={() => { setAddOpen(false); setAddSymbol(undefined) }} initialSymbol={addSymbol} tradeSymbols={tradeSymbols} foreignCurrencies={foreignCurrencies} />}
+      {addOpen && <AddTxnModal onClose={() => { setAddOpen(false); setAddSymbol(undefined) }} initialSymbol={addSymbol} />}
     </>
   )
 }

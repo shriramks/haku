@@ -52,14 +52,13 @@ interface Props {
   bands: BuyBand[]
   fiscalYears: FiscalYear[]
   selectedFY: FiscalYear | null
-  investabilities: { symbol: string; investable: boolean; total_score: number }[]
   /** Quote currency by symbol; a symbol not listed is INR. */
   currencies: Record<string, string>
   /** Saved prices by symbol; shown ahead of the band's own, as on Portfolio. */
   savedPrices: Record<string, StockPriceInfo>
 }
 
-export default function BandsClient({ rows, bands, fiscalYears, selectedFY, investabilities, currencies, savedPrices }: Props) {
+export default function BandsClient({ rows, bands, fiscalYears, selectedFY, currencies, savedPrices }: Props) {
   const router = useRouter()
   const [refreshingAll, setRefreshingAll] = useState(false)
   const [regeneratingAll, setRegeneratingAll] = useState(false)

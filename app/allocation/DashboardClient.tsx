@@ -2,13 +2,12 @@
 import { useState, useMemo, useRef, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { computeStockRows, NO_ACTIVITY, type RowActivity, type AllTimeHolding } from '@/lib/compute'
+import { computeStockRows, NO_ACTIVITY, type RowActivity } from '@/lib/compute'
 import { sleeveBudget, stockAllocations } from '@/lib/sleeves'
 import { allocationSections, fundLine, goldLine, ppfLine, stockLine, stripTotals } from '@/lib/allocation-sections'
-import type { StockPriceInfo } from '@/lib/stock-prices'
 import { Num } from '@/components/Num'
 import { ChevronRightIcon } from '@/components/icons'
-import type { FiscalYear, StockAllocation, FYTxn, BuyBand } from '@/lib/types'
+import type { FiscalYear, StockAllocation, FYTxn } from '@/lib/types'
 import UserMenu from '@/components/UserMenu'
 import FYPicker from '@/components/FYPicker'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -28,15 +27,9 @@ interface Props {
   goldActivity: Record<string, RowActivity>
   /** Holding id by scheme code; a fund row with none opens Portfolio. */
   fundIds: Record<string, string>
-  allTimeHoldings: Record<string, AllTimeHolding>
-  bands: BuyBand[]
-  /** Saved stock_prices by symbol — resolveCmp prefers these over the band snapshot. */
-  prices: Record<string, StockPriceInfo>
-  /** INR per unit of an overseas instrument's quote currency; a symbol not listed is INR. */
-  inrRates: Record<string, number | null>
 }
 
-export default function DashboardClient({ fiscalYears, fy: selectedFY, allocations, transactions, ppfInvested, fundActivity, goldActivity, fundIds, allTimeHoldings, bands, prices, inrRates }: Props) {
+export default function DashboardClient({ fiscalYears, fy: selectedFY, allocations, transactions, ppfInvested, fundActivity, goldActivity, fundIds }: Props) {
   // Everything shown comes from the server render; switching FY changes the URL and takes the next one.
   const router = useRouter()
   const [loading, startSwitch] = useTransition()
@@ -46,9 +39,8 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
   // The plan's tree: stock rows (Equity), the PPF and fund rows (Debt), the SGB / ETF rows (Gold), each at its sleeve's budget.
   const sections = useMemo(() => {
     const stockRows = computeStockRows(
-      stockAllocations(allocations), transactions, bands,
+      stockAllocations(allocations), transactions,
       sleeveBudget(selectedFY, 'equity'),
-      allTimeHoldings, prices, inrRates,
     )
     const fyLabel = selectedFY?.label ?? ''
     const ppf = allocations.find(a => a.kind === 'ppf')
@@ -61,7 +53,7 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
       ],
       allocations.filter(a => a.kind === 'gold').map(a => goldLine(a, selectedFY, goldActivity[a.symbol] ?? NO_ACTIVITY, fyLabel)),
     )
-  }, [allocations, transactions, bands, selectedFY, ppfInvested, fundActivity, goldActivity, fundIds, allTimeHoldings, prices, inrRates])
+  }, [allocations, transactions, selectedFY, ppfInvested, fundActivity, goldActivity, fundIds])
 
   const planHref = selectedFY ? `/plan?fy=${encodeURIComponent(selectedFY.label)}` : '/plan'
 

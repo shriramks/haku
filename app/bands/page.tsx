@@ -1,4 +1,4 @@
-import { getFiscalYears, getAllocations, getTransactions, getGoldEtfTransactions, getBuyBands, getCurrentFY, getInvestability, getStockPrices, getInrPerUnit } from '@/lib/data'
+import { getFiscalYears, getAllocations, getTransactions, getGoldEtfTransactions, getBuyBands, getCurrentFY, getStockPrices } from '@/lib/data'
 import { sleeveBudget, allocSleeve } from '@/lib/sleeves'
 import { computeStockRows } from '@/lib/compute'
 import { getStocks } from '@/lib/stock-master'
@@ -29,10 +29,9 @@ export default async function BandsPage({
   const transactions = [...stockTxns, ...goldEtfTxns]
 
   const symbols = allocations.map((a: { symbol: string }) => a.symbol)
-  const [investabilities, prices, inrRates] = await Promise.all([getInvestability(symbols), getStockPrices(symbols), getInrPerUnit(symbols)])
-
-  const currencies = Object.fromEntries(Object.values(await getStocks(symbols)).map(s => [s.symbol, s.currency]))
-  const rows = computeStockRows(allocations, transactions, bands, a => sleeveBudget(fy, allocSleeve(a.kind)), undefined, prices, inrRates)
+  const [prices, stocks] = await Promise.all([getStockPrices(symbols), getStocks(symbols)])
+  const currencies = Object.fromEntries(Object.values(stocks).map(s => [s.symbol, s.currency]))
+  const rows = computeStockRows(allocations, transactions, a => sleeveBudget(fy, allocSleeve(a.kind)))
   const sorted = [...rows].sort((a, b) => a.symbol.localeCompare(b.symbol))
 
   return (
@@ -42,7 +41,6 @@ export default async function BandsPage({
         bands={bands}
         fiscalYears={fiscalYears}
         selectedFY={fy ?? null}
-        investabilities={investabilities}
         currencies={currencies}
         savedPrices={prices}
       />

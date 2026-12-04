@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { computeStockRows, computeAllTimeHoldings, seqCost, netDeployed, rowLeft, rowActivity, activityBy, fundActivityByScheme, goldActivityByInstrument, mergeByRecency } from '../compute'
-import type { StockAllocation, Transaction, BuyBand } from '../types'
+import { computeStockRows, seqCost, netDeployed, rowLeft, rowActivity, activityBy, fundActivityByScheme, goldActivityByInstrument, mergeByRecency } from '../compute'
+import type { StockAllocation, Transaction } from '../types'
 
 const FY25 = 'fy25-id'
-const FY26 = 'fy26-id'
 
 function mkAlloc(symbol: string, pct: number, fyId = FY25): StockAllocation {
   return {
@@ -27,17 +26,6 @@ function mkTxn(
   }
 }
 
-function mkBand(symbol: string, overrides: Partial<BuyBand> = {}): BuyBand {
-  return {
-    id: `band-${symbol}`, symbol, anchor_type: 'PE',
-    pat_now: null, pat_3yr_ago: null, roce_3yr_avg: null, mcap: null, index_level: null, index_pe: null,
-    eps: null, buy_low: null, buy_high: null, mid_low: null, mid_high: null, trim_price: null,
-    cmp: null, week_52_low: null, week_52_high: null, last_updated_at: '', generated_at: '', is_current: true, notes: '',
-    ...overrides,
-  }
-}
-
-const noBands: BuyBand[] = []
 const totalBudget = 1_000_000
 
 // ── computeStockRows — basic spend ────────────────────────────────────────────
@@ -46,22 +34,15 @@ describe('computeStockRows — basic spend', () => {
   it('bought and sold are this FY’s money out and in', () => {
     const allocs = [mkAlloc('INFY', 10)]
     const txns   = [mkTxn('INFY', 'buy', 100, 1500), mkTxn('INFY', 'sell', 20, 1600)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
+    const [row]  = computeStockRows(allocs, txns, totalBudget)
     expect(row.bought).toBe(100 * 1500)
     expect(row.sold).toBe(20 * 1600)
-  })
-
-  it('sells also reduce qty', () => {
-    const allocs = [mkAlloc('INFY', 10)]
-    const txns   = [mkTxn('INFY', 'buy', 100, 1500), mkTxn('INFY', 'sell', 20, 1600)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
-    expect(row.qty).toBe(80)
   })
 
   it('remaining = budget - bought + sold', () => {
     const allocs = [mkAlloc('INFY', 10)]   // budget = 10% of 1_000_000 = 100_000
     const txns   = [mkTxn('INFY', 'buy', 100, 500)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
+    const [row]  = computeStockRows(allocs, txns, totalBudget)
     expect(row.budget).toBe(100_000)
     expect(row.bought).toBe(50_000)
     expect(row.remaining).toBe(50_000)
@@ -74,46 +55,26 @@ describe('computeStockRows — basic spend', () => {
       mkTxn('ITC', 'sell', 100, 1100),
       mkTxn('ITC', 'buy',  200,  900),
     ]
-    const [row] = computeStockRows(allocs, txns, noBands, totalBudget)
+    const [row] = computeStockRows(allocs, txns, totalBudget)
     expect(row.remaining).toBe(200_000 - (100*1000 - 100*1100 + 200*900))   // 30_000
-    expect(row.qty).toBe(200)
   })
 })
 
-// ── computeStockRows — qty ────────────────────────────────────────────────────
-
-describe('computeStockRows — qty calculation', () => {
-  it('net qty = bought - sold', () => {
-    const allocs = [mkAlloc('TCS', 12)]
-    const txns   = [mkTxn('TCS', 'buy', 100, 3500), mkTxn('TCS', 'sell', 30, 3600)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
-    expect(row.qty).toBe(70)
-  })
-
-  it('qty does not go below zero', () => {
-    const allocs = [mkAlloc('TCS', 12)]
-    const txns   = [mkTxn('TCS', 'buy', 10, 3500), mkTxn('TCS', 'sell', 20, 3600)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
-    expect(row.qty).toBe(0)
-  })
-})
-
-// ── computeStockRows — currentCost (all-time invested) ───────────────────────
+// ── computeStockRows — currentCost ───────────────────────────────────────────
 
 // currentCost = FY sequential cost (same scope as budget/remaining)
-// qty/avgCost = all-time sequential (for unrealised PnL)
 describe('computeStockRows — currentCost (FY-scoped)', () => {
   it('currentCost = FY buy cost when no sells', () => {
     const allocs = [mkAlloc('INFY', 10)]
     const txns   = [mkTxn('INFY', 'buy', 100, 1500)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
+    const [row]  = computeStockRows(allocs, txns, totalBudget)
     expect(row.currentCost).toBe(150_000)
   })
 
   it('full FY harvest: currentCost=0, nothing held from this FY', () => {
     const allocs = [mkAlloc('ITC', 10)]
     const txns   = [mkTxn('ITC', 'buy', 100, 400), mkTxn('ITC', 'sell', 100, 380)]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
+    const [row]  = computeStockRows(allocs, txns, totalBudget)
     expect(row.currentCost).toBe(0)
   })
 
@@ -124,32 +85,10 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
       mkTxn('ITC', 'sell', 100, 380),
       { ...mkTxn('ITC', 'buy',   50, 360), trade_date: '2025-08-01' },
     ]
-    const [row]  = computeStockRows(allocs, txns, noBands, totalBudget)
+    const [row]  = computeStockRows(allocs, txns, totalBudget)
     expect(row.currentCost).toBe(50 * 360)  // 18000 — old pre-harvest cost doesn't bleed in
   })
 
-  it('no FY transactions → currentCost=0 even if all-time holdings have prior-FY buys', () => {
-    // Stock accumulated in FY25, no activity in FY26
-    const allocs  = [mkAlloc('CAMS', 10, FY26)]
-    const fyTxns  : Transaction[] = []
-    const allTime = computeAllTimeHoldings([mkTxn('CAMS', 'buy', 100, 1500)])
-    const [row]   = computeStockRows(allocs, fyTxns, noBands, totalBudget, allTime)
-    expect(row.currentCost).toBe(0)       // nothing deployed this FY
-    expect(row.qty).toBe(100)             // but shares are still held (all-time)
-    expect(row.avgCost).toBe(1500)        // and avg cost is known for unrealised PnL
-    expect(row.bought).toBe(0)
-  })
-
-  it('all-time holdings do not affect currentCost — only qty/avgCost', () => {
-    const allocs   = [mkAlloc('INFY', 10, FY26)]
-    const fyTxns   = [mkTxn('INFY', 'buy', 50, 1800)]
-    const allTime  = computeAllTimeHoldings([mkTxn('INFY', 'buy', 100, 1500), mkTxn('INFY', 'buy', 50, 1800)])
-    const [row]    = computeStockRows(allocs, fyTxns, noBands, totalBudget, allTime)
-    expect(row.currentCost).toBe(50 * 1800)   // FY26 only
-    expect(row.qty).toBe(150)                  // all-time
-    expect(row.avgCost).toBe(1600)             // all-time avg
-    expect(row.bought).toBe(50 * 1800)
-  })
 })
 
 
@@ -157,7 +96,7 @@ describe('computeStockRows — currentCost (FY-scoped)', () => {
 
 describe('computeStockRows — a sale raises what is left', () => {
   it('selling shares from an earlier year takes Left above the plan, with nothing invested this FY', () => {
-    const [row] = computeStockRows([mkAlloc('INFY', 10)], [mkTxn('INFY', 'sell', 20, 2000)], noBands, totalBudget)
+    const [row] = computeStockRows([mkAlloc('INFY', 10)], [mkTxn('INFY', 'sell', 20, 2000)], totalBudget)
     expect(row.budget).toBe(100_000)
     expect(row.remaining).toBe(140_000)
     expect(row.currentCost).toBe(0)
@@ -165,7 +104,7 @@ describe('computeStockRows — a sale raises what is left', () => {
 
   it('profit counts: the money received is what comes back', () => {
     const txns = [mkTxn('INFY', 'buy', 100, 500), mkTxn('INFY', 'sell', 100, 600)]
-    const [row] = computeStockRows([mkAlloc('INFY', 10)], txns, noBands, totalBudget)
+    const [row] = computeStockRows([mkAlloc('INFY', 10)], txns, totalBudget)
     expect(row.remaining).toBe(110_000)
   })
 })
@@ -306,47 +245,6 @@ describe('seqCost — buyAvgCost (buy-only weighted average, sells ignored)', ()
   })
 })
 
-// ── computeStockRows — unrealised P&L price source (#151) ────────────────────
-
-describe('computeStockRows — price source', () => {
-  const allocs = [mkAlloc('TCS', 100)]
-  const txns   = [mkTxn('TCS', 'buy', 10, 100)]
-  const bands  = [mkBand('TCS', { cmp: 120 })]
-  const saved  = { TCS: { cmp: 150, prevClose: 148, fetchedAt: '2026-10-11T10:00:00Z' } }
-
-  it('prefers the saved price over the band snapshot', () => {
-    const [row] = computeStockRows(allocs, txns, bands, totalBudget, undefined, saved)
-    expect(row.cmp).toBe(150)
-    expect(row.unrealisedPnL).toBe(500)
-  })
-
-  it('falls back to the band snapshot when no saved price exists', () => {
-    const [row] = computeStockRows(allocs, txns, bands, totalBudget)
-    expect(row.cmp).toBe(120)
-    expect(row.unrealisedPnL).toBe(200)
-  })
-})
-
-describe('computeStockRows — foreign instrument P&L', () => {
-  // 10 units bought at $100 with a 80 INR/USD trade-date rate: amount (INR) = 80,000, so avg cost 8,000 INR.
-  const allocs = [mkAlloc('VUAA', 100)]
-  const txns   = [{ ...mkTxn('VUAA', 'buy', 10, 100), fx_rate: 80, amount: 80000 }]
-  const saved  = { VUAA: { cmp: 150, prevClose: 148, fetchedAt: '2026-10-11T10:00:00Z' } }
-
-  it('converts the native price to INR before comparing with the INR average cost', () => {
-    const [row] = computeStockRows(allocs, txns, [], totalBudget, undefined, saved, { VUAA: 90 })
-    expect(row.cmp).toBe(150)                          // still the native price
-    expect(row.unrealisedPnL).toBe((150 * 90 - 8000) * 10)
-    expect(row.unrealisedPnLPct).toBeCloseTo((13500 - 8000) / 8000 * 100)
-  })
-
-  it('shows no figure when the rate is unknown, instead of mixing currencies', () => {
-    const [row] = computeStockRows(allocs, txns, [], totalBudget, undefined, saved, { VUAA: null })
-    expect(row.unrealisedPnL).toBeNull()
-    expect(row.unrealisedPnLPct).toBeNull()
-  })
-})
-
 describe('netDeployed', () => {
   it('is buys minus sell proceeds', () => {
     expect(netDeployed([
@@ -433,10 +331,10 @@ describe('mergeByRecency', () => {
 describe('computeStockRows — a budget per row (the gold ETF sits in the Gold sleeve, #199)', () => {
   const alloc = (symbol: string, kind: 'stock' | 'gold') => ({ id: symbol, fy_id: 'fy', symbol, exchange: 'NSE', kind, allocation_pct: 50, category: null }) as never
   it('applies each row its own sleeve amount when given a function', () => {
-    const rows = computeStockRows([alloc('TCS', 'stock'), alloc('GOLDCASE', 'gold')], [], [], a => (a.kind === 'gold' ? 100_000 : 700_000))
+    const rows = computeStockRows([alloc('TCS', 'stock'), alloc('GOLDCASE', 'gold')], [], a => (a.kind === 'gold' ? 100_000 : 700_000))
     expect(rows.map(r => [r.symbol, r.budget])).toEqual([['TCS', 350_000], ['GOLDCASE', 50_000]])
   })
   it('a plain number still applies to every row', () => {
-    expect(computeStockRows([alloc('TCS', 'stock')], [], [], 200_000)[0].budget).toBe(100_000)
+    expect(computeStockRows([alloc('TCS', 'stock')], [], 200_000)[0].budget).toBe(100_000)
   })
 })

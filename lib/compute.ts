@@ -1,7 +1,6 @@
-import { resolveCmp, type StockPriceInfo } from './resolve-cmp'
 import { rowBudget, GOLD_SYMBOL } from './sleeves'
 import type { MFund, MFTransaction, SGBTransaction } from './portfolio-types'
-import type { StockAllocation, Transaction, FYTxn, BuyBand, StockRow, FiscalYear } from './types'
+import type { StockAllocation, Transaction, FYTxn, StockRow, FiscalYear } from './types'
 
 /** Net deployed = buys minus sell proceeds; the one definition behind FY carryover. `amount` is INR for every instrument. */
 export function netDeployed(txns: Pick<FYTxn, 'trade_type' | 'amount'>[]): number {
@@ -50,27 +49,6 @@ export function seqCost(txns: Pick<Transaction, 'trade_date' | 'trade_type' | 'q
 }
 
 // ── Stock rows ────────────────────────────────────────────────────────────────
-
-export interface AllTimeHolding { qty: number; avgCost: number }
-
-/**
- * Per-symbol all-time {qty, avgCost} via seqCost — computed server-side so the
- * full transaction history never ships to the client just for these aggregates.
- */
-export function computeAllTimeHoldings(transactions: Transaction[]): Record<string, AllTimeHolding> {
-  const bySymbol = new Map<string, Transaction[]>()
-  for (const t of transactions) {
-    const list = bySymbol.get(t.symbol)
-    if (list) list.push(t)
-    else bySymbol.set(t.symbol, [t])
-  }
-  const holdings: Record<string, AllTimeHolding> = {}
-  for (const [symbol, txns] of bySymbol) {
-    const { qty, avgCost } = seqCost(txns)
-    holdings[symbol] = { qty, avgCost }
-  }
-  return holdings
-}
 
 /** A plan row's FY: money put in and taken out (INR), and the cost of what was bought this year and is still held. */
 export interface RowActivity { bought: number; sold: number; held: number }
@@ -149,64 +127,14 @@ export function goldActivityByInstrument(
 export function computeStockRows(
   allocations: StockAllocation[],
   transactions: FYTxn[],
-  bands: BuyBand[],
   sleeveBudget: number | ((alloc: StockAllocation) => number),
-  allTimeHoldings?: Record<string, AllTimeHolding>,
-  prices: Record<string, StockPriceInfo> = {},
-  /** INR per unit of a foreign instrument's quote currency (`inrPerUnit`); a symbol not listed is INR. */
-  inrRates: Record<string, number | null> = {},
 ): StockRow[] {
   return allocations.map(alloc => {
-    const txns  = transactions.filter(t => t.symbol === alloc.symbol)
-    const buys  = txns.filter(t => t.trade_type === 'buy')
-    const sells = txns.filter(t => t.trade_type === 'sell')
-
-    const totalBought    = buys.reduce((s, t)  => s + t.quantity, 0)
-    const totalBuyValue  = buys.reduce((s, t)  => s + t.amount,   0)
-    const totalSold      = sells.reduce((s, t) => s + t.quantity,  0)
-
-    const qty     = Math.max(0, totalBought - totalSold)
-    const avgCost = totalBought > 0 ? totalBuyValue / totalBought : 0
     // This FY's money in and out, and its position at cost — the same scope as the budget.
-    const activity = rowActivity(txns)
+    const activity = rowActivity(transactions.filter(t => t.symbol === alloc.symbol))
     const { bought, sold, held: currentCost } = activity
-
-    const budget    = rowBudget(alloc.allocation_pct, typeof sleeveBudget === 'function' ? sleeveBudget(alloc) : sleeveBudget)
-    const remaining = rowLeft(budget, activity)
-
-    // All-time holdings — qty, avgCost, unrealisedPnL only.
-    // Uses the all-time map so prior-FY holdings aren't lost when
-    // a stock has no transactions in the current FY.
-    const { qty: allTimeQty, avgCost: allTimeAvg } = allTimeHoldings
-      ? (allTimeHoldings[alloc.symbol] ?? { qty: 0, avgCost: 0 })
-      : seqCost(txns)
-
-    const band = bands.find(b => b.symbol === alloc.symbol) ?? null
-    const cmp  = resolveCmp(alloc.symbol, prices, band?.cmp)
-
-    // `cmp` is in the instrument's own currency, `allTimeAvg` is INR (amount = qty x price x fx_rate),
-    // so convert the price before comparing; no rate means no figure rather than a mixed-currency one.
-    const rate   = Object.hasOwn(inrRates, alloc.symbol) ? inrRates[alloc.symbol] : 1
-    const cmpInr = cmp !== null && rate !== null ? cmp * rate : null
-    const unrealisedPnL    = cmpInr !== null ? (cmpInr - allTimeAvg) * allTimeQty : null
-    const unrealisedPnLPct = (cmpInr !== null && allTimeAvg > 0)
-      ? (cmpInr - allTimeAvg) / allTimeAvg * 100 : null
-
-    return {
-      symbol:          alloc.symbol,
-      allocationPct:   alloc.allocation_pct,
-      budget,
-      bought,
-      sold,
-      remaining,
-      pctRemaining:    budget > 0 ? (remaining / budget) * 100 : 100,
-      qty:             allTimeQty,
-      avgCost:         allTimeAvg,
-      currentCost,
-      cmp,
-      unrealisedPnL,
-      unrealisedPnLPct,
-    }
+    const budget = rowBudget(alloc.allocation_pct, typeof sleeveBudget === 'function' ? sleeveBudget(alloc) : sleeveBudget)
+    return { symbol: alloc.symbol, budget, bought, sold, remaining: rowLeft(budget, activity), currentCost }
   })
 }
 

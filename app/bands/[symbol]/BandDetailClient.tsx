@@ -17,7 +17,6 @@ import FinancialsSheet from './FinancialsSheet'
 import BandComputationSheet from './BandComputationSheet'
 import TranchesSheet from './TranchesSheet'
 import InvestabilitySheet from './InvestabilitySheet'
-import KeyPromptSheet from './KeyPromptSheet'
 import SnowballSheet from './SnowballSheet'
 import GoldInputsSheet, { GOLD_ZONE_LABEL, goldBandZone } from './GoldInputsSheet'
 import { GOLD_BAND_SYMBOL } from '@/lib/sleeves'
@@ -35,9 +34,7 @@ interface Props {
   fyLabel: string
   backHref: string
   backLabel: string
-  initialHasKey: boolean
   investability: Investability | null
-  symbolTxns: Transaction[]
   /** Quote currency of this instrument's prices and INR per unit of it (1 for INR). */
   currency?: string
   inrPerUnit?: number
@@ -52,9 +49,9 @@ export default function BandDetailClient({
   symbol, band, allocation,
   fyRow, allTimeQty, allTimeCost,
   tranches,
-  fyId, fyLabel, backHref, backLabel, initialHasKey,
+  fyId, fyLabel, backHref, backLabel,
   investability,
-  symbolTxns, currency = 'INR', inrPerUnit = 1, inrRate, prices,
+  currency = 'INR', inrPerUnit = 1, inrRate, prices,
   initialSnapshot, initialPriorSnapshot,
 }: Props) {
   const router = useRouter()
@@ -70,8 +67,6 @@ export default function BandDetailClient({
   const [genError, setGenError]             = useState('')
   const [generatingTranches, setGeneratingTranches] = useState(false)
   const [trancheError, setTrancheError]       = useState('')
-  const [hasKey, setHasKey]                 = useState(initialHasKey)
-  const [showKeyPrompt, setShowKeyPrompt]   = useState(false)
   const [showFinancials, setShowFinancials] = useState(false)
   const [showTranches, setShowTranches]     = useState(false)
   const [showComputation, setShowComputation] = useState(false)
@@ -482,12 +477,6 @@ export default function BandDetailClient({
       </div>
 
       {/* ── Sheets ── */}
-      {showKeyPrompt && (
-        <KeyPromptSheet
-          onClose={() => setShowKeyPrompt(false)}
-          onSaved={() => setHasKey(true)}
-        />
-      )}
       {showGoldInputs && (
         <GoldInputsSheet band={band} onClose={() => setShowGoldInputs(false)} />
       )}

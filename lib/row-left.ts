@@ -9,6 +9,6 @@ export async function rowLeftFor(fyId: string, symbol: string): Promise<number> 
     symbol === GOLD_BAND_SYMBOL ? getGoldEtfTransactions(fyId) : [],
   ])
   const fy = years.find(f => f.id === fyId) ?? null
-  const rows = computeStockRows(allocations, [...stockTxns, ...goldTxns], [], a => sleeveBudget(fy, allocSleeve(a.kind)))
+  const rows = computeStockRows(allocations, [...stockTxns, ...goldTxns], a => sleeveBudget(fy, allocSleeve(a.kind)))
   return rows.find(r => r.symbol === symbol)?.remaining ?? 0
 }

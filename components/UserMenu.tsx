@@ -36,9 +36,6 @@ export default function UserMenu({ extraSections = [] }: Props) {
   const router                          = useRouter()
 
   useEffect(() => {
-    getSupabaseBrowser().auth.getUser().then(({ data }) => {
-      setEmail(data.user?.email ?? null)
-    })
     try {
       const saved = localStorage.getItem('haku-theme')
       if (saved === 'dark' || saved === 'light') setTheme(saved)
@@ -47,6 +44,7 @@ export default function UserMenu({ extraSections = [] }: Props) {
 
   useEffect(() => {
     if (!open) return
+    getSupabaseBrowser().auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null)).catch(() => {})
     fetch('/api/settings/gemini-key').then(r => r.json()).then(d => {
       setHasKey(d.hasKey ?? false)
     }).catch(() => {})

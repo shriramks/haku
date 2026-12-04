@@ -134,7 +134,7 @@ Bottom nav (always visible)
 Plan is not a tab: it is reached from Allocation's Plan figure ("Edit plan").
 ```
 
-**Add transaction stock chips:** every stock (and gold ETF) that has been in a plan in any year, plus every one currently held, planned or not, so it can be sold. A sale is not checked against the quantity held.
+**Add transaction stock chips:** every stock (and gold ETF) that has been in a plan in any year, plus every one currently held, planned or not, so it can be sold. A sale is not checked against the quantity held. The sheet reads its stocks, their currencies and the held funds when it opens (`loadAddOptions`); a failed read shows "Could not load" with Retry, and a stock cannot be saved before the read.
 
 **Zerodha import:** a trade already saved is skipped, matching on symbol, date, buy/sell, quantity and price, counted (a file with three identical fills against one saved adds two). The file is saved whole or not at all; the result reads `N imported · M already there`. So an imported trade whose quantity, price or date was edited, or whose ticker was renamed, is added again by a re-import of the old file.
 
@@ -361,8 +361,8 @@ is the venue from the `stocks` master (`LSE`), not `NSE`.
   like any row. Rename is not offered for an overseas row.
 - **Allocation:** the same row as a stock (Left, Invested, progress bar) with no band or signal; it opens the stock
   detail page (`/stocks/[symbol]`) like any row, with or without transactions. Plan / Left / Invested totals include it.
-- **Unrealised P&L** (`computeStockRows`): the native price is converted at today's USD->INR before it is compared with
-  the INR average cost; with no rate saved the figure is absent, never mixed-currency.
+- **Rupee values** (stock page, Portfolio): the native price is converted at today's USD->INR before it is set against
+  INR cost; with no rate saved the figure is absent, never mixed-currency.
 - **Left and carryover:** the same maths as stocks, from `amount` (INR at the trade-date rate); FY membership is by
   trade date.
 

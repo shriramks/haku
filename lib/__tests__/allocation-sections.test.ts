@@ -5,7 +5,7 @@ import type { StockRow } from '../types'
 const FY = { total_budget_inr: 1_800_000, carryover_inr: 200_000, equity_pct: 75, debt_pct: 25, gold_pct: 0 }
 
 function row(symbol: string, budget: number, spent: number, currentCost = spent): StockRow {
-  return { symbol, allocationPct: 0, budget, bought: spent, sold: 0, remaining: budget - spent, pctRemaining: 0, qty: 0, avgCost: 0, currentCost, cmp: null, unrealisedPnL: null, unrealisedPnLPct: null }
+  return { symbol, budget, bought: spent, sold: 0, remaining: budget - spent, currentCost }
 }
 
 describe('totalsOf', () => {

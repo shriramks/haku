@@ -1,8 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { getSupabaseBrowser } from '@/lib/supabase-browser'
-import { selectAll } from '@/lib/select-all'
 import { todayISO, previousMonth, formatINRFull, formatPriceFineNum, formatUsd } from '@/lib/formatter'
 import { lastFYEnd } from '@/lib/fy-utils'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
@@ -12,7 +10,7 @@ import BottomSheet from '@/components/BottomSheet'
 import { SearchIcon, StockIcon, MFIcon, GoldIcon, PPFIcon, EPFIcon } from '@/components/icons'
 import { Button } from '@/components/Button'
 import { ChipGroup } from '@/components/ChipGroup'
-import { upsertMFund, addMFTransaction, addGoldTransaction, addPPFTransaction, addEPFTransaction, getUsdInrOnDate, searchAmfiSchemes } from '@/app/portfolio/actions'
+import { upsertMFund, addMFTransaction, addGoldTransaction, addPPFTransaction, addEPFTransaction, getUsdInrOnDate, searchAmfiSchemes, loadAddOptions } from '@/app/portfolio/actions'
 import { MIN_QUERY_CHARS, searchTerms, schemeTypeLine, type MfSchemeResult } from '@/lib/mf-schemes'
 import { fundDisplayName } from '@/lib/fund-name'
 
@@ -56,14 +54,9 @@ const ASSET_TYPES = [
 export default function AddTxnModal({
   onClose,
   initialSymbol,
-  tradeSymbols,
-  foreignCurrencies,
 }: {
   onClose: () => void
   initialSymbol?: string
-  tradeSymbols: string[]
-  /** Quote currency of every picker symbol that is not INR (from the `stocks` master), by symbol. */
-  foreignCurrencies: Record<string, string>
 }) {
   const router = useRouter()
 
@@ -75,6 +68,11 @@ export default function AddTxnModal({
   const [error, setError]                     = useState<string | null>(null)
   const [done, setDone]                       = useState(false)
 
+  // ── What there is to pick from; null until read ─
+  const [options, setOptions]         = useState<Awaited<ReturnType<typeof loadAddOptions>> | null>(null)
+  const [optionsFailed, setOptionsFailed] = useState(false)
+  const [optionsTry, setOptionsTry]   = useState(0)
+
   // ── Stocks ─────────────────────────────────────────────────────────────────
   const [symbol, setSymbol]       = useState(initialSymbol ?? '')
   const [txnType, setTxnType]     = useState<'buy' | 'sell'>('buy')
@@ -85,14 +83,13 @@ export default function AddTxnModal({
   const [fxRate, setFxRate]       = useState('')
   const [fxEdited, setFxEdited]   = useState(false)
   const [fxLoading, setFxLoading] = useState(false)
-  const currency  = foreignCurrencies[symbol] ?? 'INR'
+  const currency  = options?.currencies[symbol] ?? 'INR'
   const isForeign = currency !== 'INR'
 
   // ── MF ─────────────────────────────────────────────────────────────────────
   const [mfFund, setMFFund]             = useState<{ code: string; name: string; schemeType: string } | null>(null)
   const [mfQuery, setMFQuery]           = useState('')
-  const [activeFunds, setActiveFunds]   = useState<{ id: string; scheme_code: string; scheme_name: string; scheme_type: string }[]>([])
-  const [mfFundsLoaded, setMFFundsLoaded] = useState(false)
+  const activeFunds = options?.heldFunds ?? []
   const [mfRemote, setMFRemote]             = useState<MfSchemeResult[]>([])
   const [mfSearching, setMFSearching]       = useState(false)
   const [mfSearchFailed, setMFSearchFailed] = useState(false)
@@ -140,28 +137,13 @@ export default function AddTxnModal({
     return () => { stale = true }
   }, [isForeign, date, fxEdited])
 
-  // ── Existing MF holdings (non-zero only) ───────────────────────────────────
   useEffect(() => {
-    async function loadFunds() {
-      const sb = getSupabaseBrowser()
-      const [{ data: funds }, { data: txns, error: txnError }] = await Promise.all([
-        sb.from('mf_funds').select('id, scheme_code, scheme_name, scheme_type').order('scheme_name'),
-        selectAll((from, to) => sb.from('mf_transactions').select('fund_id, trade_type, units').order('id').range(from, to)),
-      ])
-
-      if (!funds || txnError) { setMFFundsLoaded(true); return }
-
-      const unitsByFund = new Map<string, number>()
-      for (const txn of txns) {
-        const signedUnits = txn.trade_type === 'buy' ? txn.units : -txn.units
-        unitsByFund.set(txn.fund_id, (unitsByFund.get(txn.fund_id) ?? 0) + signedUnits)
-      }
-
-      setActiveFunds(funds.filter(f => (unitsByFund.get(f.id) ?? 0) > 0.0001))
-      setMFFundsLoaded(true)
-    }
-    loadFunds()
-  }, [])
+    let stale = false
+    loadAddOptions()
+      .then(o => { if (!stale) setOptions(o) })
+      .catch(() => { if (!stale) setOptionsFailed(true) })
+    return () => { stale = true }
+  }, [optionsTry])
 
   // ── AMFI scheme search (debounced) — finds funds not yet held ──────────────
   useEffect(() => {
@@ -193,6 +175,8 @@ export default function AddTxnModal({
     ...mfRemote.filter(s => !heldCodes.has(s.code)),
   ]
   const mfSearchable = mfQuery.trim().length >= MIN_QUERY_CHARS
+
+  function retryOptions() { setOptionsFailed(false); setOptionsTry(n => n + 1) }
 
   // ── Derived amounts ────────────────────────────────────────────────────────
   const stockNative = (parseFloat(qty) || 0) * (parseFloat(price) || 0)
@@ -379,9 +363,11 @@ export default function AddTxnModal({
                         className="text-subheadline" style={{ color: 'var(--text-faint)' }}>clear</button>
                     )}
                   </div>
-                  {tradeSymbols.length > 0 ? (
+                  {!options ? (
+                    optionsFailed ? <OptionsRetry onRetry={retryOptions} /> : <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>Loading…</p>
+                  ) : options.symbols.length > 0 ? (
                     <ChipGroup
-                      items={tradeSymbols}
+                      items={options.symbols}
                       selected={symbol}
                       onSelect={s => { setSymbol(s); setFxEdited(false) }}
                       variant={txnType === 'buy' ? 'positive' : 'negative'}
@@ -420,7 +406,7 @@ export default function AddTxnModal({
                 {error && <p className="text-negative text-body text-center">{error}</p>}
 
                 <Button type="submit" loading={loading}
-                  disabled={!qty || !price || !symbol || (isForeign && !parseFloat(fxRate))} fullWidth
+                  disabled={!options || !qty || !price || !symbol || (isForeign && !parseFloat(fxRate))} fullWidth
                   style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? '#34C759' : '#FF3B30') }}>
                   {done ? '✓ Added' : `${txnType === 'buy' ? 'Buy' : 'Sell'} ${symbol || '…'}`}
                 </Button>
@@ -722,6 +708,15 @@ function TwoColCell({ label, value, onChange, placeholder, decimal, right }: {
         className="w-full bg-transparent tabnum font-bold outline-none"
         style={{ fontSize: 22, color: 'var(--text-primary)', textAlign: right ? 'right' : 'left' }}
       />
+    </div>
+  )
+}
+
+function OptionsRetry({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex items-center justify-between">
+      <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>Could not load</p>
+      <button type="button" onClick={onRetry} className="text-subheadline font-semibold text-accent" style={{ minHeight: 44, minWidth: 44 }}>Retry</button>
     </div>
   )
 }

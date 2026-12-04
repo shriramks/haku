@@ -11,7 +11,7 @@ export default async function BandDetailPage({
   const { symbol } = await params
   const { fy: fyParam } = await searchParams
 
-  const { fy, fyRow, band, allocation, tranches, allTimeQty, allTimeCost, hasKey, investability, symbolTxns, initialSnapshot, initialPriorSnapshot, currency, inrPerUnit, inrRate, savedPrices } =
+  const { fy, fyRow, band, allocation, tranches, allTimeQty, allTimeCost, investability, initialSnapshot, initialPriorSnapshot, currency, inrPerUnit, inrRate, savedPrices } =
     await fetchStockDetailProps(symbol, fyParam, true)
 
   const fyLabel = fy?.label
@@ -31,9 +31,7 @@ export default async function BandDetailPage({
         fyLabel={fyLabel ?? ''}
         backHref={backHref}
         backLabel="Bands"
-        initialHasKey={hasKey}
         investability={investability}
-        symbolTxns={symbolTxns}
         initialSnapshot={initialSnapshot}
         initialPriorSnapshot={initialPriorSnapshot}
         currency={currency}

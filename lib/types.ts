@@ -187,18 +187,11 @@ export const DEFAULT_CATEGORY: Record<string, StockCategory> = {
 
 export interface StockRow {
   symbol: string
-  allocationPct: number
   budget: number
   /** This FY's buys and sells, INR. `remaining` = budget - bought + sold. */
   bought: number
   sold: number
   remaining: number
-  pctRemaining: number
-  qty: number
-  avgCost: number
   /** FY-scoped sequential cost (seqCost on this FY's transactions) — drives bar fill and FY deployed % */
   currentCost: number
-  cmp: number | null
-  unrealisedPnL: number | null
-  unrealisedPnLPct: number | null
 }

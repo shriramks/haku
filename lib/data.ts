@@ -451,31 +451,6 @@ export const getBuyTranches = cachedUserScoped(
 )
 
 
-export const getAIKeyStatus = userScoped(
-  { hasKey: false },
-  async (userId: string): Promise<{ hasKey: boolean }> => {
-    const data = must(await createSupabaseServiceClient()
-      .from('user_settings')
-      .select('gemini_api_key')
-      .eq('user_id', userId)
-      .maybeSingle())
-    return { hasKey: !!data?.gemini_api_key }
-  }
-)
-
-export const getInvestability = userScoped(
-  [],
-  async (userId: string, symbols: string[]): Promise<Pick<Investability, 'symbol' | 'investable' | 'total_score'>[]> => {
-    if (symbols.length === 0) return []
-    const data = must(await createSupabaseServiceClient()
-      .from('investability')
-      .select('symbol, investable, total_score')
-      .eq('user_id', userId)
-      .in('symbol', symbols))
-    return data ?? []
-  }
-)
-
 export const getInvestabilityForSymbol = userScoped(
   null,
   async (userId: string, symbol: string): Promise<Investability | null> => {

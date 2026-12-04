@@ -41,7 +41,7 @@ import { createSupabaseServerClient } from '../supabase-server'
 import {
   getAllocations, getPlanRows, getTransactions, getGoldEtfTransactions, getTransactionsBySymbol,
   getTradeSymbols, getBuyBands, getBuyTranches, getMFNavs, getStockPrices,
-  getFiscalYears, getAIKeyStatus, getInvestabilityForSymbol, getFxRateOn,
+  getFiscalYears, getInvestabilityForSymbol, getFxRateOn,
 } from '../data'
 
 // Builds a chainable Supabase query mock that records eq() calls
@@ -360,8 +360,6 @@ describe('data.ts — signed out', () => {
   it('returns the declared fallback from uncached and nullable fetchers', async () => {
     const from = vi.fn()
     vi.mocked(createSupabaseServiceClient).mockReturnValue({ from } as never)
-    signedOut()
-    expect(await getAIKeyStatus()).toEqual({ hasKey: false })
     signedOut()
     expect(await getInvestabilityForSymbol('ABC')).toBeNull()
     expect(from).not.toHaveBeenCalled()
