@@ -424,11 +424,11 @@ should never be more important than a headline-sized one on the same screen.
 
 | Screen type | Primary info pattern | Secondary info pattern | Layout component |
 |-------------|---------------------|----------------------|-----------------|
-| Overview list (Buy Bands) | headline symbol + signal | body/subheadline allocation | ListRow |
+| Overview list (Buy Bands) | headline symbol + CMP | mini band bar | ListRow |
 | Overview list (Allocation) | Section header (title-1 bold: name, Left, Invested) over rows: headline semibold name; Left + Invested at headline (15px, one step below the header's), weight/colour tell them apart; pct inline after the amount (footnote); thin 6px bar | label-field column heads | ListRow under a pinned section header |
-| Detail drill-down (Stock Detail) | Band bar + signal badge | Label:value groups | DetailRow |
+| Detail drill-down (Stock Detail) | Band bar + current price | Label:value groups | DetailRow |
 | Summary strip (FY totals) | display/title-1 number | subheadline label below | MetricCard |
-| Edit/input (Financials sheet) | body labels + headline inputs | footnote hints | BottomSheet |
+| Edit/input (Financials sheet) | body labels + headline inputs | — | KeyboardSheet |
 | Planning (Plan screen) | headline allocation % | subheadline absolute amount | ListRow |
 
 ### How IA priority maps to type roles

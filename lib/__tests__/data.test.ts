@@ -322,7 +322,6 @@ describe('data.ts — cached fetcher specs', () => {
     { key: ['buy_band_snapshots_two'], revalidate: 300, tags: ['buy_band_snapshots'] },
     { key: ['buy_bands'], revalidate: 300, tags: ['buy_bands'] },
     { key: ['buy_tranches'], revalidate: 120, tags: ['buy_tranches'] },
-    { key: ['dividend_transactions'], revalidate: 300, tags: ['dividend_transactions'] },
     { key: ['dividend_transactions_all'], revalidate: 300, tags: ['dividend_transactions'] },
     { key: ['epf_transactions', 'wage_month'], revalidate: 3600, tags: ['epf_transactions'] },
     { key: ['fiscal_years', 'no_stored_carryover'], revalidate: 3600, tags: ['fiscal_years'] },

@@ -17,9 +17,9 @@ Consistent terms across the entire app. Never mix these with synonyms.
 
 | Term | Meaning | Never use |
 |------|---------|-----------|
-| **Allocation** | The planned amount for a stock (per FY or total) | Budget, limit |
-| **Allocated** | Amount actually invested so far | Spent, deployed |
-| **Remaining** | Allocation minus Allocated | Balance, left |
+| **Planned** | A row's amount for the year (its share of its sleeve) | Budget, limit |
+| **Invested** | Cost of what was bought and is still held (`currentCost`) | Spent, deployed |
+| **Left** | Planned − bought + sold. Stock Detail calls it "Remaining Allocation" | Balance |
 | **CMP** | Current Market Price | Price, LTP |
 | **Signal** | Deep / Buy / Hold / Trim — derived from CMP vs bands | Zone, status |
 | **Snowball Signal** | Add Aggressively / Add Slowly / Wait / Trim — derived from zone + 3 fundamental conditions | Conviction, score |
@@ -155,7 +155,7 @@ Open app
         ├── Scan: which stocks have remaining FY allocation?
         ├── Scan: overall FY deployed vs remaining
         └── Tap stock → Stock Detail
-              ├── See: is it in buy zone? (band bar + signal)
+              ├── See: is it in buy zone? (band bar)
               ├── See: how much FY allocation remains?
               └── If in buy zone → go to Buy Bands tab
                     └── Add tranche or buy on trading platform
@@ -203,12 +203,7 @@ computing one as `100 − other`.
 **Priority order:**
 1. FY selector
 2. Primary action row — operational actions only (`Refresh CMP`, `Regen Bands`); global valuation settings such as `Set 10Y Yield` belong under the settings icon, not in this row. `Set 10Y Yield` is typed and shown in % (`7.12`) and stored as the decimal; Save stays off until the stored value has been read. `Regen Financials` lives inside the Financials sheet (per-stock), not in this row.
-3. Per-stock rows (expanded view) — each card shows:
-   - Primary: Stock symbol + signal badge + CMP
-   - Key visual: Band bar with CMP position
-   - Secondary: Band ranges (Deep / Buy / Mid / Trim prices)
-   - Action: Tranches — Generate / Add / list
-4. Scenario toggle (Bear / Normal / Bull) — affects band calculations
+3. One row per stock, alphabetical (rows never move with price): symbol, a mini band bar with the CMP on it, the CMP, chevron. A row with nothing left is dimmed. Tapping opens Band Detail, where the band prices and Buy Levels are.
 
 **Regen Bands (all)** runs three stocks at a time, shows how many are done, and names the ones that failed (they keep their old bands). Switching year replaces the page (no extra Back step), with a spinner until the new year is read.
 
@@ -224,9 +219,9 @@ computing one as `100 − other`.
 **Purpose:** Drill-down on one stock — band position + allocation context.
 
 **Priority order:**
-1. Stock name + signal badge (header — always visible)
-2. Band bar with CMP pin + zone label — always visible, not collapsible
-3. CMP value + Refresh button (auto-fetches on load)
+1. Symbol (header, with Back)
+2. `Regen Bands` and `Refresh CMP`
+3. Band bar with CMP pin, then 52W low · Current price · 52W high — always visible. Prices change only on a tap
 4. **FY section** (this year's planning view):
    - FY Remaining (most important — drives next action)
    - FY Planned, Sold (only when something was sold), Bought
@@ -393,14 +388,13 @@ must be consistent — same label, same format, same precision.
 
 | Information | Allocation | Buy Bands | Stock Detail | Plan |
 |-------------|-----------|-----------|--------------|------|
-| Signal | dot | badge | badge | — |
 | FY Remaining | ✓ (per row) | — | ✓ (prominent) | — |
 | FY Invested | ✓ (per row) | — | — | — |
 | FY Planned / Sold / Bought | — | — | ✓ | — |
 | All-Time Invested | — | — | ✓ | — |
 | Band bar | — | ✓ | ✓ | — |
 | CMP | — | ✓ | ✓ | — |
-| Tranches | — | ✓ | ✓ | — |
+| Buy Levels | — | — | ✓ | — |
 | Allocation % | ✓ | — | — | ✓ |
 
 **Rule:** When the same number appears on two screens, it must use the same

@@ -255,7 +255,7 @@ export const getTransactionsBySymbol = cachedUserScoped(
 )
 
 /**
- * The Add-transaction picker's stock chips (root layout → BottomNav → AddTxnModal, and the /add shortcut page):
+ * The Add-transaction picker's stock chips (`loadAddOptions` → AddTxnModal):
  * every stock-priced symbol (`stockPlanRows`) ever given an allocation in any FY, and every symbol currently held,
  * planned or not, so it can be sold.
  */
@@ -461,22 +461,6 @@ export const getInvestabilityForSymbol = userScoped(
       .eq('symbol', symbol)
       .maybeSingle())
     return data ?? null
-  }
-)
-
-export const getDividendsForSymbol = cachedUserScoped(
-  { key: ['dividend_transactions'], tags: ['dividend_transactions'], revalidate: 300 },
-  [],
-  async (userId: string, symbol: string): Promise<DividendTransaction[]> => {
-    const data = must(await selectAll((from, to) => createSupabaseServiceClient()
-      .from('dividend_transactions')
-      .select('id, symbol, exchange, ex_date, per_share, shares, amount, created_at')
-      .eq('user_id', userId)
-      .eq('symbol', symbol)
-      .order('ex_date', { ascending: false })
-      .order('id')
-      .range(from, to)))
-    return data
   }
 )
 

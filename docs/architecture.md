@@ -46,7 +46,7 @@ Server pages fetch through `lib/data.ts`. Fetchers wrapped in `unstable_cache` p
 | `getBuyBands` | `buy_bands` | 5 min | band generate, `saveBandFinancials` (Financials sheet Save), CMP upsert, risk overlay save |
 | `getBuyTranches` | `buy_tranches` | 2 min | tranche generate, buy level actions |
 | `getTransactions`, `getGoldEtfTransactions`, `getTransactionsBySymbol` | `transactions` | 1 h | stock txn add/edit/delete/import. `getTransactions` leaves out the listed gold ETFs (`GOLD_ETF_SYMBOLS` in `lib/sleeves.ts`: GOLDCASE, GOLDBEES, #197) so Stocks, Dividends, the Equity pie and a FY's stock spend never count them; `getGoldEtfTransactions` reads only those, and `getFYGoldActivity` takes their buys and sells per symbol. `getTransactionsBySymbol` is unfiltered |
-| `getDividendsForSymbol`, `getAllDividends` | `dividend_transactions` | 5 min | dividend save |
+| `getAllDividends` | `dividend_transactions` | 5 min | dividend save |
 | `getLatestSnapshot(s)` | `buy_band_snapshots` | 5 min | snapshot save |
 | `getMFFunds` | `mf_funds` | 1 h | fund upsert |
 | `getMFTransactions` | `mf_transactions` | 1 h | txn add, edit, delete (`app/portfolio/actions.ts`) |
@@ -252,7 +252,6 @@ Stock and gold prices change **only when the Portfolio Prices button or a Bands 
 | `app/allocation/` | Allocation | Bottom nav tab 1 |
 | `app/bands/` | Buy Bands | Bottom nav tab 2 |
 | `app/portfolio/` | Portfolio | Bottom nav tab 3 |
-| `app/add/` | Add Transaction | FAB (bottom nav center) |
 | `app/transactions/` | Transactions | Bottom nav tab 4 |
 | `app/plan/` | Plan | Reached from Allocation's Plan figure. The Plan line opens the Plan sheet (`PlanSheet`), a row opens its row sheet; every pool, share and Add save goes through `savePlan` (`lib/plan-save.ts`) |
 | `app/dividends/` | Dividends | By Stock / Timeline view; accessed from the settings menu |
