@@ -75,6 +75,7 @@ describe('AllocationSection', () => {
     const html = renderToString(<AllocationSection section={s} />)
     expect(html.match(/Completed/g)).toHaveLength(1)
     expect(html).toContain('href="/stocks/AAA?fy=FY27"')
+    expect(html).not.toContain('num-u">%')
   })
   it('the header % are whole numbers, like the rows (a decimal fills the Left column and touches Invested)', () => {
     const [big] = allocationSections([{ key: 'A', name: 'A', href: '', budget: 8_431_000, remaining: 388_000, currentCost: 8_043_000 }], [])

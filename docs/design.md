@@ -248,7 +248,7 @@ Grid: minmax(0,1fr) 58px 78px 78px 1rem, gap-x-2. Padding: px-4, min height 52. 
 ### Allocation finished rows (`app/allocation/AllocationSection.tsx`)
 - **Completed line** (after a sleeve's open rows): one button, min 44px — `.label-section` "Completed", the names (`subheadline`, `--text-2`, whole names then `+N`; absent while open), the section caret.
 - **Finished row:** faded, `.list-row-compact`, name and Invested only. No word, icon, colour, %, bar or figure for an overshoot: there is nothing to act on.
-- **Finished sleeve header:** name and Invested in `--text-2`, "Completed" (`headline`, `--text-2`) under Left. Not faded.
+- **Finished sleeve header:** name (`title-1`) at the left; "Completed" (`subheadline`) and the invested amount (`headline` semibold) together beside the caret, all `--text-2`. No %, not faded.
 
 ### Tax screen (`app/tax/`)
 - Slab rate and Surcharge are two 44px rows at the top (label `body` `--text-2`, native select `headline` accent), 12px above and below. They drive every figure on the page, so they sit above all sections. Both are remembered per device in localStorage (`haku_tax_slab`, `haku_tax_surcharge`).

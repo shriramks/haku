@@ -21,7 +21,7 @@ function Caret({ open }: { open: boolean }) {
 /**
  * A sleeve's section: a header (the strip, one step down: its Left and Invested) that collapses its rows.
  * Open rows come first; finished ones fold into a Completed line under them. A sleeve with every row finished
- * reads Completed itself, greyed, and opens straight onto its rows.
+ * is greyed, reads Completed beside what is invested (no %), and opens straight onto its rows.
  * The header's % are whole numbers, like the rows': at 19px bold a one-decimal % ("3.88 L 4.6%") fills the Left column
  * and touches the Invested one.
  * The header pins under the page header and the strip while its rows scroll (`--alloc-pin` is their height).
@@ -34,7 +34,6 @@ export function AllocationSection({ section }: { section: AllocationSectionData 
   const openLines = section.lines.filter(l => !isDone(l))
   const doneLines = section.lines.filter(isDone)
   const allDone = openLines.length === 0
-  const headColor = allDone ? 'var(--text-2)' : 'var(--text-primary)'
   const showDone = allDone || doneState === 'open'
   return (
     <div>
@@ -43,24 +42,31 @@ export function AllocationSection({ section }: { section: AllocationSectionData 
         aria-expanded={open}
         className="block w-full text-left sticky z-[5] backdrop-blur-xl"
         style={{ top: 'var(--alloc-pin, 0px)', background: 'var(--bg-nav)', paddingTop: 16, paddingBottom: 2, minHeight: 44 }}>
-        <div className="grid px-4" style={{ gridTemplateColumns: ALLOCATION_COLS, alignItems: 'center' }}>
-          <span className="text-title-1 font-bold truncate" style={{ color: headColor }}>{SLEEVE_LABEL[section.sleeve]}</span>
-          {allDone ? (
-            <p className="text-center text-headline" style={{ color: 'var(--text-2)' }}>Completed</p>
-          ) : (
+        {allDone ? (
+          <div className="flex items-center gap-1 px-4">
+            <span className="flex-1 min-w-0 text-title-1 font-bold truncate" style={{ color: 'var(--text-2)' }}>{SLEEVE_LABEL[section.sleeve]}</span>
+            <p className="flex items-baseline gap-2 tabnum" style={{ color: 'var(--text-2)' }}>
+              <span className="text-subheadline">Completed</span>
+              <span className="text-headline font-semibold"><Num amount={section.invested} /></span>
+            </p>
+            <Caret open={open} />
+          </div>
+        ) : (
+          <div className="grid px-4" style={{ gridTemplateColumns: ALLOCATION_COLS, alignItems: 'center' }}>
+            <span className="text-title-1 font-bold truncate" style={{ color: 'var(--text-primary)' }}>{SLEEVE_LABEL[section.sleeve]}</span>
             <p className="text-center text-title-1 font-bold tabnum" style={{ color: 'var(--text-primary)' }}>
               <Num amount={section.remaining} />
               {section.budget > 0 && <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctLeft)} /></span>}
             </p>
-          )}
-          <div className="flex items-center justify-end gap-1">
-            <p className="text-right text-title-1 font-bold tabnum" style={{ color: headColor }}>
-              <Num amount={section.invested} />
-              {section.budget > 0 && <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctInvested)} /></span>}
-            </p>
-            <Caret open={open} />
+            <div className="flex items-center justify-end gap-1">
+              <p className="text-right text-title-1 font-bold tabnum" style={{ color: 'var(--text-primary)' }}>
+                <Num amount={section.invested} />
+                {section.budget > 0 && <span className="text-footnote ml-2 font-normal" style={{ color: 'var(--text-muted)' }}><Num pct={Math.round(section.pctInvested)} /></span>}
+              </p>
+              <Caret open={open} />
+            </div>
           </div>
-        </div>
+        )}
       </button>
       {open && (
         <>
