@@ -19,8 +19,6 @@ CREATE TABLE IF NOT EXISTS fiscal_years (
     start_date       DATE NOT NULL,
     end_date         DATE NOT NULL,
     total_budget_inr NUMERIC(14,2) NOT NULL DEFAULT 0,
-    unallocated_carryover_inr NUMERIC(14,2) DEFAULT 0,
-    deploy_capital_inr NUMERIC(14,2) DEFAULT 0,
     -- Sleeve split of the pool, in % (#180). The defaults make an FY "all Equity".
     equity_pct       NUMERIC(5,2) NOT NULL DEFAULT 100,
     debt_pct         NUMERIC(5,2) NOT NULL DEFAULT 0,
@@ -57,11 +55,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     exchange    TEXT NOT NULL DEFAULT 'NSE',
     trade_date  DATE NOT NULL,
     trade_type  TEXT NOT NULL CHECK (trade_type IN ('buy', 'sell')),
-    quantity    NUMERIC(12,4) NOT NULL,
-    price       NUMERIC(12,4) NOT NULL,
-    amount      NUMERIC(16,4) GENERATED ALWAYS AS (quantity * price) STORED,
-    fy_id       UUID REFERENCES fiscal_years(id) ON DELETE SET NULL,
-    advance_fy_id UUID REFERENCES fiscal_years(id) ON DELETE SET NULL,
+    quantity    NUMERIC(16,6) NOT NULL,
+    price       NUMERIC(14,4) NOT NULL,           -- in the instrument's own currency
+    fx_rate     NUMERIC(12,6) NOT NULL DEFAULT 1 CHECK (fx_rate > 0),   -- INR per unit of it on trade_date
+    amount      NUMERIC(18,4) GENERATED ALWAYS AS (quantity * price * fx_rate) STORED,   -- always INR
     notes       TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -204,7 +201,6 @@ CREATE POLICY "Users see own settings"
 CREATE INDEX IF NOT EXISTS idx_allocations_fy     ON stock_allocations(fy_id);
 CREATE INDEX IF NOT EXISTS idx_allocations_user   ON stock_allocations(user_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_user  ON transactions(user_id);
-CREATE INDEX IF NOT EXISTS idx_transactions_fy    ON transactions(fy_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_date  ON transactions(trade_date DESC);
 CREATE INDEX IF NOT EXISTS idx_buy_bands_user     ON buy_bands(user_id);
 CREATE INDEX IF NOT EXISTS idx_investability_user ON investability(user_id);

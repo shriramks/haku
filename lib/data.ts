@@ -60,12 +60,12 @@ function cachedUserScoped<A extends unknown[], R>(spec: CacheSpec, fallback: R, 
 
 /** The FY rows as stored. Their dates are all the row-activity getters need; everything else asks `getFiscalYears`. */
 const getPlanYears = cachedUserScoped(
-  { key: ['fiscal_years', 'no_stored_carryover'], tags: ['fiscal_years'], revalidate: 3600 },
+  { key: ['fiscal_years', 'no_stored_carryover', 'no_deploy_capital'], tags: ['fiscal_years'], revalidate: 3600 },
   [],
   async (userId: string): Promise<Omit<FiscalYear, 'carryover_inr'>[]> => {
     const data = must(await createSupabaseServiceClient()
       .from('fiscal_years')
-      .select('id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct')
+      .select('id, label, start_date, end_date, total_budget_inr, equity_pct, debt_pct, gold_pct')
       .eq('user_id', userId)
       .order('start_date', { ascending: true }))
     // numeric(5,2) can arrive as a string; the sleeve %s are numbers everywhere downstream

@@ -9,7 +9,6 @@ export interface FiscalYear {
   total_budget_inr: number
   /** What the previous FY left unspent (0 if over-invested, never negative). Computed from transactions, never stored (`withCarryover`). */
   carryover_inr: number
-  deploy_capital_inr: number | null
   /** Sleeve split of the pool, in % (#180). An FY with no split set is all Equity (100 / 0 / 0). */
   equity_pct: number
   debt_pct: number
@@ -131,7 +130,6 @@ export interface BuyTranche {
   qty: number
   price: number
   sort_order: number
-  fy_id?: string | null
   created_at?: string
 }
 

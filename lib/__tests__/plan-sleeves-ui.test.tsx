@@ -10,7 +10,7 @@ import type { FiscalYear, StockAllocation } from '../types'
 
 const FY: FiscalYear = {
   id: 'fy', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
-  total_budget_inr: 1_800_000, carryover_inr: 200_000, deploy_capital_inr: null,
+  total_budget_inr: 1_800_000, carryover_inr: 200_000, 
   equity_pct: 75, debt_pct: 25, gold_pct: 0,
 }
 const noop = () => {}

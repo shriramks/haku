@@ -111,8 +111,7 @@ Nothing is carried per holding.
 - Deployed = every stock and gold ETF buy less sell (in the plan or not, so selling an unplanned holding counts
   here), PPF deposits, and mutual fund and SGB buys less sells. Physical gold is left out.
 - **Computed, never stored** (`withCarryover` in `lib/sleeves.ts`, applied by `getFiscalYears` in `lib/data.ts`):
-  correcting an earlier year's transaction moves later totals. The old `fiscal_years.unallocated_carryover_inr`
-  column is not read.
+  correcting an earlier year's transaction moves later totals.
 - Applies only once the previous FY has ended. The first FY has none.
 - Never negative. Investing over the pool is fine and carries nothing; it is not taken off any later year. "Over" is
   judged on the year's whole pool, not row by row.

@@ -535,7 +535,7 @@ export async function deletePlan(fyId: string): Promise<{ error: string | null }
   return { error: null }
 }
 
-const FY_COLUMNS = 'id, label, start_date, end_date, total_budget_inr, deploy_capital_inr, equity_pct, debt_pct, gold_pct'
+const FY_COLUMNS = 'id, label, start_date, end_date, total_budget_inr, equity_pct, debt_pct, gold_pct'
 
 /** Writes another FY's rows and sleeve split into `toFy`, which keeps its budget: one `save_plan` transaction. */
 async function copyPlanRows(userId: string, fromFyId: string, toFy: { id: string; total_budget_inr: number }): Promise<string | null> {

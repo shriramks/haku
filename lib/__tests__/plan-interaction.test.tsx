@@ -29,7 +29,7 @@ import PlanClient from '../../app/plan/PlanClient'
 
 const FY: FiscalYear = {
   id: '11111111-1111-4111-8111-111111111111', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
-  total_budget_inr: 1_000_000, carryover_inr: 0, deploy_capital_inr: null,
+  total_budget_inr: 1_000_000, carryover_inr: 0, 
   equity_pct: 70, debt_pct: 30, gold_pct: 0,
 }
 const row = (id: string, symbol: string, pct: number, kind: StockAllocation['kind'] = 'stock', exchange = 'NSE'): StockAllocation =>
