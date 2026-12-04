@@ -182,6 +182,12 @@ body {
   padding-bottom: 16px;
   min-height: 56px;
 }
+/* A finished Allocation row: one line, nothing under Left, no bar — the 44px tap floor. */
+.list-row-compact {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  min-height: 44px;
+}
 /* Dense variant for multi-line holding rows (Portfolio HoldingRow): 12px vertical padding. */
 .list-row-dense {
   padding-top: 12px;

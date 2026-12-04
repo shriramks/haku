@@ -17,6 +17,8 @@ export function RowSymbol({ symbol, semibold, className }: { symbol: string; /**
 
 type RowShellBase = {
   dim?: boolean
+  /** A finished Allocation row: faded and compact. */
+  compact?: boolean
   accessory?: ReactNode
   children: ReactNode
 }
@@ -24,18 +26,18 @@ type RowShellProps = RowShellBase & ({ href: string; onClick?: never } | { href?
 
 // Shared interactive shell for stock-overview list rows. Owns exactly the
 // things that drift when the type scale changes — the tap wrapper,
-// the shared .list-row padding, and dim/accessory handling — and nothing
+// the shared .list-row padding, and dim/compact/accessory handling — and nothing
 // about each screen's internal column layout, which stays legitimately
 // different (Plan: flex stack; Allocation: 3-col grid; Bands: flex + bar).
-export function RowShell({ href, onClick, dim, accessory, children }: RowShellProps) {
+export function RowShell({ href, onClick, dim, compact, accessory, children }: RowShellProps) {
   const inner = (
     <>
-      <div className="px-4 list-row">{children}</div>
+      <div className={`px-4 ${compact ? 'list-row-compact' : 'list-row'}`}>{children}</div>
       {accessory}
     </>
   )
   const className = 'block w-full text-left tap-row'
-  const style = { opacity: dim ? 0.35 : 1 }
+  const style = { opacity: compact ? 0.45 : dim ? 0.35 : 1 }
 
   return href != null
     ? <Link href={href} className={className} style={style}>{inner}</Link>

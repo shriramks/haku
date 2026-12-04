@@ -35,30 +35,50 @@ describe('AllocationRowView', () => {
     const html = renderToString(<AllocationRowView line={stockLine(row('ITC', 100, 10), 'FY27')} />)
     expect(html).not.toContain('<svg')
   })
-  it('a finished row reads Complete and is dimmed', () => {
+  it('a finished row is faded and compact: no word, no %, no bar', () => {
     const html = renderToString(<AllocationRowView line={stockLine(row('ITC', 375_000, 375_000), 'FY27')} />)
-    expect(html).toContain('Complete')
-    expect(html).toContain('opacity:0.35')
+    expect(html).toContain('opacity:0.45')
+    expect(html).toContain('list-row-compact')
+    expect(html).not.toContain('Complete')
+    expect(html).not.toContain('num-u">%')
+    expect(html).not.toContain('rounded-full')
   })
-  it('an over-spent row is also Complete (nothing left)', () => {
-    expect(renderToString(<AllocationRowView line={stockLine(row('ITC', 100, 130), 'FY27')} />)).toContain('Complete')
+  it('an over-spent row looks the same as a finished one: no figure for the overshoot', () => {
+    const html = renderToString(<AllocationRowView line={stockLine(row('ITC', 100, 130), 'FY27')} />)
+    expect(html).toContain('opacity:0.45')
+    expect(html).not.toContain('−')
   })
 })
 
 describe('AllocationSection', () => {
   const [equity] = allocationSections([stockLine(row('NIFTYBEES', 600_000, 240_000), 'FY27'), stockLine(row('ITC', 375_000, 150_000), 'FY27')], [])
-  const render = () => renderToString(<AllocationSection section={equity}><i>ROWS</i></AllocationSection>)
+  const render = () => renderToString(<AllocationSection section={equity} />)
 
   it('shows the sleeve name and its own Left and Invested, then its rows (open by default)', () => {
     const html = render()
     expect(html).toContain('Equity')
     expect(html).toContain('5.85<span class="num-u">L</span>')   // left: 975 000 - 390 000 = 585 000
     expect(html).toContain('3.9<span class="num-u">L</span>')    // invested 390 000
-    expect(html).toContain('ROWS')
+    expect(html).toContain('NIFTYBEES')
+  })
+  it('lists open rows first and folds finished ones under Completed with their names', () => {
+    const [s] = allocationSections([stockLine(row('AAA', 100, 100), 'FY27'), stockLine(row('BBB', 100, 150), 'FY27'), stockLine(row('ZZZ', 100, 40), 'FY27')], [])
+    const html = renderToString(<AllocationSection section={s} />)
+    expect(html).toContain('href="/stocks/ZZZ?fy=FY27"')
+    expect(html).toContain('Completed')
+    expect(html).toContain('AAA, BBB')
+    expect(html).not.toContain('href="/stocks/AAA?fy=FY27"')
+    expect(html.indexOf('ZZZ')).toBeLessThan(html.indexOf('Completed'))
+  })
+  it('a sleeve with every row finished reads Completed and opens straight onto its rows', () => {
+    const [s] = allocationSections([stockLine(row('AAA', 100, 100), 'FY27')], [])
+    const html = renderToString(<AllocationSection section={s} />)
+    expect(html.match(/Completed/g)).toHaveLength(1)
+    expect(html).toContain('href="/stocks/AAA?fy=FY27"')
   })
   it('the header % are whole numbers, like the rows (a decimal fills the Left column and touches Invested)', () => {
     const [big] = allocationSections([{ key: 'A', name: 'A', href: '', budget: 8_431_000, remaining: 388_000, currentCost: 8_043_000 }], [])
-    const html = renderToString(<AllocationSection section={big}><i>ROWS</i></AllocationSection>)
+    const html = renderToString(<AllocationSection section={big} />)
     expect(big.pctLeft).toBeCloseTo(4.6, 1)
     expect(html).toContain('5<span class="num-u">%</span>')     // 4.6 -> 5
     expect(html).toContain('95<span class="num-u">%</span>')    // 95.4 -> 95
@@ -72,9 +92,9 @@ describe('AllocationSection', () => {
   })
   it('Debt and Gold start closed: their rows are not rendered', () => {
     const [debt] = allocationSections([], [{ key: 'PPF', name: 'PPF', href: '', budget: 100, remaining: 100, currentCost: 0 }])
-    const html = renderToString(<AllocationSection section={debt}><i>ROWS</i></AllocationSection>)
+    const html = renderToString(<AllocationSection section={debt} />)
     expect(html).toContain('Debt')
-    expect(html).not.toContain('ROWS')
+    expect(html).not.toContain('PPF')
     expect(html).not.toContain('rotate-90')
   })
   it('pins under the page header and the strip', () => {

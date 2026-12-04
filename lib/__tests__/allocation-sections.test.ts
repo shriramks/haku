@@ -23,11 +23,14 @@ describe('totalsOf', () => {
   it('is all zeros with no rows', () => {
     expect(totalsOf([])).toEqual({ budget: 0, invested: 0, remaining: 0, pctInvested: 0, pctLeft: 0 })
   })
-  it('floors the Left % at 0 when over-invested but keeps the signed amount', () => {
-    const t = totalsOf([{ key: 'A', name: 'A', href: '', budget: 100, remaining: -30, currentCost: 130 }])
-    expect(t.remaining).toBe(-30)
-    expect(t.pctLeft).toBe(0)
-    expect(t.pctInvested).toBe(130)
+  it('an over-invested row adds nothing to Left: it never lowers what the open rows can take', () => {
+    const t = totalsOf([
+      { key: 'A', name: 'A', href: '', budget: 100, remaining: -30, currentCost: 130 },
+      { key: 'B', name: 'B', href: '', budget: 100, remaining: 20, currentCost: 80 },
+    ])
+    expect(t.remaining).toBe(20)
+    expect(t.pctLeft).toBe(10)
+    expect(t.pctInvested).toBe(105)
   })
   it('does not force Invested % and Left % to add to 100 (a sale raises Left without lowering the cost still held)', () => {
     // sale money has filled the row back up while this FY's buys still cost 40

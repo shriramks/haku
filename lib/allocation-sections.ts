@@ -4,7 +4,8 @@ import type { FiscalYear, StockAllocation, StockRow } from './types'
 
 // The Allocation screen's tree (#180): the strip (whole plan) -> one section per sleeve -> rows.
 // Every level is the same three numbers — Plan (budget), Left, Invested — summed over its rows, so the
-// strip is always the sum of its sections and a section the sum of its rows.
+// strip is always the sum of its sections and a section the sum of its rows. Left is what the open rows
+// can still take: a row with nothing left adds 0, never a negative, so Left is the figures on screen added up.
 
 /** One row of the Allocation list, whatever it is (a stock, PPF). Only what the screen reads. */
 export interface AllocationLine {
@@ -26,11 +27,11 @@ export interface Totals {
   budget: number
   /** Sum of `currentCost`. */
   invested: number
-  /** Sum of the rows' `remaining`; can be negative (the screen shows it floored at 0). */
+  /** Sum of the open rows' `remaining`; never negative. */
   remaining: number
   /** invested / budget, in %, 0 with no budget. */
   pctInvested: number
-  /** max(0, remaining) / budget, in %, 0 with no budget. Not 100 − pctInvested (see the Investment Math). */
+  /** remaining / budget, in %, 0 with no budget. Not 100 − pctInvested (see the Investment Math). */
   pctLeft: number
 }
 
@@ -39,16 +40,21 @@ export interface AllocationSectionData extends Totals {
   lines: AllocationLine[]
 }
 
+/** A row with nothing left to take, exactly used up or over. */
+export function isDone(line: Pick<AllocationLine, 'remaining'>): boolean {
+  return line.remaining <= 0
+}
+
 export function totalsOf(lines: AllocationLine[]): Totals {
   const budget = lines.reduce((s, l) => s + l.budget, 0)
   const invested = lines.reduce((s, l) => s + l.currentCost, 0)
-  const remaining = lines.reduce((s, l) => s + l.remaining, 0)
+  const remaining = lines.reduce((s, l) => s + (isDone(l) ? 0 : l.remaining), 0)
   return {
     budget,
     invested,
     remaining,
     pctInvested: budget > 0 ? (invested / budget) * 100 : 0,
-    pctLeft: budget > 0 ? (Math.max(0, remaining) / budget) * 100 : 0,
+    pctLeft: budget > 0 ? (remaining / budget) * 100 : 0,
   }
 }
 

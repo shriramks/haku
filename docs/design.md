@@ -130,7 +130,7 @@ signal.deep  → color.deep
   signal colours (positive/negative/warning).
 - `color.deep` and `color.positive` are intentionally different. Deep value is a stronger buy
   signal than buy — it deserves a visually distinct colour.
-- **Dimming (reduced opacity)**: allocation-done state only — never use opacity to indicate
+- **Dimming (reduced opacity)**: allocation-done state only (Buy Bands rows 0.35; Allocation finished rows 0.45) — never use opacity to indicate
   buy/hold/trim signal.
 - **No raw hex or rgba() in JSX component code.** Use token classes (`text-accent`,
   `bg-positive`) or `var(--token)` CSS variables only. Raw values belong only in
@@ -157,7 +157,7 @@ signal.deep  → color.deep
 - **Card internal padding is always 16px (p-4).**
 - **Every tappable list row uses the `.list-row` class (`globals.css`): 16px top/bottom padding, 56px minimum height.**
   Stock rows (Plan/Allocation/Bands via `RowShell`), Portfolio section headers and Report links all
-  use it — never hand-code row padding. 44px (Apple HIG) is the hard floor for any tap target; 56px is our row choice.
+  use it — never hand-code row padding. The one exception is a finished Allocation row (`.list-row-compact`: 12px, 44px minimum): it has one line and no bar. 44px (Apple HIG) is the hard floor for any tap target; 56px is our row choice.
 - **Gap between two blocks = bottom padding of the first + top padding of the next.** Never add a one-off margin on top.
   Example (Portfolio): the summary block is 12 top / 20 bottom with 14px between its three metric rows (label `subheadline` over
   `title-1` number, 4px apart); first section row has 16 top → 36px text-to-text. EPF row 16 bottom + Reports label 16 top → 32px.
@@ -244,6 +244,11 @@ Grid: minmax(0,1fr) 58px 78px 78px 1rem, gap-x-2. Padding: px-4, min height 52. 
 ```
 - All four columns are `headline` (15px) — matches the primary-row size used everywhere else (Allocation, Bands). Bold/semibold weight and colour (not size) distinguish it from the HoldingRows it heads.
 - The % column is 78px: sized for the old 17px headline overflowing at +48.2 % (now 15px, so this has more headroom than strictly needed, but still holds an XIRR above 100 %).
+
+### Allocation finished rows (`app/allocation/AllocationSection.tsx`)
+- **Completed line** (after a sleeve's open rows): one button, min 44px — `.label-section` "Completed", the names (`subheadline`, `--text-2`, whole names then `+N`; absent while open), the section caret.
+- **Finished row:** faded, `.list-row-compact`, name and Invested only. No word, icon, colour, %, bar or figure for an overshoot: there is nothing to act on.
+- **Finished sleeve header:** name and Invested in `--text-2`, "Completed" (`headline`, `--text-2`) under Left. Not faded.
 
 ### Tax screen (`app/tax/`)
 - Slab rate and Surcharge are two 44px rows at the top (label `body` `--text-2`, native select `headline` accent), 12px above and below. They drive every figure on the page, so they sit above all sections. Both are remembered per device in localStorage (`haku_tax_slab`, `haku_tax_surcharge`).
@@ -394,7 +399,7 @@ Handle: 4×36px rounded-full --bg-tertiary, centered, mt-2 mb-4
 
 - Sheet slide-up: 320ms, `cubic-bezier(0.32, 0.72, 0, 1)` — already in globals.css
 - Tap feedback: `--tap-active` background on active — already in globals.css
-- No other animations. Financial data does not benefit from decorative motion. The one exception is the section caret (Portfolio, Plan and Allocation headers), which rotates 90° over 150ms — the caret only, never the content's height.
+- No other animations. Financial data does not benefit from decorative motion. The one exception is the section caret (Portfolio, Plan and Allocation headers, and Allocation's Completed line), which rotates 90° over 150ms — the caret only, never the content's height.
 
 ---
 

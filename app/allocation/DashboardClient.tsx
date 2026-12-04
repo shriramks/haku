@@ -12,7 +12,7 @@ import UserMenu from '@/components/UserMenu'
 import FYPicker from '@/components/FYPicker'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { ProgressBar } from '@/components/ProgressBar'
-import { AllocationSection, AllocationRowView, ALLOCATION_COLS } from './AllocationSection'
+import { AllocationSection, ALLOCATION_COLS } from './AllocationSection'
 
 interface Props {
   fiscalYears: FiscalYear[]
@@ -137,7 +137,7 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
               </div>
               <div className="flex flex-col gap-0.5 items-center">
                 <p className="label-field">Left</p>
-                <p className="text-title-1 font-bold tabnum"><Num amount={Math.max(0, totalRemaining)} /></p>
+                <p className="text-title-1 font-bold tabnum"><Num amount={totalRemaining} /></p>
               </div>
               <div className="flex flex-col gap-0.5 items-end">
                 <p className="label-field">Invested</p>
@@ -170,7 +170,7 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
             <div className="flex flex-col gap-0.5 items-center">
               <p className="label-field">Left</p>
               <p className="text-title-1 font-bold tabnum" style={{ marginTop: 2 }}>
-                <Num amount={Math.max(0, totalRemaining)} />
+                <Num amount={totalRemaining} />
               </p>
               <p className="text-footnote tabnum" style={{ color: 'var(--text-muted)', marginTop: 1 }}>
                 <Num pct={pctLeft} />
@@ -212,11 +212,7 @@ export default function DashboardClient({ fiscalYears, fy: selectedFY, allocatio
             <span className="label-field text-center">Left</span>
             <span className="label-field text-right">Invested</span>
           </div>
-          {sections.map(section => (
-            <AllocationSection key={section.sleeve} section={section}>
-              {section.lines.map(line => <AllocationRowView key={line.key} line={line} />)}
-            </AllocationSection>
-          ))}
+          {sections.map(section => <AllocationSection key={section.sleeve} section={section} />)}
 
           <div style={{ height: 'calc(env(safe-area-inset-bottom,0px) + 88px)' }} />
         </div>
