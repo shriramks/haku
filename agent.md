@@ -51,7 +51,7 @@ Stocks have buy bands, tranches, and an investability scorecard. MFs are portfol
 ## Data / caching
 
 - Every write to a cached table must revalidate its tag, or `unstable_cache` serves stale data. The tag-per-fetcher table and the write paths are in `docs/architecture.md` "Data Caching & Writes". Prefer a server action that writes and revalidates together; a browser write is only OK when immediately followed by the matching revalidate action. `stock_allocations` is uncached; it is written only by server actions.
-- Stock transaction writes use `addStockTransaction` / `updateStockTransaction` / `deleteStockTransaction` / `importStockTransactions`; a trade's FY is its `trade_date` (`transactions.fy_id` is not read or written).
+- Stock transaction writes use `addStockTransaction` / `updateStockTransaction` / `deleteStockTransaction` / `importStockTransactions`; a trade's FY is its `trade_date` (no year is stored on a trade).
 - `stock_prices` (`getStockPrices`) is deliberately uncached and written only by `POST /api/portfolio/prices/refresh`; display prices go through `resolveCmp` (`lib/stock-prices.ts`), never `buy_bands.cmp` directly.
 - DB queries: always select specific columns and add WHERE filters server-side — never fetch full table rows and filter client-side.
 
@@ -92,6 +92,7 @@ Stocks have buy bands, tranches, and an investability scorecard. MFs are portfol
 - **Git email:** always run `git config user.email "12730252+shriramks@users.noreply.github.com"` before committing.
 - **Never override ignore rules.** No `git add -f`, never stage ignored files.
 - **This repo is public — check every change for PII or sensitive data before committing.** Look at the staged diff, including screenshots, mocks, test fixtures, seed or sample data, docs examples and comments, for: secrets and keys, emails or personal identifiers, user or project IDs, real holdings, balances or transaction data, and anything that identifies the owner. Use illustrative values in examples and fixtures. If something sensitive is found, stop and raise it before committing; a commit is permanent once pushed.
+- **The images in `docs/screenshots/` are not the user's real data** (confirmed by the user, repeatedly). Their amounts are illustrative: do not raise them as sensitive again. A new or replaced screenshot is checked like any other file.
 - **PWA status bar: keep `statusBarStyle: 'default'` in `app/layout.tsx`.** Never `black-translucent` + `viewportFit: 'cover'` — iOS draws a system blur over the top of the page and no CSS fixes it. `themeColor` must match `--bg-primary`. Detail: `docs/design.md` "PWA status bar".
 - **`npm run dev` is risky on this 8 GB machine.** Confirm it is actually killed before ending a session (`lsof -ti:3000`, not just closing the tab); never leave it running long-lived. Evidence and the `turbopack.root` pin: `docs/architecture.md` "Local Development".
 
