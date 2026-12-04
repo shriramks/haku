@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { importStockTransactions } from '@/app/actions'
 import { formatINRFine } from '@/lib/formatter'
 import { Num } from '@/components/Num'
+import { DetailRow } from '@/components/detail-rows'
 import { parseCsv, type ParsedRow } from '@/lib/csv-parser'
 
 export default function ImportPage() {
@@ -84,7 +85,7 @@ export default function ImportPage() {
           </div>
         </div>
 
-        <div className="px-4 pt-4 pb-28 space-y-4">
+        <div className="pt-2 pb-28 space-y-4">
 
           {/* File picker */}
           <div>
@@ -97,73 +98,49 @@ export default function ImportPage() {
             />
             <button
               onClick={() => fileRef.current?.click()}
-              className="w-full py-4 rounded-2xl font-medium text-body border-2 border-dashed"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-2)', background: 'var(--bg-secondary)' }}>
-              {fileName ? `📄 ${fileName}` : '+ Choose CSV file'}
+              className="w-full flex items-center justify-between gap-3 px-4 text-left tap-row"
+              style={{ minHeight: 56 }}>
+              <span className="text-headline font-semibold text-accent flex-shrink-0">Choose CSV file</span>
+              <span className="text-body truncate" style={{ color: 'var(--text-2)' }}>{fileName}</span>
             </button>
           </div>
 
           {/* Parsed summary */}
           {rows.length > 0 && (
-            <div className="rounded-2xl p-4 space-y-1"
-                 style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-faint)' }}>
-              <p className="text-body font-semibold">{rows.length} rows parsed</p>
-              <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>
-                {validRows.length} valid &nbsp;·&nbsp; {invalidRows.length} with errors
-              </p>
-              {validRows.filter(r => r.trade_type === 'buy').length > 0 && (
-                <p className="text-subheadline text-positive">
-                  {validRows.filter(r => r.trade_type === 'buy').length} buys
-                </p>
-              )}
-              {sellRows.length > 0 && (
-                <p className="text-subheadline text-warning">
-                  {sellRows.length} sells · {formatINRFine(sellTotal)} total proceeds
-                </p>
-              )}
+            <div>
+              <DetailRow label="Rows" value={String(rows.length)} />
+              <DetailRow label="Buys" value={String(validRows.length - sellRows.length)} />
+              <DetailRow label="Sells" value={String(sellRows.length)} />
+              {sellRows.length > 0 && <DetailRow label="Sell proceeds" value={formatINRFine(sellTotal)} />}
             </div>
           )}
 
           {/* Error rows */}
           {invalidRows.length > 0 && (
-            <div className="rounded-2xl overflow-hidden"
-                 style={{ border: '1px solid color-mix(in srgb, var(--c-negative) 20%, transparent)' }}>
-              <div className="px-4 py-2.5" style={{ background: 'color-mix(in srgb, var(--c-negative) 6%, transparent)' }}>
-                <p className="text-subheadline font-semibold text-negative">
-                  {invalidRows.length} row{invalidRows.length > 1 ? 's' : ''} skipped (will not be imported)
+            <div>
+              <p className="label-section px-4 pb-1">Rejected {invalidRows.length}</p>
+              {invalidRows.slice(0, 10).map((r, i) => (
+                <div key={i} className="flex items-center justify-between gap-3 px-4" style={{ minHeight: 44 }}>
+                  <span className="text-body font-semibold">{r.symbol || '(empty)'}</span>
+                  <span className="text-subheadline text-negative text-right">{r.error}</span>
+                </div>
+              ))}
+              {invalidRows.length > 10 && (
+                <p className="px-4 py-2 text-subheadline" style={{ color: 'var(--text-2)' }}>
+                  …and {invalidRows.length - 10} more
                 </p>
-              </div>
-              <div>
-                {invalidRows.slice(0, 10).map((r, i) => (
-                  <div key={i} className="px-4 py-2" style={{ background: 'var(--bg-secondary)' }}>
-                    <p className="text-subheadline font-medium">{r.symbol || '(empty)'}</p>
-                    <p className="text-subheadline text-negative">{r.error}</p>
-                  </div>
-                ))}
-                {invalidRows.length > 10 && (
-                  <div className="px-4 py-2" style={{ background: 'var(--bg-secondary)' }}>
-                    <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>
-                      …and {invalidRows.length - 10} more
-                    </p>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           )}
 
           {/* Preview table */}
           {validRows.length > 0 && (
-            <div className="rounded-2xl overflow-hidden"
-                 style={{ border: '1px solid var(--border-faint)' }}>
-              <div className="px-4 py-2.5" style={{ background: 'var(--bg-secondary)' }}>
-                <p className="text-subheadline font-semibold" style={{ color: 'var(--text-muted)' }}>
-                  PREVIEW ({validRows.length} rows)
-                </p>
-              </div>
-              <div className="overflow-x-auto">
+            <div>
+              <p className="label-section px-4 pb-1">Preview {validRows.length}</p>
+              <div className="overflow-x-auto px-1">
                 <table className="w-full text-subheadline" style={{ borderCollapse: 'collapse' }}>
                   <thead>
-                    <tr style={{ background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
+                    <tr style={{ color: 'var(--text-2)' }}>
                       {['Symbol', 'Date', 'Type', 'Qty', 'Price', 'Amount'].map(h => (
                         <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>
                       ))}
@@ -171,7 +148,7 @@ export default function ImportPage() {
                   </thead>
                   <tbody>
                     {validRows.slice(0, 20).map((r, i) => (
-                      <tr key={i} style={{ background: 'var(--bg-secondary)' }}>
+                      <tr key={i}>
                         <td className="px-3 py-2 font-semibold">{r.symbol}</td>
                         <td className="px-3 py-2" style={{ color: 'var(--text-2)' }}>{r.trade_date}</td>
                         <td className={`px-3 py-2 font-medium ${r.trade_type === 'buy' ? 'text-positive' : 'text-negative'}`}>
@@ -183,8 +160,8 @@ export default function ImportPage() {
                       </tr>
                     ))}
                     {validRows.length > 20 && (
-                      <tr style={{ background: 'var(--bg-secondary)' }}>
-                        <td colSpan={6} className="px-3 py-2" style={{ color: 'var(--text-muted)' }}>
+                      <tr>
+                        <td colSpan={6} className="px-3 py-2" style={{ color: 'var(--text-2)' }}>
                           …and {validRows.length - 20} more rows
                         </td>
                       </tr>
@@ -200,9 +177,8 @@ export default function ImportPage() {
           )}
 
           {result && (
-            <div className="rounded-2xl px-4 py-3 text-center"
-                 style={{ background: 'color-mix(in srgb, var(--c-positive) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--c-positive) 25%, transparent)' }}>
-              <p className="font-semibold text-positive">
+            <div className="px-4 text-center">
+              <p className="text-body font-semibold text-positive">
                 ✓ {result.imported} imported{result.skipped > 0 && ` · ${result.skipped} already there`}
               </p>
               <Link href="/transactions" className="flex items-center justify-center text-body font-semibold text-accent" style={{ minHeight: 44 }}>
@@ -213,12 +189,14 @@ export default function ImportPage() {
 
           {/* Import button */}
           {validRows.length > 0 && (
+            <div className="px-4">
             <button
               onClick={handleImport}
               disabled={importing}
               className="w-full py-4 rounded-2xl font-bold text-headline text-white transition-all active:scale-[0.98] disabled:opacity-40 bg-accent">
               {importing ? 'Importing…' : `Import ${validRows.length} transaction${validRows.length !== 1 ? 's' : ''}`}
             </button>
+            </div>
           )}
 
         </div>

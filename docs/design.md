@@ -403,7 +403,7 @@ Handle: 4×36px rounded-full --bg-tertiary, centered, mt-2 mb-4
   Size: 20px in list rows, 24px in navigation, 28px in empty states.
 - **Charts/visualisations**: BandBar, allocation bars — follow colour tokens but sizing is
   contextual.
-- **Loading states**: Skeleton screens preferred over spinners for content areas.
+- **Loading states**: a screen being read shows its real title and Back with one spinner (`components/ScreenLoading.tsx`, used by every `loading.tsx`). No skeletons of the content: they fall out of step with the screen.
 
 ---
 

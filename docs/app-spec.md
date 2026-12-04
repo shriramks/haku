@@ -419,7 +419,7 @@ label word (see Vocabulary above) and the same format (e.g. ₹3.8L not ₹3,80,
 
 | Screen | Empty state | Loading |
 |--------|-------------|---------|
-| Allocation | "No stocks in plan — add one in Plan" | Skeleton rows |
-| Buy Bands | "No bands yet" | Skeleton rows |
+| Allocation | "No stocks in plan — add one in Plan" | Title + spinner |
+| Buy Bands | "No bands yet" | Title + spinner |
 | Stock Detail | Shows header + "No bands yet" + Edit Financials button | Inline |
-| Transactions | "No transactions yet" | Skeleton rows |
+| Transactions | "No transactions yet" | Title + spinner |

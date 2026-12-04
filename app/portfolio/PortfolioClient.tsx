@@ -3,7 +3,6 @@
 import { pieLabelPlacement } from '@/lib/pie-label'
 import React, { useState, useMemo, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { fyLabel, monthYear, formatDate } from '@/lib/formatter'
 import { TxnRow, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
 import { Num } from '@/components/Num'
@@ -129,33 +128,30 @@ export default function PortfolioClient({
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)' }}>
       {/* Header */}
-      <div className="sticky top-0 z-10 backdrop-blur-xl flex items-center px-2"
-           style={{ background: 'var(--bg-nav)', paddingTop: 'max(env(safe-area-inset-top,0px), 14px)', paddingBottom: 12 }}>
-        <Link href="/allocation"
-              className="flex items-center justify-center min-w-[44px] min-h-[44px]"
-              style={{ color: 'var(--accent)' }}>
-          <svg width="11" height="19" viewBox="0 0 11 19" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 1.5L1.5 9.5L9 17.5" />
-          </svg>
-        </Link>
-        <h1 className="text-display font-bold flex-1 pl-1">Portfolio</h1>
-        <button onClick={handleRefresh} disabled={refreshing}
-                aria-label={pricesButton === 'stale' ? 'Refresh prices — saved prices are out of date'
-                  : pricesButton === 'retry' ? 'Retry — some prices did not update' : undefined}
-                className="flex items-center gap-1.5 text-accent text-body rounded-lg px-2.5 min-h-[44px] disabled:opacity-40 mr-1.5"
-                style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
-          <span className="relative inline-flex">
-            {pricesButton === 'updated'
-              ? <CheckIcon className="w-4 h-4" />
-              : <RefreshIcon className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />}
-            {(pricesButton === 'stale' || pricesButton === 'retry') && (
-              <span className="absolute rounded-full"
-                    style={{ top: -3, right: -4, width: 8, height: 8, background: 'var(--c-warning)', border: '1.5px solid var(--bg-secondary)' }} />
-            )}
-          </span>
-          {pricesLabel}
-        </button>
-        <UserMenu />
+      <div className="sticky top-0 z-10 backdrop-blur-xl px-4 pb-3"
+           style={{ background: 'var(--bg-nav)', paddingTop: 'max(env(safe-area-inset-top,0px), 16px)' }}>
+        <div className="flex items-center justify-between pt-1">
+          <h1 className="text-display font-bold">Portfolio</h1>
+          <div className="flex items-center gap-2">
+            <button onClick={handleRefresh} disabled={refreshing}
+                    aria-label={pricesButton === 'stale' ? 'Refresh prices — saved prices are out of date'
+                      : pricesButton === 'retry' ? 'Retry — some prices did not update' : undefined}
+                    className="flex items-center gap-1.5 text-accent text-body rounded-lg px-2.5 min-h-[44px] disabled:opacity-40"
+                    style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+              <span className="relative inline-flex">
+                {pricesButton === 'updated'
+                  ? <CheckIcon className="w-4 h-4" />
+                  : <RefreshIcon className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />}
+                {(pricesButton === 'stale' || pricesButton === 'retry') && (
+                  <span className="absolute rounded-full"
+                        style={{ top: -3, right: -4, width: 8, height: 8, background: 'var(--c-warning)', border: '1.5px solid var(--bg-secondary)' }} />
+                )}
+              </span>
+              {pricesLabel}
+            </button>
+            <UserMenu />
+          </div>
+        </div>
       </div>
 
       {/* Summary: 3-col grid — no justify-between stretch */}
