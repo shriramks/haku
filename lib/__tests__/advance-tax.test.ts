@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   advanceTaxMilestones, computeInstalments, shouldSuppressInstalments, buildLiabilityAsOf,
-  buildLedger, summariseInstalments,
+  buildSchedule,
 } from '../advance-tax'
 import type { FiscalYear, Transaction, DividendTransaction } from '../types'
 import type { AdvanceTaxPaid } from '../advance-tax'
@@ -17,17 +17,17 @@ const FY: FiscalYear = {
 describe('advanceTaxMilestones', () => {
   it('Jun/Sep/Dec fall in the FY start year, Mar in the end year', () => {
     const m = advanceTaxMilestones(FY)
-    expect(m.map(x => x.date)).toEqual(['2025-06-15', '2025-09-15', '2025-12-15', '2026-03-15'])
+    expect(m.map(x => x.date)).toEqual(['2025-06-15', '2025-09-15', '2025-12-15', '2026-03-15', '2026-03-31'])
   })
 
-  it('Jun/Sep/Dec carry a 3-month s.234C multiplier, Mar carries 1', () => {
+  it('Jun/Sep/Dec carry a 3-month s.234C multiplier, 15 Mar 1, 31 Mar none', () => {
     const m = advanceTaxMilestones(FY)
-    expect(m.map(x => x.monthsIfShort)).toEqual([3, 3, 3, 1])
+    expect(m.map(x => x.monthsIfShort)).toEqual([3, 3, 3, 1, 0])
   })
 
   it('carries the s.211 cumulative percentages: 15/45/75/100%', () => {
     const m = advanceTaxMilestones(FY)
-    expect(m.map(x => x.cumulativePct)).toEqual([0.15, 0.45, 0.75, 1.00])
+    expect(m.map(x => x.cumulativePct)).toEqual([0.15, 0.45, 0.75, 1.00, 1.00])
   })
 })
 
@@ -43,20 +43,21 @@ const LIABILITY_AT: Record<string, number> = {
   '2025-12-15': 20_000,
   '2026-03-15': 40_000,
 }
-const liabilityAsOf = (date: string) => LIABILITY_AT[date] ?? 0
+// No gains after 15 Mar unless a test says so.
+const liabilityAsOf = (date: string) => LIABILITY_AT[date === '2026-03-31' ? '2026-03-15' : date] ?? 0
 
 describe('computeInstalments', () => {
   it('target is the s.211 cumulative percentage of the running liability at each date, not 100% of it', () => {
-    const paid: AdvanceTaxPaid = { jun: 0, sep: 0, dec: 0, mar: 0 }
+    const paid: AdvanceTaxPaid = { jun: 0, sep: 0, dec: 0, mar: 0, mar31: 0 }
     const results = computeInstalments(MILESTONES, liabilityAsOf, paid, '2026-03-15')
     // 15%*5,000=750, 45%*20,000=9,000, 75%*20,000=15,000, 100%*40,000=40,000
-    expect(results.map(r => r.target)).toEqual([750, 9_000, 15_000, 40_000])
+    expect(results.map(r => r.target)).toEqual([750, 9_000, 15_000, 40_000, 40_000])
   })
 
   it('shortfall = target - cumulativePaid, and 234C interest = 1%/month x shortfall x months-for-that-quarter', () => {
     // paid[key] is each quarter's own logged amount, not a running total —
     // computeInstalments accumulates them itself: cumPaid = 0, 5_000, 15_000.
-    const paid: AdvanceTaxPaid = { jun: 0, sep: 5_000, dec: 10_000, mar: 0 }
+    const paid: AdvanceTaxPaid = { jun: 0, sep: 5_000, dec: 10_000, mar: 0, mar31: 0 }
     const results = computeInstalments(MILESTONES, liabilityAsOf, paid, '2026-01-01')
 
     const [jun, sep, dec, mar] = results
@@ -79,7 +80,7 @@ describe('computeInstalments', () => {
   })
 
   it('a missed Jun instalment paid off together with Sep is logged entirely under sep, and still zeroes both shortfalls', () => {
-    const paid: AdvanceTaxPaid = { jun: 0, sep: 9_000, dec: 0, mar: 0 }
+    const paid: AdvanceTaxPaid = { jun: 0, sep: 9_000, dec: 0, mar: 0, mar31: 0 }
     const results = computeInstalments(MILESTONES, liabilityAsOf, paid, '2025-10-01')
 
     const [jun, sep] = results
@@ -96,7 +97,7 @@ describe('computeInstalments', () => {
   })
 
   it('ownPaid is the raw per-milestone field, not the accumulated running total', () => {
-    const paid: AdvanceTaxPaid = { jun: 0, sep: 5_000, dec: 10_000, mar: 0 }
+    const paid: AdvanceTaxPaid = { jun: 0, sep: 5_000, dec: 10_000, mar: 0, mar31: 0 }
     const [jun, sep, dec] = computeInstalments(MILESTONES, liabilityAsOf, paid, '2026-01-01')
     expect(jun.ownPaid).toBe(0)
     expect(sep.ownPaid).toBe(5_000)     // matches `paid` here only because jun contributed 0
@@ -105,7 +106,7 @@ describe('computeInstalments', () => {
   })
 
   it('a milestone before its due date never accrues shortfall/interest even if underpaid', () => {
-    const paid: AdvanceTaxPaid = { jun: 0, sep: 0, dec: 0, mar: 0 }
+    const paid: AdvanceTaxPaid = { jun: 0, sep: 0, dec: 0, mar: 0, mar31: 0 }
     const results = computeInstalments(MILESTONES, liabilityAsOf, paid, '2025-05-01')
     for (const r of results) {
       expect(r.isPast).toBe(false)
@@ -115,11 +116,11 @@ describe('computeInstalments', () => {
   })
 
   it('a later quarter\'s payment never retroactively erases an earlier quarter\'s shortfall', () => {
-    const basePaid: AdvanceTaxPaid = { jun: 0, sep: 10_000, dec: 20_000, mar: 0 }
+    const basePaid: AdvanceTaxPaid = { jun: 0, sep: 10_000, dec: 20_000, mar: 0, mar31: 0 }
     const withMarPaid: AdvanceTaxPaid = { ...basePaid, mar: 40_000 }
 
-    const a = computeInstalments(MILESTONES, liabilityAsOf, basePaid, '2026-03-15')
-    const b = computeInstalments(MILESTONES, liabilityAsOf, withMarPaid, '2026-03-15')
+    const a = computeInstalments(MILESTONES, liabilityAsOf, basePaid, '2026-03-16')
+    const b = computeInstalments(MILESTONES, liabilityAsOf, withMarPaid, '2026-03-16')
 
     // Jun/Sep/Dec results are identical regardless of what Mar's paid figure is.
     expect(b[0]).toEqual(a[0])
@@ -133,8 +134,8 @@ describe('computeInstalments', () => {
   })
 
   it('overpaying does not go negative — shortfall floors at 0', () => {
-    const paid: AdvanceTaxPaid = { jun: 50_000, sep: 0, dec: 0, mar: 0 }
-    const results = computeInstalments(MILESTONES, liabilityAsOf, paid, '2025-06-15')
+    const paid: AdvanceTaxPaid = { jun: 50_000, sep: 0, dec: 0, mar: 0, mar31: 0 }
+    const results = computeInstalments(MILESTONES, liabilityAsOf, paid, '2025-06-16')
     expect(results[0].shortfall).toBe(0)
     expect(results[0].interest).toBe(0)
   })
@@ -142,79 +143,89 @@ describe('computeInstalments', () => {
 
 // ── shouldSuppressInstalments ───────────────────────────────────────────────────
 
-describe('buildLedger / summariseInstalments', () => {
+describe('buildSchedule', () => {
   // targets 750 / 9,000 / 15,000 / 40,000 -> shares 750 / 8,250 / 6,000 / 25,000
-  const run = (paid: AdvanceTaxPaid, today: string) => {
-    const results = computeInstalments(MILESTONES, liabilityAsOf, paid, today)
-    const total   = paid.jun + paid.sep + paid.dec + paid.mar
-    return { results, ledger: buildLedger(results, today), sum: summariseInstalments(results, total) }
-  }
+  const NONE: AdvanceTaxPaid = { jun: 0, sep: 0, dec: 0, mar: 0, mar31: 0 }
+  const run = (paid: Partial<AdvanceTaxPaid>, today: string, liability = liabilityAsOf) =>
+    buildSchedule(computeInstalments(MILESTONES, liability, { ...NONE, ...paid }, today), today)
+  const dues = (s: ReturnType<typeof run>) => s.rows.reduce((sum, r) => sum + (r.due ?? 0), 0)
 
-  it('nothing paid: a past date owes its share plus everything carried in, interest included', () => {
-    const { ledger } = run({ jun: 0, sep: 0, dec: 0, mar: 0 }, '2025-11-12')
-    expect(ledger[0]).toMatchObject({ status: 'past', share: 750, unpaid: 0, interest: 0, due: 750 })
-    // sep: 8,250 share + 750 unpaid + 22.5 jun interest
-    expect(ledger[1]).toMatchObject({ status: 'past', share: 8_250, unpaid: 750, due: 9_022.5 })
-    expect(ledger[1].interest).toBeCloseTo(22.5)
+  it('left is the year plus interest less paid, and the upcoming dues add up to it', () => {
+    // jun paid in full, sep 1,250 short: interest 1,250 x 3% = 37.5
+    const s = run({ jun: 750, sep: 7_000 }, '2025-11-12')
+    expect(s.interest).toBeCloseTo(37.5)
+    expect(s.paid).toBe(7_750)
+    expect(s.left).toBeCloseTo(40_000 + 37.5 - 7_750)
+    expect(dues(s)).toBeCloseTo(s.left)
+    expect(s.rows.map(r => r.due === null)).toEqual([true, true, false, false])
+    const [, , dec, mar] = s.rows
+    expect(dec).toMatchObject({ isNext: true, share: 6_000 })
+    expect(dec.unpaid).toBeCloseTo(1_250)
+    expect(dec.interest).toBeCloseTo(37.5)
+    expect(dec.due).toBeCloseTo(7_287.5)
+    expect(mar.due).toBeCloseTo(25_000)
   })
 
-  it('the next upcoming date carries unpaid principal and all interest so far; later dates show their own share', () => {
-    // jun paid in full, sep 1,250 short. sep interest = 1,250 x 3% = 37.5
-    const { ledger } = run({ jun: 750, sep: 7_000, dec: 0, mar: 0 }, '2025-11-12')
-    expect(ledger.map(l => l.status)).toEqual(['past', 'past', 'next', 'later'])
-    expect(ledger[2].share).toBe(6_000)
-    expect(ledger[2].unpaid).toBeCloseTo(1_250)
-    expect(ledger[2].interest).toBeCloseTo(37.5)
-    expect(ledger[2].due).toBeCloseTo(6_000 + 1_250 + 37.5)
-    expect(ledger[3]).toMatchObject({ share: 25_000, unpaid: 0, interest: 0, due: 25_000 })
+  it('holds both sums for any payments on any day', () => {
+    const payments: Partial<AdvanceTaxPaid>[] = [{}, { jun: 750, sep: 7_000 }, { jun: 50_000 }, { dec: 20_000 }, { mar: 45_000 }]
+    for (const paid of payments)
+      for (const today of ['2025-05-01', '2025-09-15', '2025-11-12', '2026-03-20', '2026-04-02']) {
+        const s = run(paid, today)
+        expect(s.left).toBeCloseTo(40_000 + s.interest - s.paid)
+        if (!s.closed) expect(dues(s)).toBeCloseTo(Math.max(0, s.left))
+        for (const r of s.rows) expect(r.share + r.unpaid + r.interest - r.ahead).toBeCloseTo(r.totalDue)
+      }
   })
 
-  it('share + unpaid + interest - ahead always equals due', () => {
-    for (const paid of [
-      { jun: 0, sep: 0, dec: 0, mar: 0 }, { jun: 750, sep: 7_000, dec: 0, mar: 0 },
-      { jun: 50_000, sep: 0, dec: 0, mar: 0 }, { jun: 0, sep: 9_022.5, dec: 0, mar: 0 },
-    ]) {
-      for (const l of run(paid, '2025-11-12').ledger)
-        expect(l.share + l.unpaid + l.interest - l.ahead).toBeCloseTo(l.due)
-    }
+  it('a payment settles the date and moves "next" on; anything extra comes off later dates', () => {
+    const s = run({ jun: 750, sep: 8_250, dec: 10_000 }, '2025-11-12')
+    expect(s.rows[2]).toMatchObject({ due: 0, isNext: false, paid: 10_000, totalDue: 10_000 })
+    expect(s.rows[3]).toMatchObject({ due: 21_000, isNext: true, ahead: 4_000 })
   })
 
-  it('a catch-up logged under sep clears jun\'s principal and interest from what is carried forward', () => {
-    // 750 + 22.5 + 8,250 = 9,022.5 settles jun and sep completely
-    const { ledger } = run({ jun: 0, sep: 9_022.5, dec: 0, mar: 0 }, '2025-11-12')
-    expect(ledger[2]).toMatchObject({ share: 6_000, unpaid: 0, interest: 0, due: 6_000 })
+  it('paid beyond the year: left goes negative and nothing is due', () => {
+    const s = run({ jun: 50_000 }, '2025-11-12')
+    expect(s.left).toBe(-10_000)
+    expect(dues(s)).toBe(0)
   })
 
-  it('paying ahead lowers a later date\'s due and never goes negative', () => {
-    const { ledger } = run({ jun: 50_000, sep: 0, dec: 0, mar: 0 }, '2025-11-12')
-    expect(ledger.every(l => l.due >= 0)).toBe(true)
-    expect(ledger[1].due).toBe(0)
-    expect(ledger[1].ahead).toBe(8_250)
+  it('a loss later in the year never leaves more due than the year still owes', () => {
+    const fallen = (d: string) => (d <= '2025-09-15' ? 100_000 : 20_000)
+    const s = run({ jun: 15_000 }, '2025-11-12', fallen)
+    expect(dues(s)).toBeCloseTo(s.left)
   })
 
-  it('a date is still upcoming on its due date, and past only the day after', () => {
-    const paid = { jun: 0, sep: 0, dec: 0, mar: 0 }
-    expect(run(paid, '2025-06-15').ledger[0].status).toBe('next')
-    expect(run(paid, '2025-06-16').ledger[0].status).toBe('past')
+  it('a date is still upcoming, with no interest, on its due date', () => {
+    expect(run({}, '2025-06-15').rows[0]).toMatchObject({ isPast: false, isNext: true })
+    expect(run({}, '2025-06-15').interest).toBe(0)
+    expect(run({}, '2025-06-16').rows[0]).toMatchObject({ isPast: true, due: null })
   })
 
-  it('once every date has passed, all rows are past', () => {
-    const { ledger } = run({ jun: 0, sep: 0, dec: 0, mar: 0 }, '2026-04-01')
-    expect(ledger.every(l => l.status === 'past')).toBe(true)
+  it('gains after 15 Mar are due on 31 Mar without interest', () => {
+    const late = (d: string) => (d === '2026-03-31' ? 50_000 : liabilityAsOf(d))
+    const s = run({ jun: 750, sep: 8_250, dec: 6_000, mar: 25_000 }, '2026-03-20', late)
+    expect(s.interest).toBe(0)
+    expect(s.rows[4]).toMatchObject({ key: 'mar31', due: 10_000, share: 10_000, isNext: true })
   })
 
-  it('a falling estimate never produces a negative share', () => {
-    const falling = (d: string) => ({ '2025-06-15': 20_000, '2025-09-15': 10_000, '2025-12-15': 10_000, '2026-03-15': 10_000 } as Record<string, number>)[d] ?? 0
-    const results = computeInstalments(MILESTONES, falling, { jun: 0, sep: 0, dec: 0, mar: 0 }, '2026-04-01')
-    expect(buildLedger(results, '2026-04-01').every(l => l.share >= 0)).toBe(true)
+  it('31 Mar shows only for late gains, a payment on it, or a balance after 15 Mar', () => {
+    const has31 = (s: ReturnType<typeof run>) => s.rows.some(r => r.key === 'mar31')
+    const settled = { jun: 750, sep: 8_250, dec: 6_000, mar: 25_000 }
+    expect(has31(run({}, '2025-11-12'))).toBe(false)
+    expect(has31(run(settled, '2026-03-20'))).toBe(false)
+    expect(has31(run({}, '2026-03-20'))).toBe(true)
+    expect(has31(run({ mar31: 1 }, '2025-11-12'))).toBe(true)
   })
 
-  it('summary: paid, annual and interest summed over past quarters', () => {
-    const { sum } = run({ jun: 0, sep: 7_000, dec: 0, mar: 0 }, '2025-11-12')
-    expect(sum.paid).toBe(7_000)
-    expect(sum.annual).toBe(40_000)
-    // jun: 750 short x 1% x 3 = 22.5; sep: 2,000 short x 1% x 3 = 60
-    expect(sum.interest).toBeCloseTo(82.5)
+  it('the year is closed only after 31 Mar', () => {
+    expect(run({}, '2026-03-31').closed).toBe(false)
+    expect(run({}, '2026-04-01').closed).toBe(true)
+  })
+
+  it('below the advance-tax threshold there is no interest', () => {
+    const s = run({ jun: 100 }, '2026-04-01', () => 9_000)
+    expect(s.interest).toBe(0)
+    expect(s.left).toBe(8_900)
   })
 })
 

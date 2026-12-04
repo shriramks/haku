@@ -152,6 +152,7 @@ export interface AdvanceTaxPaidRow {
   sep: number
   dec: number
   mar: number
+  mar31: number
 }
 
 // ── Derived / UI types ───────────────────────────────────────────────────────

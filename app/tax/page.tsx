@@ -33,7 +33,7 @@ export default async function TaxPage() {
     getSGBTransactions(),
     getGoldEtfTransactions(),
     getAllDividends(),
-    userId ? svc.from('advance_tax_paid').select('id, fy_id, jun, sep, dec, mar').eq('user_id', userId) : empty,
+    userId ? svc.from('advance_tax_paid').select('id, fy_id, jun, sep, dec, mar, mar31').eq('user_id', userId) : empty,
   ])
 
   const currentFY = getCurrentFY(fiscalYears) ?? null

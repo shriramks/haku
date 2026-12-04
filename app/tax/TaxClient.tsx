@@ -7,8 +7,8 @@ import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldEtfG
 import type { RealisedGain, UnrealisedPosition } from '@/lib/tax-compute'
 import { bucketGains, applySetOff, computeTax, dividendTDS, sumCarryForward, SURCHARGE_RATE } from '@/lib/tax-liability'
 import type { Bucket, SurchargeBracket } from '@/lib/tax-liability'
-import { advanceTaxMilestones, computeInstalments, buildLedger, summariseInstalments, shouldSuppressInstalments, buildLiabilityAsOf } from '@/lib/advance-tax'
-import type { InstalmentResult, LedgerRow, MilestoneKey, AdvanceTaxPaid } from '@/lib/advance-tax'
+import { advanceTaxMilestones, computeInstalments, buildSchedule, shouldSuppressInstalments, buildLiabilityAsOf } from '@/lib/advance-tax'
+import type { ScheduleRow, MilestoneKey, AdvanceTaxPaid } from '@/lib/advance-tax'
 import { computeCarryForward } from '@/lib/tax-carryforward'
 import { saveAdvanceTaxPaid } from '@/app/actions'
 import { todayISO, formatINRFine } from '@/lib/formatter'
@@ -21,7 +21,7 @@ import SlabRateSelect, { DEFAULT_SLAB_RATE, SLAB_RATES } from '@/components/Slab
 import SurchargeSelect, { DEFAULT_SURCHARGE_BRACKET } from '@/components/SurchargeSelect'
 import { Num } from '@/components/Num'
 import { LTCG_EXEMPTION } from '@/lib/tax-liability'
-import { Section, InstalmentsBody, TaxBody, HarvestingBody } from './TaxSections'
+import { Section, InstalmentsBody, TaxBody, HarvestingBody, balanceLabel } from './TaxSections'
 import type { SectionKey, TaxBucketRow, GoldEtfSummary } from './TaxSections'
 
 interface Props {
@@ -56,7 +56,7 @@ export default function TaxClient({
     (v): v is SurchargeBracket => v === 'NONE' || v === 'S10' || v === 'S15' || v === 'S25')
   const [expanded, setExpanded]       = useState<Set<SectionKey>>(new Set(['advance']))
 
-  const [editingMilestone, setEditingMilestone] = useState<InstalmentResult | null>(null)
+  const [editingMilestone, setEditingMilestone] = useState<MilestoneKey | null>(null)
 
   function toggle(key: SectionKey) {
     setExpanded(prev => {
@@ -114,35 +114,35 @@ export default function TaxClient({
 
   const paidRow = useMemo(() => selectedFY ? paidRows.find(r => r.fy_id === selectedFY.id) : undefined, [paidRows, selectedFY])
   const paid: AdvanceTaxPaid = {
-    jun: paidRow?.jun ?? 0, sep: paidRow?.sep ?? 0, dec: paidRow?.dec ?? 0, mar: paidRow?.mar ?? 0,
+    jun: paidRow?.jun ?? 0, sep: paidRow?.sep ?? 0, dec: paidRow?.dec ?? 0, mar: paidRow?.mar ?? 0, mar31: paidRow?.mar31 ?? 0,
   }
-  const advancePaidTotal = paid.jun + paid.sep + paid.dec + paid.mar
 
-  const instalments = useMemo(() => {
-    if (!selectedFY) return [] as InstalmentResult[]
+  const schedule = useMemo(() => {
+    if (!selectedFY) return buildSchedule([], todayISO())
     const milestones     = advanceTaxMilestones(selectedFY)
     const liabilityAsOf  = buildLiabilityAsOf({ stockMap, mfMap, mfFunds, goldMap, foreignMap, dividends, fyStart: selectedFY.start_date, incomingCarryForward, slabRatePct, surchargeBracket })
-    return computeInstalments(milestones, liabilityAsOf, paid, todayISO())
+    return buildSchedule(computeInstalments(milestones, liabilityAsOf, paid, todayISO()), todayISO())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedFY, stockMap, mfMap, mfFunds, goldMap, foreignMap, dividends, incomingCarryForward, slabRatePct, surchargeBracket, paid.jun, paid.sep, paid.dec, paid.mar])
+  }, [selectedFY, stockMap, mfMap, mfFunds, goldMap, foreignMap, dividends, incomingCarryForward, slabRatePct, surchargeBracket, paid.jun, paid.sep, paid.dec, paid.mar, paid.mar31])
 
-  const annualLiability     = taxResult.total - tds
-  const suppressInstalments = shouldSuppressInstalments(annualLiability)
-  const payable              = annualLiability - advancePaidTotal
-  const ledger         = useMemo(() => buildLedger(instalments, todayISO()), [instalments])
-  const instalmentSum  = useMemo(() => summariseInstalments(instalments, advancePaidTotal), [instalments, advancePaidTotal])
+  // The 31 Mar target is taxResult.total - tds, so total - TDS - advance tax paid = schedule.left.
+  const total        = taxResult.total + schedule.interest
+  const showSchedule = !shouldSuppressInstalments(taxResult.total - tds) || schedule.paid > 0
+  const editingRow   = schedule.rows.find(r => r.key === editingMilestone)
 
   const taxRows: TaxBucketRow[] = useMemo(() => BUCKET_ORDER
     .filter(bucket => !bucket.startsWith('foreign') || raw[bucket] !== 0 || setOff.final[bucket] !== 0)
     .map(bucket => {
     const setOffAmt = setOff.moves.filter(m => m.to === bucket).reduce((s, m) => s + m.amount, 0)
+    const lossUsed  = setOff.moves.filter(m => m.from === bucket).reduce((s, m) => s + m.amount, 0)
     const exemption = bucket === 'equityLTCG' ? setOff.exemptionApplied : 0
     const line      = taxResult.lines.find(l => l.bucket === bucket)
     const rateLabel = bucket === 'equitySTCG' ? '20%' : bucket === 'debtSTCG' || bucket === 'foreignSTCG' ? `${slabRatePct}% slab` : '12.5%'
     return {
       bucket, label: BUCKET_LABEL[bucket], rateLabel,
-      rawGain: raw[bucket], exemption, setOff: setOffAmt,
-      taxable: setOff.final[bucket], tax: line ? line.tax : null,
+      rawGain: raw[bucket], exemption, setOff: setOffAmt, lossUsed,
+      // A loss is never taxable: what set-off used shows as Loss used, the rest as carried to next FY.
+      taxable: Math.max(0, setOff.final[bucket]), tax: line ? line.tax : null,
     }
   }), [raw, setOff, taxResult, slabRatePct])
 
@@ -191,9 +191,11 @@ export default function TaxClient({
       `Tax: ${formatINRFine(taxResult.tax)}`,
       ...(surchargeBracket !== 'NONE' ? [`Surcharge @ ${SURCHARGE_RATE[surchargeBracket] * 100}%: ${formatINRFine(taxResult.surcharge)}`] : []),
       `Cess @ 4%: ${formatINRFine(taxResult.cess)}`,
-      `Dividend TDS credit: −${formatINRFine(tds)}`,
-      `Advance tax paid: −${formatINRFine(advancePaidTotal)}`,
-      `Net Payable: ${signed(payable)}`,
+      ...(schedule.interest >= 0.5 ? [`Interest: ${formatINRFine(schedule.interest)}`] : []),
+      `Total: ${formatINRFine(total)}`,
+      `Dividend TDS: −${formatINRFine(tds)}`,
+      `Advance tax paid: −${formatINRFine(schedule.paid)}`,
+      `${balanceLabel(schedule, 'Left to pay')}: ${formatINRFine(Math.abs(schedule.left))}`,
       '',
       'BREAKDOWN',
     ]
@@ -202,7 +204,8 @@ export default function TaxClient({
       lines.push(`Raw gain: ${signed(r.rawGain)}`)
       if (r.exemption > 0) lines.push(`Exemption: −${formatINRFine(r.exemption)}`)
       if (r.setOff > 0) lines.push(`Loss set off: −${formatINRFine(r.setOff)}`)
-      lines.push(`Taxable: ${signed(r.taxable)}`)
+      if (r.lossUsed > 0) lines.push(`Loss used: ${formatINRFine(r.lossUsed)}`)
+      lines.push(`Taxable: ${formatINRFine(r.taxable)}`)
       if (r.tax !== null) lines.push(`Tax: ${formatINRFine(r.tax)}`)
     }
     if (goldEtf.hasActivity) {
@@ -211,12 +214,12 @@ export default function TaxClient({
       lines.push(`STCG: ${signed(goldEtf.stcg)}`)
     }
     lines.push('', `Dividends · ${slabRatePct}% slab`.toUpperCase())
-    lines.push(`Taxable: ${signed(computed.dividendIncome)}`)
+    lines.push(`Taxable: ${formatINRFine(computed.dividendIncome)}`)
     lines.push(`Tax: ${formatINRFine(dividendTax)}`)
     if (setOffLines.length > 0) lines.push('', 'SET-OFF', ...setOffLines)
     if (newCarryForwardLine) lines.push('', newCarryForwardLine)
     return lines.join('\n')
-  }, [selectedFY, taxResult, surchargeBracket, tds, advancePaidTotal, payable, taxRows, goldEtf, slabRatePct, computed.dividendIncome, setOffLines, newCarryForwardLine])
+  }, [selectedFY, taxResult, surchargeBracket, tds, schedule, total, taxRows, goldEtf, slabRatePct, computed.dividendIncome, setOffLines, newCarryForwardLine])
 
   async function shareTax() {
     if (navigator.share) {
@@ -289,15 +292,18 @@ export default function TaxClient({
       </div>
       <div style={{ height: 12 }} />
 
-      {selectedFY && !suppressInstalments && (
+      {selectedFY && showSchedule && (
         <Section title="Advance Tax" sectionKey="advance" expanded={expanded} onToggle={toggle}
-                 value={<><Num amount={instalmentSum.paid} /> of <Num amount={instalmentSum.annual} /></>}>
-          <InstalmentsBody results={instalments} ledger={ledger} onEdit={setEditingMilestone} />
+                 value={<>
+                   <span className="text-subheadline font-normal">{balanceLabel(schedule, 'Left')}</span>{' '}
+                   <Num amount={schedule.left} />
+                 </>}>
+          <InstalmentsBody rows={schedule.rows} onEdit={setEditingMilestone} />
         </Section>
       )}
 
       <Section title="Total Tax" sectionKey="tax" expanded={expanded} onToggle={toggle}
-               value={<Num amount={payable} align />}>
+               value={<Num amount={total} align />}>
         <TaxBody
           rows={taxRows}
           goldEtf={goldEtf}
@@ -310,9 +316,12 @@ export default function TaxClient({
           surcharge={taxResult.surcharge}
           surchargeBracket={surchargeBracket}
           cess={taxResult.cess}
+          interest={schedule.interest}
+          total={total}
           tdsCredit={tds}
-          advancePaid={advancePaidTotal}
-          payable={payable}
+          advancePaid={schedule.paid}
+          balanceLabel={balanceLabel(schedule, 'Left to pay')}
+          balance={Math.abs(schedule.left)}
           onShare={shareTax}
         />
       </Section>
@@ -325,12 +334,11 @@ export default function TaxClient({
         />
       </Section>
 
-      {editingMilestone && selectedFY && (
+      {editingRow && selectedFY && (
         <PaidAmountSheet
-          result={editingMilestone}
-          row={ledger[instalments.findIndex(r => r.milestone.key === editingMilestone.milestone.key)]}
+          row={editingRow}
           onClose={() => setEditingMilestone(null)}
-          onSave={amount => savePaid(selectedFY, editingMilestone.milestone.key, amount)}
+          onSave={amount => savePaid(selectedFY, editingRow.key, amount)}
         />
       )}
     </div>
@@ -339,13 +347,12 @@ export default function TaxClient({
 
 // ── Edit paid-amount sheet ───────────────────────────────────────────────────
 
-function PaidAmountSheet({ result, row, onClose, onSave }: {
-  result: InstalmentResult
-  row:    LedgerRow
+function PaidAmountSheet({ row, onClose, onSave }: {
+  row:    ScheduleRow
   onClose: () => void
   onSave: (amount: number) => Promise<string | null>
 }) {
-  const [value, setValue]   = useState(result.ownPaid ? String(result.ownPaid) : '')
+  const [value, setValue]   = useState(row.paid ? String(row.paid) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState<string | null>(null)
 
@@ -375,7 +382,7 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
 
   return (
     <KeyboardSheet
-      title={result.milestone.label}
+      title={row.label}
       left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}
       right={<Button variant="secondary" onClick={handleSave} loading={saving} style={{ minHeight: 44 }}>Save</Button>}
       onClose={onClose}>
@@ -383,7 +390,7 @@ function PaidAmountSheet({ result, row, onClose, onSave }: {
       {row.unpaid   >= 0.5 && <SheetRow label="Unpaid"    amount={row.unpaid} />}
       {row.interest >= 0.5 && <SheetRow label="Interest"  amount={row.interest} />}
       {row.ahead    >= 0.5 && <SheetRow label="Paid ahead" amount={-row.ahead} />}
-      <SheetRow label="Total Due" amount={row.due} bold />
+      <SheetRow label="Total Due" amount={row.totalDue} bold />
 
       <div className="flex items-center justify-between px-5 py-4">
         <p className="text-body">Paid</p>
@@ -404,7 +411,7 @@ function SheetRow({ label, amount, bold }: { label: string; amount: number; bold
   return (
     <div className="flex items-center justify-between px-5" style={{ minHeight: 44 }}>
       <span className={bold ? 'text-headline font-bold' : 'text-body'}>{label}</span>
-      <span className={`tabnum ${bold ? 'text-headline font-bold' : 'text-body'}`}><Num amount={amount} /></span>
+      <span className={`tabnum ${bold ? 'text-headline font-bold' : 'text-body'}`}><Num amount={amount} signed={amount < 0} /></span>
     </div>
   )
 }

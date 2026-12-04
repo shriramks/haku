@@ -4,21 +4,23 @@ import { gatherBucketedGains } from './tax-compute'
 import { bucketGains, applySetOff, computeTax, dividendTDS } from './tax-liability'
 import type { CarryForwardAmounts, SurchargeBracket } from './tax-liability'
 
-export type MilestoneKey = 'jun' | 'sep' | 'dec' | 'mar'
+export const MILESTONE_KEYS = ['jun', 'sep', 'dec', 'mar', 'mar31'] as const
+export type MilestoneKey = (typeof MILESTONE_KEYS)[number]
 
 export interface AdvanceTaxMilestone {
   key:           MilestoneKey
   label:         string   // '15 Jun'
   date:          string   // 'YYYY-MM-DD'
-  monthsIfShort: number   // s.234C multiplier: 3 for Jun/Sep/Dec, 1 for Mar
+  monthsIfShort: number   // s.234C multiplier: 3 for Jun/Sep/Dec, 1 for 15 Mar, 0 for 31 Mar
   cumulativePct: number   // s.211 cumulative %: 0.15/0.45/0.75/1.00
 }
 
 export const INTEREST_RATE_PER_MONTH = 0.01
 export const SUPPRESS_BELOW          = 10_000
 
-/** The 4 advance-tax due dates for a given FY. Jun/Sep/Dec fall in the FY's
- * start year; Mar falls in its end year (FY runs Apr-Mar). */
+/** The advance-tax dates for a FY: the four instalments, then 31 Mar, the last day for tax on gains that arose
+ * after 15 Mar (paid by then it is still advance tax and carries no instalment interest). Jun/Sep/Dec fall in the
+ * FY's start year; the March dates in its end year. */
 export function advanceTaxMilestones(fy: FiscalYear): AdvanceTaxMilestone[] {
   const startYear = new Date(fy.start_date).getFullYear()
   const endYear    = new Date(fy.end_date).getFullYear()
@@ -27,6 +29,7 @@ export function advanceTaxMilestones(fy: FiscalYear): AdvanceTaxMilestone[] {
     { key: 'sep', label: '15 Sep', date: `${startYear}-09-15`, monthsIfShort: 3, cumulativePct: 0.45 },
     { key: 'dec', label: '15 Dec', date: `${startYear}-12-15`, monthsIfShort: 3, cumulativePct: 0.75 },
     { key: 'mar', label: '15 Mar', date: `${endYear}-03-15`,   monthsIfShort: 1, cumulativePct: 1.00 },
+    { key: 'mar31', label: '31 Mar', date: `${endYear}-03-31`, monthsIfShort: 0, cumulativePct: 1.00 },
   ]
 }
 
@@ -34,7 +37,7 @@ export type AdvanceTaxPaid = Record<MilestoneKey, number>
 
 export interface InstalmentResult {
   milestone:  AdvanceTaxMilestone
-  isPast:     boolean
+  isPast:     boolean  // the day after the due date onwards
   target:     number   // cumulative s.211 target as of this milestone's date
   ownPaid:    number   // what was logged against this specific quarter (the raw DB field)
   paid:       number   // running cumulative total through this milestone (sum of ownPaid so far)
@@ -76,8 +79,8 @@ export interface InstalmentResult {
  * into an *earlier* milestone's shortfall — editing `mar` can't retroactively
  * erase a shortfall already accrued at `jun`/`sep`/`dec`.
  *
- * `target`/`shortfall` are cumulative-since-FY-start figures. What is owed at a
- * single date (its own share plus anything carried in) is built by `buildLedger`.
+ * `target`/`shortfall` are cumulative-since-FY-start figures. What the screen shows
+ * for each date is built by `buildSchedule`.
  */
 export function computeInstalments(
   milestones:    AdvanceTaxMilestone[],
@@ -88,7 +91,7 @@ export function computeInstalments(
   const results: InstalmentResult[] = []
   let cumulativePaid = 0
   for (const milestone of milestones) {
-    const isPast    = asOfToday >= milestone.date
+    const isPast    = asOfToday > milestone.date
     const target    = milestone.cumulativePct * liabilityAsOf(milestone.date)
     const ownPaid   = paid[milestone.key]
     cumulativePaid += ownPaid
@@ -100,75 +103,96 @@ export function computeInstalments(
   return results
 }
 
-export type InstalmentStatus = 'past' | 'next' | 'later'
+export interface ScheduleRow {
+  key:      MilestoneKey
+  label:    string
+  isPast:   boolean
+  isNext:   boolean        // the first upcoming date with something still to pay
+  paid:     number         // what was logged against this date
+  due:      number | null  // still to pay on this date; null once the date has passed
+  // How the date's Total Due is made up: share + unpaid + interest - ahead = totalDue
+  share:    number         // this date's own slice of the year
+  unpaid:   number         // principal still owed from earlier dates
+  interest: number         // s.234C interest accrued on earlier dates, still owed
+  ahead:    number         // earlier payments beyond what earlier dates needed
+  totalDue: number
+}
 
-export interface LedgerRow {
-  status:   InstalmentStatus  // past: due date has gone; next: the first date still to come; later: the rest
-  share:    number            // this date's own slice of the year (cumulative target minus the previous one's)
-  unpaid:   number            // principal still owed from earlier dates
-  interest: number            // s.234C interest accrued on earlier dates, still owed
-  ahead:    number            // paid in advance of earlier dates' needs, reduces this date's due
-  due:      number            // Total Due on this date = share + unpaid + interest - ahead
-  paid:     number            // what was logged against this date
+export interface Schedule {
+  rows:     ScheduleRow[]
+  interest: number   // s.234C interest on every passed date
+  paid:     number   // all logged payments
+  left:     number   // year's tax after TDS + interest - paid; negative = paid extra
+  closed:   boolean  // the FY is over
 }
 
 /**
- * What the Advance Tax rows and their sheet display: one ledger line per due
- * date. Total Due on a date is everything owed through it, less what was paid
- * on the dates before it:
+ * What the Tax screen shows, from `computeInstalments`' results for every date. It guarantees:
  *
- *   due = cumulative target + interest accrued on earlier dates - paid on earlier dates
+ *   left = year's tax (the 31 Mar target) + interest - paid
+ *   the upcoming dates' `due` add up to `left` (0 when nothing is left)
  *
- * so a payment is never tied to the quarter it was logged under; whatever was
- * paid earlier simply reduces what is owed later. It splits into the date's own
- * `share`, the `unpaid` principal and `interest` carried in, or `ahead` when
- * earlier payments overshot. Dates after the next upcoming one show their own
- * share only: carried amounts land on the next date, not on every future one.
- * Shares come from a running max of the targets so a falling estimate (a loss
- * booked later in the year) never produces a negative share.
+ * so a payment is never tied to the date it was logged under: it reduces what is still to pay, earliest date first.
+ * A passed date shows only what was paid; its Total Due is what was owed through it less what was paid before it.
  *
- * `status` flips on the day AFTER the due date: `InstalmentResult.isPast` is
- * inclusive of the due date because the s.234C maths needs that boundary, but
- * calling a date past while its due date still has hours to run is premature.
+ * The 31 Mar row exists only when it has something to say: tax on gains after 15 Mar, a payment logged on it, or a
+ * balance left once 15 Mar has passed. Below the s.208 threshold there is no advance tax, so no interest.
  */
-export function buildLedger(results: InstalmentResult[], asOfToday: string): LedgerRow[] {
-  const nextIdx = results.findIndex(r => asOfToday <= r.milestone.date)
-  let prevCum = 0
+export function buildSchedule(results: InstalmentResult[], asOfToday: string): Schedule {
+  const year       = results.at(-1)?.target ?? 0
+  const noInterest = shouldSuppressInstalments(year)
+  const interest   = noInterest ? 0 : results.reduce((s, r) => s + r.interest, 0)
+  const paid       = results.reduce((s, r) => s + r.ownPaid, 0)
+  const left       = year + interest - paid
+
+  const mar    = results.find(r => r.milestone.key === 'mar')
+  const shown  = results.filter(r => r.milestone.key !== 'mar31'
+    || r.ownPaid > 0
+    || r.target - (mar?.target ?? 0) >= 0.5
+    || (!!mar && asOfToday > mar.milestone.date && left >= 0.5))
+
+  const stillToPay = Math.max(0, left)
+  let prevTarget = 0       // running max, so a falling estimate never gives a negative share
   let paidBefore = 0
   let interestBefore = 0
-  return results.map((r, i) => {
-    const cum   = Math.max(prevCum, r.target)
-    const share = cum - prevCum
-    const status: InstalmentStatus = nextIdx < 0 || i < nextIdx ? 'past' : i === nextIdx ? 'next' : 'later'
-    const carries = status !== 'later'
-    const owed    = carries ? Math.max(0, cum + interestBefore - paidBefore) : share
-    const carry   = owed - share
-    const interest = carries ? Math.min(interestBefore, Math.max(0, carry)) : 0
-    const row: LedgerRow = {
-      status, share, due: owed, paid: r.ownPaid,
-      interest,
-      unpaid: Math.max(0, carry - interest),
-      ahead:  Math.max(0, -carry),
+  let allotted = 0         // of `stillToPay`, already put on earlier upcoming dates
+  let nextFound = false
+
+  const rows = shown.map((r, i): ScheduleRow => {
+    const target = Math.max(prevTarget, r.target)
+    const share  = target - prevTarget
+    const isPast = asOfToday > r.milestone.date
+
+    let due: number | null = null
+    if (!isPast) {
+      const owedThrough = i === shown.length - 1
+        ? stillToPay
+        : Math.min(stillToPay, Math.max(allotted, target + interest - paid))
+      due = owedThrough - allotted
+      allotted = owedThrough
     }
-    prevCum = cum
+
+    const totalDue = due === null ? Math.max(0, target + interestBefore - paidBefore) : due + r.ownPaid
+    const carried  = totalDue - share
+    // Interest from every passed date lands on the first upcoming one.
+    const rowInterest = Math.min(interestBefore, Math.max(0, carried))
+    const isNext = !nextFound && due !== null && due >= 0.5
+    if (isNext) nextFound = true
+
+    prevTarget = target
     paidBefore += r.ownPaid
-    interestBefore += r.interest
-    return row
+    interestBefore = isPast ? interestBefore + (noInterest ? 0 : r.interest) : 0
+
+    return {
+      key: r.milestone.key, label: r.milestone.label, isPast, isNext, paid: r.ownPaid, due,
+      share, totalDue,
+      interest: rowInterest,
+      unpaid:   Math.max(0, carried - rowInterest),
+      ahead:    Math.max(0, -carried),
+    }
   })
-}
 
-export interface InstalmentSummary {
-  paid:     number   // total logged across all quarters
-  annual:   number   // full-year estimate (the Mar target)
-  interest: number   // s.234C interest across all past quarters
-}
-
-export function summariseInstalments(results: InstalmentResult[], totalPaid: number): InstalmentSummary {
-  return {
-    paid:     totalPaid,
-    annual:   results.at(-1)?.target ?? 0,
-    interest: results.reduce((s, r) => s + r.interest, 0),
-  }
+  return { rows, interest, paid, left, closed: asOfToday > (results.at(-1)?.milestone.date ?? '') }
 }
 
 /** Advance tax reminders are noise below the s.208 threshold. */

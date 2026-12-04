@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { expireTag } from '@/lib/expire-tag'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
+import { MILESTONE_KEYS, type MilestoneKey } from '@/lib/advance-tax'
 import { getUserId, getTransactions, getGoldEtfTransactions, getLatestSnapshot } from '@/lib/data'
 import { fiscalQuarterLabel, fyName } from '@/lib/fy-utils'
 import { fyHasTrades } from '@/lib/fy-trades'
@@ -112,13 +113,13 @@ export async function saveInvestability(
   return { error: null }
 }
 
-/** One advance tax instalment; the other three keep their stored values. */
+/** One advance tax date's payment; the others keep their stored values. */
 export async function saveAdvanceTaxPaid(
-  fyId: string, instalment: 'jun' | 'sep' | 'dec' | 'mar', amount: number,
+  fyId: string, instalment: MilestoneKey, amount: number,
 ): Promise<{ error: string | null }> {
   const userId = await getUserId()
   if (!userId) return { error: 'Not signed in' }
-  if (!['jun', 'sep', 'dec', 'mar'].includes(instalment) || !(amount >= 0 && Number.isFinite(amount))) return { error: 'Enter a valid amount' }
+  if (!MILESTONE_KEYS.includes(instalment) || !(amount >= 0 && Number.isFinite(amount))) return { error: 'Enter a valid amount' }
   const sb = createSupabaseServiceClient()
   const fy = await sb.from('fiscal_years').select('id').eq('id', fyId).eq('user_id', userId).single()
   if (fy.error || !fy.data) return { error: 'Could not save' }

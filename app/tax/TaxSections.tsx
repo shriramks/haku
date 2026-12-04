@@ -1,5 +1,5 @@
 'use client'
-import type { InstalmentResult, LedgerRow } from '@/lib/advance-tax'
+import type { MilestoneKey, Schedule, ScheduleRow } from '@/lib/advance-tax'
 import type { Bucket } from '@/lib/tax-liability'
 import { LTCG_EXEMPTION } from '@/lib/tax-liability'
 import { Num } from '@/components/Num'
@@ -46,55 +46,65 @@ export function Section({
 }
 
 // ── Advance Tax — one row per due date ───────────────────────────────────────
-// Total Due on a date is its own share plus what was left unpaid on earlier
-// dates plus the interest on that (`buildLedger`, lib/advance-tax.ts); tapping
-// the row opens the breakdown and the Paid input (`PaidAmountSheet`).
+// A passed date shows what was paid; an upcoming one what is still to pay
+// (`buildSchedule`, lib/advance-tax.ts). Tapping a row opens the breakdown and
+// the Paid input (`PaidAmountSheet`).
+
+/** What the balance is called: still to pay, left over after the year, or paid beyond the tax. */
+export function balanceLabel({ left, closed }: Schedule, open: 'Left' | 'Left to pay'): string {
+  return left <= -0.5 ? 'Paid extra' : closed ? 'Balance' : open
+}
 
 export function InstalmentsBody({
-  results, ledger, onEdit,
+  rows, onEdit,
 }: {
-  results: InstalmentResult[]
-  ledger:  LedgerRow[]
-  onEdit:  (r: InstalmentResult) => void
+  rows:   ScheduleRow[]
+  onEdit: (key: MilestoneKey) => void
 }) {
   return (
     <div>
-      {results.map((r, i) => (
-        <MilestoneRow key={r.milestone.key} result={r} row={ledger[i]} onTap={() => onEdit(r)} />
-      ))}
+      {rows.map(row => <MilestoneRow key={row.key} row={row} onTap={() => onEdit(row.key)} />)}
     </div>
   )
 }
 
 // Three fixed columns, same on every row, no column heads (each cell carries its
-// own small word): date | due <Total Due> | paid <what was logged on this date>.
-// The due amount is accent: it is the tap cue (the row opens a sheet, so no
-// chevron). A past row fades its date and paid, never the due. The date never wraps.
+// own small word): date | due <still to pay> | paid <what was logged on this date>.
+// Accent is the tap cue (the row opens a sheet, so no chevron): the due amount,
+// or the paid amount on a row with no due. The date never wraps.
 const ROW_GRID: React.CSSProperties = {
   display: 'grid', gridTemplateColumns: '56px 1fr 1fr', columnGap: 8, alignItems: 'baseline',
 }
 
-function MilestoneRow({ result, row, onTap }: {
-  result: InstalmentResult; row: LedgerRow; onTap: () => void
-}) {
-  const past  = row.status === 'past'
-  const muted = past ? 'var(--text-2)' : 'var(--text-primary)'
+function MilestoneRow({ row, onTap }: { row: ScheduleRow; onTap: () => void }) {
+  const muted    = row.isPast ? 'var(--text-2)' : 'var(--text-primary)'
+  const hasPaid  = row.paid >= 0.5
+  const showDue  = row.due !== null && (row.due >= 0.5 || !hasPaid)
+  const showPaid = row.isPast || hasPaid
   return (
     <button onClick={onTap} className="w-full px-4 tap-row list-row text-left" style={ROW_GRID}>
-      <span className="text-headline font-semibold whitespace-nowrap" style={{ color: muted }}>{result.milestone.label}</span>
+      <span className="text-headline font-semibold whitespace-nowrap" style={{ color: muted }}>{row.label}</span>
       <span className="tabnum text-right whitespace-nowrap">
-        <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>due</span>{' '}
-        <span className={past ? 'text-body' : 'text-headline font-bold'} style={{ color: 'var(--accent)' }}><Num amount={row.due} /></span>
+        {showDue && (
+          <>
+            <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>due</span>{' '}
+            <span className={row.isNext ? 'text-headline font-bold' : 'text-body'} style={{ color: 'var(--accent)' }}><Num amount={row.due} /></span>
+          </>
+        )}
       </span>
       <span className="tabnum text-right whitespace-nowrap">
-        <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>paid</span>{' '}
-        <span className="text-body" style={{ color: muted }}><Num amount={row.paid} /></span>
+        {showPaid && (
+          <>
+            <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>paid</span>{' '}
+            <span className="text-body" style={{ color: showDue ? muted : 'var(--accent)' }}><Num amount={row.paid} /></span>
+          </>
+        )}
       </span>
     </button>
   )
 }
 
-// ── Total Tax — answer first (Tax/Cess/TDS/Paid/Net Payable),
+// ── Total Tax — the sum first (tax to Total, less TDS and paid, to what is left),
 // then a Breakdown of every bucket that feeds it. ───────────────────────────
 
 const SURCHARGE_LABEL: Record<SurchargeBracket, string> = { NONE: '', S10: '10%', S15: '15%', S25: '25%' }
@@ -106,6 +116,7 @@ export interface TaxBucketRow {
   rawGain:   number
   exemption: number
   setOff:    number
+  lossUsed:  number
   taxable:   number
   tax:       number | null
 }
@@ -119,7 +130,7 @@ export interface GoldEtfSummary {
 export function TaxBody({
   rows, goldEtf, dividendIncome, dividendRateLabel, dividendTax,
   setOffLines, newCarryForwardLine,
-  tax, surcharge, surchargeBracket, cess, tdsCredit, advancePaid, payable, onShare,
+  tax, surcharge, surchargeBracket, cess, interest, total, tdsCredit, advancePaid, balanceLabel, balance, onShare,
 }: {
   rows:                TaxBucketRow[]
   goldEtf:             GoldEtfSummary
@@ -132,9 +143,12 @@ export function TaxBody({
   surcharge:           number
   surchargeBracket:    SurchargeBracket
   cess:                number
+  interest:            number
+  total:               number
   tdsCredit:           number
   advancePaid:         number
-  payable:             number
+  balanceLabel:        string
+  balance:             number
   onShare:             () => void
 }) {
   return (
@@ -144,9 +158,11 @@ export function TaxBody({
         <DetailRow label={`Surcharge @ ${SURCHARGE_LABEL[surchargeBracket]}`}><Num amount={surcharge} align /></DetailRow>
       )}
       <DetailRow label="Cess @ 4%"><Num amount={cess} align /></DetailRow>
-      <DetailRow label="Dividend TDS credit" muted><Num amount={-tdsCredit} align /></DetailRow>
-      <DetailRow label="Advance tax paid" muted><Num amount={-advancePaid} align /></DetailRow>
-      <DetailRow label="Net Payable" bold><Num amount={payable} signed align /></DetailRow>
+      {interest >= 0.5 && <DetailRow label="Interest"><Num amount={interest} align /></DetailRow>}
+      <DetailRow label="Total" bold><Num amount={total} align /></DetailRow>
+      <DetailRow label="Dividend TDS" muted><Num amount={-tdsCredit} signed align /></DetailRow>
+      <DetailRow label="Advance tax paid" muted><Num amount={-advancePaid} signed align /></DetailRow>
+      <DetailRow label={balanceLabel} bold><Num amount={balance} align /></DetailRow>
 
       <SectionLabel label="Breakdown" className="px-4" />
 
@@ -154,9 +170,10 @@ export function TaxBody({
         <div key={r.bucket}>
           <SectionLabel label={`${r.label} · ${r.rateLabel}`} className="px-4" />
           <DetailRow label="Raw gain"><Num amount={r.rawGain} signed align /></DetailRow>
-          {r.exemption > 0 && <DetailRow label="Exemption" muted><Num amount={-r.exemption} align /></DetailRow>}
-          {r.setOff > 0 && <DetailRow label="Loss set off" muted><Num amount={-r.setOff} align /></DetailRow>}
-          <DetailRow label="Taxable" bold><Num amount={r.taxable} signed align /></DetailRow>
+          {r.exemption > 0 && <DetailRow label="Exemption" muted><Num amount={-r.exemption} signed align /></DetailRow>}
+          {r.setOff > 0 && <DetailRow label="Loss set off" muted><Num amount={-r.setOff} signed align /></DetailRow>}
+          {r.lossUsed > 0 && <DetailRow label="Loss used" muted><Num amount={r.lossUsed} align /></DetailRow>}
+          <DetailRow label="Taxable" bold><Num amount={r.taxable} align /></DetailRow>
           {r.tax !== null && <DetailRow label="Tax"><Num amount={r.tax} align /></DetailRow>}
         </div>
       ))}
@@ -170,7 +187,7 @@ export function TaxBody({
       )}
 
       <SectionLabel label={`Dividends · ${dividendRateLabel}`} className="px-4" />
-      <DetailRow label="Taxable" bold><Num amount={dividendIncome} signed align /></DetailRow>
+      <DetailRow label="Taxable" bold><Num amount={dividendIncome} align /></DetailRow>
       <DetailRow label="Tax"><Num amount={dividendTax} align /></DetailRow>
 
       {setOffLines.length > 0 && (
