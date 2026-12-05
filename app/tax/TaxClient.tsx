@@ -12,6 +12,7 @@ import type { ScheduleRow, MilestoneKey, AdvanceTaxPaid } from '@/lib/advance-ta
 import { computeCarryForward } from '@/lib/tax-carryforward'
 import { saveAdvanceTaxPaid } from '@/app/actions'
 import { todayISO, formatINRFine } from '@/lib/formatter'
+import { fyName } from '@/lib/fy-utils'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import { usePersistedState } from '@/lib/use-persisted-state'
 import FYPicker from '@/components/FYPicker'
@@ -72,9 +73,11 @@ export default function TaxClient({
   const mfMap    = useMemo(() => groupBy(mfTxns,    t => t.fund_id),   [mfTxns])
   const goldMap  = useMemo(() => groupBy(sgbTxns,   t => t.gold_type), [sgbTxns])
 
-  const carryForwardLibRows = useMemo(() =>
-    computeCarryForward({ fiscalYears, stockMap, mfMap, mfFunds, goldMap, foreignMap, asOfToday: todayISO() }),
-    [fiscalYears, stockMap, mfMap, mfFunds, goldMap, foreignMap])
+  // What comes into the selected FY from the years before it
+  const carryForwardLibRows = useMemo(() => selectedFY
+    ? computeCarryForward({ stockMap, mfMap, mfFunds, goldMap, foreignMap, intoFYStart: selectedFY.start_date, asOfToday: todayISO() })
+    : [],
+    [selectedFY, stockMap, mfMap, mfFunds, goldMap, foreignMap])
 
   const fyRange = useMemo(() => selectedFY ? { start: selectedFY.start_date, end: selectedFY.end_date } : null, [selectedFY])
 
@@ -103,10 +106,7 @@ export default function TaxClient({
     return { hasActivity: realised.length > 0, ltcg, stcg }
   }, [fyRange, goldMap])
 
-  const incomingCarryForward = useMemo(() => {
-    if (!selectedFY) return { shortTerm: 0, longTerm: 0 }
-    return sumCarryForward(carryForwardLibRows.filter(r => r.fyStartDate < selectedFY.start_date))
-  }, [carryForwardLibRows, selectedFY])
+  const incomingCarryForward = useMemo(() => sumCarryForward(carryForwardLibRows), [carryForwardLibRows])
 
   const setOff     = useMemo(() => applySetOff(raw, incomingCarryForward, slabRatePct), [raw, incomingCarryForward, slabRatePct])
   const taxResult  = useMemo(() => computeTax(setOff.final, computed.dividendIncome, slabRatePct, surchargeBracket), [setOff, computed.dividendIncome, slabRatePct, surchargeBracket])
@@ -161,15 +161,15 @@ export default function TaxClient({
         const lossType = from === 'carryForwardLong' ? 'long' : 'short'
         const sources = [...new Set(
           carryForwardLibRows
-            .filter(r => r.lossType === lossType && selectedFY && r.fyStartDate < selectedFY.start_date && r.remaining > 0)
+            .filter(r => r.lossType === lossType && r.remaining > 0)
             .sort((a, b) => a.fyStartDate < b.fyStartDate ? -1 : 1)
-            .map(r => fiscalYears.find(fy => fy.start_date === r.fyStartDate)?.label ?? r.fyStartDate)
+            .map(r => fyName(Number(r.fyStartDate.slice(0, 4))))
         )].join(', ') || 'a prior FY'
         return `${formatINRFine(g.total)} ${lossType}-term carryforward from ${sources} used: ${destStr}.`
       }
       return `${formatINRFine(g.total)} ${BUCKET_LABEL[from as Bucket]} loss set off: ${destStr}.`
     })
-  }, [setOff, carryForwardLibRows, selectedFY, fiscalYears])
+  }, [setOff, carryForwardLibRows])
 
   const newCarryForwardLine = useMemo(() => {
     const { shortTerm, longTerm } = setOff.newCarryForward
