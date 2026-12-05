@@ -301,7 +301,7 @@ removes its rows, buy levels and advance tax paid, and later years' carryover is
 
 ### Portfolio: mix sheet (tap the allocation pie)
 
-The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it opens one sheet, "Portfolio mix", with two lenses on the same money, chosen by a control at the top; it always opens on Asset class.
+The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it opens one sheet, "Portfolio Mix", with two lenses on the same money, chosen by a control at the top; it always opens on Asset class.
 
 **Asset class lens.** Equity / Debt / Gold, each split by kind of holding, with amount and share of the **whole portfolio**:
 - Equity → Stock/ETF (India and US direct holdings, as the Stocks section), Mutual Fund (`mfAssetClass` equity).
@@ -321,11 +321,11 @@ The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it ope
   of those words (global, China, emerging) count as India until a keyword is added.
 - **Invariant:** India + US = total current value = the pie's total. A US fund with no NAV counts at cost,
   exactly as in the pie.
-- **Equity by region** (below the bar): India stocks / India MFs / US stocks & ETFs / US MFs, each with value, share of
-  equity and XIRR. Equity = stocks + direct holdings + equity-class MFs (`mfAssetClass`), so the groups sum to the pie's
-  equity value. An India-region direct holding counts in India stocks. XIRR is `stockXirr` / `mfXirr` over the group's transactions; "—" when the group has no
-  value or no transactions. Empty groups are hidden. A debt-class fund inferred US counts in the
-  India / US bar but not here.
+- **Equity by region** (below the bar): India / US, each with value, share of equity and one XIRR over that region's
+  stocks and equity-class MFs together. Equity = stocks + direct holdings + equity-class MFs (`mfAssetClass`), so the
+  two sum to the pie's equity value. XIRR is `stockXirr` over the group's transactions; "—" when the group has no
+  value or no transactions. An empty group is hidden. A debt-class fund inferred US counts in the India / US bar but
+  not here.
 - **US funds & ETFs** (below Equity by region): one row per US-region MF of any class and per US-region stock — name, value, share of
   total portfolio, XIRR — largest first; row links to its detail page (`/portfolio/mf/[id]` or `/portfolio/stock/[symbol]`). Values sum to the bar's US
   amount. Hidden when there are none.

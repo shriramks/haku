@@ -167,7 +167,7 @@ export default function PortfolioClient({
           <SCell label="XIRR p.a." pct={summary.xirr !== null ? summary.xirr * 100 : null} signed />
           <SCell label="1D %" pct={summary.dayPct} signed />
         </div>
-        <button onClick={() => setMixOpen(true)} aria-label="Portfolio mix"
+        <button onClick={() => setMixOpen(true)} aria-label="Portfolio Mix"
                 className="flex flex-col items-stretch justify-center min-w-[44px] min-h-[44px]" style={{ width: 128 }}>
           <FilledPieChart equity={summary.eqPct} debt={summary.debtPct} gold={summary.goldPct} />
           <RegionMiniBar region={region} />

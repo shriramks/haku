@@ -354,9 +354,7 @@ describe('buildPortfolio — summary', () => {
     expect(usFund.region.usValue).toBeCloseTo(6000)
     expect(usFund.region.indiaValue + usFund.region.usValue).toBeCloseTo(usFund.summary.totalCurrent)
     expect(usFund.region.indiaPct + usFund.region.usPct).toBeCloseTo(100)
-    const eq = usFund.region.equity.reduce((s, g) => s + g.value, 0)
-    expect(eq).toBeCloseTo(usFund.region.equity[0].value + usFund.region.equity[1].value + 6000)
-    expect(usFund.region.equity[3].value).toBeCloseTo(6000)         // the US fund; stocks + MFs = pie equity
+    expect(usFund.region.equity.find(g => g.key === 'us')!.value).toBeCloseTo(6000)   // the US fund
     expect(d.region.usValue).toBe(0)                               // no US-named fund in the default mix
     expect(d.region.indiaValue).toBeCloseTo(d.summary.totalCurrent)
   })
@@ -411,7 +409,7 @@ describe('buildPortfolio — non-INR instruments on the stock path (#153)', () =
     const d = build(both)
     expect(d.region.usValue).toBeCloseTo(102_000)
     expect(d.region.indiaValue + d.region.usValue).toBeCloseTo(d.summary.totalCurrent)
-    expect(d.region.equity.find(g => g.key === 'us-stocks')?.value).toBeCloseTo(102_000)
+    expect(d.region.equity.find(g => g.key === 'us')?.value).toBeCloseTo(102_000)
     expect(d.region.usHoldings.map(h => h.href)).toEqual(['/portfolio/stock/VUAA'])
   })
 

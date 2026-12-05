@@ -24,7 +24,7 @@ export default function MixSheet({ classes, region, onPick, onClose }: {
   return (
     <BottomSheet onClose={onClose} className="flex flex-col" >
       <SheetHeader
-        title="Portfolio mix"
+        title="Portfolio Mix"
         left={null}
         right={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Done</button>}
       />
