@@ -11,7 +11,7 @@ import { istDay, laggingDates, shortDate } from './price-freshness'
 import { returnMetric } from './holdings-sort'
 import { mfAssetClass } from './tax-compute'
 import { fundDisplayName } from './fund-name'
-import { computeClassBreakdown, type ClassBreakdown } from './class-breakdown'
+import { computeClassBreakdown, debtFundKind, type ClassBreakdown, type DebtFundKind } from './class-breakdown'
 import { computeRegionExposure, type DirectHoldingInput, type RegionExposure } from './exposure'
 import {
   computeEPFBalance, computePPFBalance, epfXirr, mfXirr, portfolioXirr, sgbXirr, stockXirr,
@@ -212,12 +212,19 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   const mfGain1d = mfHoldings.reduce((s, h) => s + (h.gain1d ?? 0), 0)
   const mfEquity = mfHoldings.filter(h => mfAssetClass(h.fund) === 'equity').reduce((s, h) => s + (h.currentValue ?? h.invested), 0)
   const mfDebt = mfHoldings.filter(h => mfAssetClass(h.fund) === 'debt').reduce((s, h) => s + (h.currentValue ?? h.invested), 0)
+  const debtFundValue = (kind: DebtFundKind) => mfHoldings
+    .filter(h => mfAssetClass(h.fund) === 'debt' && debtFundKind(h.fund) === kind)
+    .reduce((s, h) => s + (h.currentValue ?? h.invested), 0)
   const mfSectionXirr = mfCurrentValue === 0 || mfTransactions.length === 0 ? null : mfXirr(mfTransactions, mfCurrentValue)
 
   // Gold
   const sgbInvested = sgbBatches.reduce((s, b) => s + b.invested, 0)
   const sgbCurrentValue = sgbBatches.reduce((s, b) => s + (b.currentValue ?? b.invested), 0)
   const totalGoldGrams = sgbBatches.reduce((s, b) => s + b.grams, 0)
+  // For the mix sheet: batches by gold type; an 'etf' batch joins the listed ETF's row.
+  const batchValue = (type: 'sgb' | 'etf' | 'physical') => sgbBatches
+    .filter(b => b.goldType === type)
+    .reduce((s, b) => s + (b.currentValue ?? b.invested), 0)
   const etfInvested = etfHoldings.reduce((s, h) => s + h.invested, 0)
   const etfCurrentValue = etfHoldings.reduce((s, h) => s + (h.currentValue ?? h.invested), 0)
   // The Gold section is SGB batches plus the listed ETF; its XIRR runs over both sets of flows. SGB's value needs the per-gram price, the ETF's does not.
@@ -315,7 +322,10 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   return {
     summary: { totalCurrent, totalInvested, totalGain, totalGain1d, dayPct, xirr, eqPct, debtPct, goldPct },
     classes: computeClassBreakdown({
-      stocks: stocksCurrent, mfEquity, mfDebt, ppf: ppfBalance, epf: epfBalance, gold: goldCurrentValue,
+      stocks: stocksCurrent, mfEquity,
+      mfLiquid: debtFundValue('liquid'), mfArbitrage: debtFundValue('arbitrage'), mfOtherDebt: debtFundValue('other'),
+      ppf: ppfBalance, epf: epfBalance,
+      sgb: batchValue('sgb'), goldEtf: etfCurrentValue + batchValue('etf'), physicalGold: batchValue('physical'),
       eqPct, debtPct, goldPct,
     }),
     region: computeRegionExposure(

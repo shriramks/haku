@@ -235,9 +235,20 @@ describe('buildPortfolio — class breakdown', () => {
   it('values match the section headers they open', () => {
     const row = (k: string) => d.classes.flatMap(c => c.rows).find(r => r.key === k)!
     expect(row('stocks').value).toBeCloseTo(d.stocks.currentValue!)
-    expect(row('gold').value).toBeCloseTo(d.gold.currentValue!)
+    expect(row('sgb').value).toBeCloseTo(d.gold.currentValue!)
     expect(row('ppf').value).toBeCloseTo(d.ppf.currentValue!)
-    expect(row('equity-mf').value + row('debt-mf').value).toBeCloseTo(d.mf.currentValue!)
+    expect(row('equity-mf').value + row('liquid-mf').value).toBeCloseTo(d.mf.currentValue!)
+  })
+
+  it('splits gold into SGB, the listed ETF and physical, adding up to the Gold header', () => {
+    const physical: SGBTransaction = { ...sgbBuy('2024-02-10', 2, 6000), id: 'phys', gold_type: 'physical', name: 'Coin', maturity_date: null }
+    const split = build(goldInput, {
+      sgbTransactions: [...goldInput.sgbTransactions!, physical],
+      stockTxns: [buyStock('GOLDCASE', '2025-01-10', 100, 10)],
+    })
+    const gold = split.classes.find(c => c.key === 'gold')!
+    expect(gold.rows.map(r => [r.key, r.value])).toEqual([['sgb', 70000], ['gold-etf', 1000], ['physical-gold', 14000]])
+    expect(gold.value).toBeCloseTo(split.gold.currentValue!)
   })
 
   it('is empty for an empty portfolio', () => {

@@ -1,10 +1,12 @@
 // Asset-class breakdown behind the Portfolio pie: Equity / Debt / Gold, each split into the
-// Portfolio screen's own sections. Pure — called from lib/portfolio-compute.ts.
+// kinds of holding. Pure — called from lib/portfolio-compute.ts.
 //
 // Invariants (pinned in lib/__tests__/class-breakdown.test.ts):
 //  - a class's `pct` is the pie's whole percent (the three add to 100);
 //  - a class's row percents are whole numbers that add up to its `pct`;
 //  - a class's `value` is the sum of its rows' values.
+
+import { mfTaxClass } from './tax-compute'
 
 export type ClassKey = 'equity' | 'debt' | 'gold'
 
@@ -15,7 +17,7 @@ export interface MixTarget {
 }
 
 export interface MixRow {
-  key: 'stocks' | 'equity-mf' | 'debt-mf' | 'ppf' | 'epf' | 'gold'
+  key: 'stocks' | 'equity-mf' | 'liquid-mf' | 'arbitrage-mf' | 'debt-mf' | 'ppf' | 'epf' | 'sgb' | 'gold-etf' | 'physical-gold'
   label: string
   value: number
   /** Whole percent of the whole portfolio; 0 means under 1% (the UI says "<1%"). */
@@ -47,13 +49,28 @@ export function wholePercents(values: number[], total: number, target: number): 
   return out
 }
 
+export type DebtFundKind = 'liquid' | 'arbitrage' | 'other'
+
+/**
+ * The row a debt-class fund (`mfAssetClass`) sits in. Arbitrage is the funds tax treats as equity (`mfTaxClass`);
+ * Liquid takes liquid and overnight funds, by AMFI category, or by name when no category was saved.
+ */
+export function debtFundKind(fund: { scheme_type: string; scheme_name: string }): DebtFundKind {
+  if (mfTaxClass(fund) === 'equity') return 'arbitrage'
+  return /liquid|overnight/.test((fund.scheme_type || fund.scheme_name).toLowerCase()) ? 'liquid' : 'other'
+}
+
 export interface ClassBreakdownInput {
   stocks: number
   mfEquity: number
-  mfDebt: number
+  mfLiquid: number
+  mfArbitrage: number
+  mfOtherDebt: number
   ppf: number
   epf: number
-  gold: number
+  sgb: number
+  goldEtf: number
+  physicalGold: number
   /** The pie's whole percents (`summary.eqPct` etc.). */
   eqPct: number
   debtPct: number
@@ -61,21 +78,26 @@ export interface ClassBreakdownInput {
 }
 
 export function computeClassBreakdown(i: ClassBreakdownInput): ClassBreakdown[] {
-  const total = i.stocks + i.mfEquity + i.mfDebt + i.ppf + i.epf + i.gold
+  const total = i.stocks + i.mfEquity + i.mfLiquid + i.mfArbitrage + i.mfOtherDebt + i.ppf + i.epf
+    + i.sgb + i.goldEtf + i.physicalGold
   if (total <= 0) return []
 
   const defs: { key: ClassKey; label: string; pct: number; rows: Omit<MixRow, 'pct'>[] }[] = [
     { key: 'equity', label: 'Equity', pct: i.eqPct, rows: [
-      { key: 'stocks',    label: 'Stocks',       value: i.stocks,   target: { section: 'equity' } },
-      { key: 'equity-mf', label: 'Equity funds', value: i.mfEquity, target: { section: 'mf', mfClass: 'equity' } },
+      { key: 'stocks',    label: 'Stock/ETF',   value: i.stocks,   target: { section: 'equity' } },
+      { key: 'equity-mf', label: 'Mutual Fund', value: i.mfEquity, target: { section: 'mf', mfClass: 'equity' } },
     ] },
     { key: 'debt', label: 'Debt', pct: i.debtPct, rows: [
-      { key: 'debt-mf', label: 'Debt funds', value: i.mfDebt, target: { section: 'mf', mfClass: 'debt' } },
+      { key: 'liquid-mf',    label: 'Liquid Fund',    value: i.mfLiquid,    target: { section: 'mf', mfClass: 'debt' } },
+      { key: 'arbitrage-mf', label: 'Arbitrage Fund', value: i.mfArbitrage, target: { section: 'mf', mfClass: 'debt' } },
+      { key: 'debt-mf',      label: 'Other Debt',     value: i.mfOtherDebt, target: { section: 'mf', mfClass: 'debt' } },
       { key: 'ppf',     label: 'PPF',        value: i.ppf,    target: { section: 'ppf' } },
       { key: 'epf',     label: 'EPF',        value: i.epf,    target: { section: 'epf' } },
     ] },
     { key: 'gold', label: 'Gold', pct: i.goldPct, rows: [
-      { key: 'gold', label: 'Gold', value: i.gold, target: { section: 'sgb' } },
+      { key: 'sgb',           label: 'SGB',       value: i.sgb,          target: { section: 'sgb' } },
+      { key: 'gold-etf',      label: 'Stock/ETF', value: i.goldEtf,      target: { section: 'sgb' } },
+      { key: 'physical-gold', label: 'Physical',  value: i.physicalGold, target: { section: 'sgb' } },
     ] },
   ]
 

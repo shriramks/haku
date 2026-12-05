@@ -10,8 +10,8 @@ const GRID = 'minmax(0,1fr) 78px 44px'
 const pctText = (pct: number) => (pct === 0 ? '<1%' : `${pct}%`)
 
 // The Asset class lens of the sheet behind the Portfolio pie (components/MixSheet.tsx). Each class is split
-// into the screen's own sections; tapping a row hands its target to the screen, which opens that section.
-// A class with a single row (Gold) is just its header, and the header is the tap target.
+// into kinds of holding; tapping a row hands its target to the screen, which opens that section.
+// A class with a single row is just its header, and the header is the tap target.
 export default function ClassLens({ classes, onPick }: { classes: ClassBreakdown[]; onPick: (t: MixTarget) => void }) {
   return (
     <div>
