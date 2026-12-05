@@ -12,6 +12,22 @@ export function mfAssetClass(fund: { scheme_type: string; scheme_name: string })
   return DEBT_FUND_KEYWORDS.some(k => t.includes(k)) ? 'debt' : 'equity'
 }
 
+// AMFI "Income Plus Arbitrage" funds of funds name arbitrage but are not arbitrage funds.
+const ARBITRAGE_LOOKALIKES = /income|fof|fund of fund/
+
+/**
+ * The class a fund's capital gains are taxed as. Arbitrage funds are taxed as equity although the mix files them
+ * under Debt (`mfAssetClass`). The AMFI category decides; the name is read only when no category was saved.
+ */
+export function mfTaxClass(fund: { scheme_type: string; scheme_name: string }): 'equity' | 'debt' {
+  const category = fund.scheme_type.toLowerCase()
+  const name     = fund.scheme_name.toLowerCase()
+  const arbitrage = category
+    ? category.includes('arbitrage')
+    : name.includes('arbitrage') && !ARBITRAGE_LOOKALIKES.test(name)
+  return arbitrage ? 'equity' : mfAssetClass(fund)
+}
+
 export interface RealisedGain {
   assetType:    AssetType
   symbol:       string
@@ -221,7 +237,7 @@ export function netStockQtyAsOf(txns: Transaction[], date: string): number {
 
 // ── MF ───────────────────────────────────────────────────────────────────────
 
-// assetClass: from mfAssetClass(fund) — decides the LTCG threshold and, for
+// assetClass: from mfTaxClass(fund) — decides the LTCG threshold and, for
 // debt, whether the s.50AA slab-only cutoff applies.
 // fmvJan2018: NAV on Jan 31 2018 for this fund (equity only — debt funds have
 // no grandfather rule), null if the fund had no pre-2018 units or the value
@@ -363,7 +379,7 @@ export function gatherBucketedGains(inputs: GatherBucketedGainsInputs): { equity
 
   for (const [fundId, txns] of mfMap) {
     const fund     = mfFunds.find(f => f.id === fundId)
-    const cls      = fund ? mfAssetClass(fund) : 'equity'
+    const cls      = fund ? mfTaxClass(fund) : 'equity'
     const realised = computeMFGains(txns, fundId, cls, null, null, fyRange, asOf).realised
     if (cls === 'debt') debt.push(...realised)
     else                equity.push(...realised)

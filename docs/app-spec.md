@@ -305,7 +305,7 @@ The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it ope
 
 **Asset class lens.** Equity / Debt / Gold, each split into the Portfolio's own sections, with amount and share of the **whole portfolio**:
 - Equity → Stocks (India and US direct holdings, as the Stocks section), Equity funds (`mfAssetClass` equity).
-- Debt → Debt funds (`mfAssetClass` debt, which includes arbitrage), PPF, EPF.
+- Debt → Debt funds (`mfAssetClass` debt, which includes arbitrage; their capital gains are taxed as equity, `docs/tax-rules.md`), PPF, EPF.
 - Gold → one row, Gold (SGB, listed gold ETF and physical together; the split lives on the Gold section). Shown as the class header only.
 - **Invariants:** a class's % is the pie's whole percent (eq + debt + gold = 100); a class's row %s are whole numbers that add up to it (largest-remainder rounding); a class's amount is the sum of its rows and each row's amount equals its section header. A row under 1% reads `<1%`; a row with no value is hidden, and so is a class with none. Values count at cost where a price / NAV is missing, as in the pie.
 - **Tap a row:** the sheet closes and that section opens (never toggles shut) and scrolls under the header. Equity funds / Debt funds also set the MF Equity / Debt pill (ignored while only one class of fund is held). `lib/class-breakdown.ts`, called from `buildPortfolio` (`PortfolioData.classes`).

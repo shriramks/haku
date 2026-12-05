@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeStockGains, computeMFGains, computeGoldGains, computeGoldEtfGains, goldEtfAsGoldTxns } from '../tax-compute'
+import { computeStockGains, computeMFGains, computeGoldGains, computeGoldEtfGains, goldEtfAsGoldTxns, mfAssetClass, mfTaxClass, gatherBucketedGains } from '../tax-compute'
 import type { Transaction } from '../types'
 import type { MFTransaction, SGBTransaction } from '../portfolio-types'
 
@@ -375,5 +375,44 @@ describe('goldEtfAsGoldTxns', () => {
   it('maps units and the INR cost per unit (amount ÷ quantity) into the gold-lot shape', () => {
     const [t] = goldEtfAsGoldTxns([etfTxn('GOLDCASE', 'buy', '2026-01-10', 40, 12.5)])
     expect(t).toMatchObject({ trade_type: 'buy', grams: 40, price_per_gram: 12.5, amount: 500, gold_type: 'etf', name: 'GOLDCASE' })
+  })
+})
+
+// ── mfTaxClass — arbitrage funds ─────────────────────────────────────────────
+
+describe('mfTaxClass', () => {
+  const fund = (scheme_type: string, scheme_name: string) => ({ scheme_type, scheme_name })
+
+  it('taxes an arbitrage fund as equity while the mix keeps it Debt', () => {
+    const f = fund('Hybrid Scheme - Arbitrage Fund', 'Example Arbitrage Fund')
+    expect(mfTaxClass(f)).toBe('equity')
+    expect(mfAssetClass(f)).toBe('debt')
+  })
+
+  it('reads the name when no category was saved', () => {
+    expect(mfTaxClass(fund('', 'Example Arbitrage Fund - Direct Plan - Growth'))).toBe('equity')
+  })
+
+  it('leaves Income Plus Arbitrage funds of funds as the mix has them', () => {
+    const name = 'Example Income Plus Arbitrage Active FoF'
+    for (const f of [fund('Other Scheme - FoF Domestic', name), fund('', name)]) {
+      expect(mfTaxClass(f)).toBe(mfAssetClass(f))
+    }
+    expect(mfTaxClass(fund('', name))).toBe('debt')
+  })
+
+  it('keeps other debt funds as debt', () => {
+    expect(mfTaxClass(fund('Debt Scheme - Liquid Fund', 'Example Liquid Fund'))).toBe('debt')
+  })
+
+  it('puts an arbitrage sale in the equity bucket, long-term after 12 months', () => {
+    const mfFunds = [{ id: 'f1', scheme_code: 'F1', scheme_name: 'Example Arbitrage Fund', scheme_type: 'Hybrid Scheme - Arbitrage Fund' }]
+    const mfMap = new Map([['f1', [
+      { id: 'b', fund_id: 'f1', trade_date: '2024-05-01', trade_type: 'buy' as const, units: 100, nav: 10, amount: 1000 },
+      { id: 's', fund_id: 'f1', trade_date: '2025-06-01', trade_type: 'sell' as const, units: 100, nav: 11, amount: 1100 },
+    ]]])
+    const r = gatherBucketedGains({ stockMap: new Map(), mfMap, mfFunds, goldMap: new Map(), foreignMap: new Map(), fyRange: { start: '2025-04-01', end: '2026-03-31' }, asOf: '2026-03-31' })
+    expect(r.debt).toEqual([])
+    expect(r.equity.map(g => [g.gainType, g.gain])).toEqual([['LTCG', 100]])
   })
 })

@@ -1,6 +1,6 @@
 import { getFiscalYears, getCurrentFY, getTransactions, getBuyBands, getAllDividends, getUserId, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getSGBTransactions, getGoldEtfTransactions } from '@/lib/data'
 import { createSupabaseServiceClient } from '@/lib/supabase-service'
-import { mfAssetClass, groupBy, netStockQty, goldEtfAsGoldTxns } from '@/lib/tax-compute'
+import { mfTaxClass, groupBy, netStockQty, goldEtfAsGoldTxns } from '@/lib/tax-compute'
 import { resolveCmp } from '@/lib/stock-prices'
 import { getStocks } from '@/lib/stock-master'
 import { must } from '@/lib/must'
@@ -49,7 +49,7 @@ export default async function TaxPage() {
 
   // Harvesting's unrealised-loss figure needs the current NAV for equity funds
   // only (no 1D gain shown on this screen, so no prevNav).
-  const equityFunds = mfFunds.filter(f => mfAssetClass(f) === 'equity')
+  const equityFunds = mfFunds.filter(f => mfTaxClass(f) === 'equity')
 
   // Stocks are priced the way Portfolio prices them (resolveCmp: saved stock_prices
   // row, else the band snapshot) — only symbols with an open position, since those

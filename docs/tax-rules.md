@@ -7,6 +7,10 @@ Capital-gains constants and set-off rules the tax screens implement. Read this b
 - **LTCG** (held ≥ 365 days): taxed at 12.5% on gains above the 1.25 L annual exemption (raised from 1 L by Budget 2024, effective FY 2024–25 onwards).
 - **1.25 L exemption** applies only to equity LTCG — not to debt or gold.
 
+### Arbitrage funds
+- Capital gains are **equity** (rates, 365-day threshold and 1.25 L exemption above), and unrealised losses count in Harvesting. The portfolio mix still files them under Debt.
+- `mfTaxClass` (`lib/tax-compute.ts`) decides: AMFI category Arbitrage Fund; if no category was saved, "arbitrage" in the name, except names with "income", "FoF" or "fund of fund". Every tax path uses it, never `mfAssetClass`.
+
 ### Debt MF capital gains
 Finance Act 2023 split debt MF treatment by purchase date (effective April 1, 2023):
 - **Units bought before April 1, 2023:** old rules — LTCG threshold 3 years (1095 days), 20% with indexation; STCG at slab. BUT Budget 2024 (Finance Act 2024, effective July 23, 2024) removed indexation across capital assets; the only carve-out was real estate. So for pre-April 2023 debt units sold on/after July 23, 2024, indexation benefit is likely gone too — gains at slab.

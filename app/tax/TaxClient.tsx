@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FiscalYear, Transaction, DividendTransaction, AdvanceTaxPaidRow } from '@/lib/types'
 import type { MFund, MFTransaction, SGBTransaction } from '@/lib/portfolio-types'
-import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldEtfGains, mfAssetClass, groupBy, netStockQty } from '@/lib/tax-compute'
+import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldEtfGains, mfTaxClass, groupBy, netStockQty } from '@/lib/tax-compute'
 import type { RealisedGain, UnrealisedPosition } from '@/lib/tax-compute'
 import { bucketGains, applySetOff, computeTax, dividendTDS, sumCarryForward, SURCHARGE_RATE } from '@/lib/tax-liability'
 import type { Bucket, SurchargeBracket } from '@/lib/tax-liability'
@@ -239,7 +239,7 @@ export default function TaxClient({
     }
     for (const [fundId, txns] of mfMap) {
       const fund = mfFunds.find(f => f.id === fundId)
-      if (fund && mfAssetClass(fund) === 'debt') continue
+      if (fund && mfTaxClass(fund) === 'debt') continue
       const nav = fund ? mfNavs[fund.scheme_code] ?? null : null
       positions.push(...computeMFGains(txns, fundId, 'equity', null, nav, fyRange, asOf).unrealised)
     }
