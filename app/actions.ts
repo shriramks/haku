@@ -54,8 +54,9 @@ export async function revalidateBuyBands() {
 }
 
 /**
- * Bands "Refresh CMP": fetches the symbols' latest prices server-side, saves them to stock_prices (#151) and
- * copies them onto the caller's band rows. `createMissing` (stock detail) makes the band row if there is none.
+ * Bands "Refresh CMP": fetches the symbols' latest prices server-side and saves them to stock_prices (#151). Bands and
+ * their inputs change only on Regen Bands; the one thing written to buy_bands here is the 52W low / high.
+ * `createMissing` (stock detail) makes the band row to hold it if there is none.
  * `failed` lists the symbols whose price was not fetched or not saved. stock_prices is uncached; revalidatePath
  * purges the client router cache so Portfolio / stock detail show the new price.
  */
@@ -67,10 +68,10 @@ export async function refreshBandPrices(
   if (!userId || !quotes) return { failed: symbols }
   const sb = createSupabaseServiceClient()
   const saved = await Promise.all(symbols.map(async symbol => {
-    const price = quotes.prices[symbol]
-    if (price == null) return false
+    if (quotes.prices[symbol] == null) return false
     const week52 = quotes.week52[symbol]
-    const patch = { cmp: price, ...(week52?.low != null || week52?.high != null ? { week_52_low: week52.low, week_52_high: week52.high } : {}) }
+    if (week52?.low == null && week52?.high == null) return true
+    const patch = { week_52_low: week52.low, week_52_high: week52.high }
     const updated = await sb.from('buy_bands').update(patch).eq('user_id', userId).eq('symbol', symbol).select('id')
     if (updated.error) return false
     if (updated.data?.length || !createMissing) return true

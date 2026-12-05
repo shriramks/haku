@@ -94,22 +94,12 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
     setRefreshingAll(true)
     setActionError('')
     try {
-      // Every symbol's price is saved. Index bands (a stored index_pe) are then regenerated
-      // too: their CMP and PE must move together, never fresh CMP against a stale PE.
-      const indexSet = new Set(bands.filter(b => b.index_pe != null).map(b => b.symbol))
       const { failed } = await refreshBandPrices(rows.map(r => r.symbol))
-      const notRefreshed = new Set(failed)
-
-      const indexRows = rows.map(r => r.symbol).filter(s => indexSet.has(s) && !notRefreshed.has(s))
-      for (const symbol of await runPool(indexRows, AT_ONCE, regenBands)) notRefreshed.add(symbol)
-      await revalidateBuyBands()
-      router.refresh()
-
-      if (notRefreshed.size > 0) {
+      if (failed.length > 0) {
         setActionError(
-          notRefreshed.size === 1
-            ? `Failed to refresh CMP for ${[...notRefreshed][0]}`
-            : `Failed to refresh CMP for ${notRefreshed.size} stocks`
+          failed.length === 1
+            ? `Failed to refresh CMP for ${failed[0]}`
+            : `Failed to refresh CMP for ${failed.length} stocks`
         )
       }
     } catch {

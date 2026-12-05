@@ -51,20 +51,21 @@ describe('checkBandReadiness', () => {
 describe('buy_bands payloads', () => {
   const now = '2026-01-01T00:00:00.000Z'
 
-  it('financials payload keeps the existing cmp and generated_at, leaves band prices out', () => {
-    const p = buildFinancialsPayload('u1', 'ABC', { eps: 18, asOf: 'FY26 Q2', ...fin, mcap: 5000 }, { cmp: 99, generated_at: 'earlier' }, now)
-    expect(p).toMatchObject({ user_id: 'u1', symbol: 'ABC', eps: 18, cmp: 99, notes: 'FY26 Q2', generated_at: 'earlier', last_updated_at: now, mcap: 5000 })
+  it('financials payload keeps generated_at, leaves cmp and band prices out', () => {
+    const p = buildFinancialsPayload('u1', 'ABC', { eps: 18, asOf: 'FY26 Q2', ...fin, mcap: 5000 }, { generated_at: 'earlier' }, now)
+    expect(p).toMatchObject({ user_id: 'u1', symbol: 'ABC', eps: 18, notes: 'FY26 Q2', generated_at: 'earlier', last_updated_at: now, mcap: 5000 })
     expect(p).not.toHaveProperty('buy_low')
-    expect(buildFinancialsPayload('u1', 'ABC', { eps: 18, asOf: '', ...fin, mcap: 1 }, null, now)).toMatchObject({ cmp: null, generated_at: now })
+    expect(p).not.toHaveProperty('cmp')
+    expect(buildFinancialsPayload('u1', 'ABC', { eps: 18, asOf: '', ...fin, mcap: 1 }, null, now)).toMatchObject({ generated_at: now })
   })
 
-  it('bands payload takes cmp from the fresh index state for indexes, the stored cmp for stocks', () => {
+  it('bands payload takes cmp from the fresh index state for indexes, writes none for stocks', () => {
     const result = { buyLow: 1, buyHigh: 2, midLow: 3, midHigh: 4, trimPrice: 5 } as never
-    const stored = { pat_now: null, pat_3yr_ago: null, roce_3yr_avg: null, mcap: null, cmp: 10, notes: null }
+    const stored = { pat_now: null, pat_3yr_ago: null, roce_3yr_avg: null, mcap: null, notes: null }
     const index = { indexLevel: 22000, indexPE: 22, indexCmp: 250, indexEps: 11 }
     const idx = buildBandsPayload({ userId: 'u1', symbol: 'N', isIndex: true, eps: 11, stored, index, result, now })
     expect(idx).toMatchObject({ cmp: 250, index_pe: 22, index_level: 22000, buy_low: 1, trim_price: 5, notes: '', generated_at: now })
-    expect(buildBandsPayload({ userId: 'u1', symbol: 'A', isIndex: false, eps: 5, stored, index, result, now })).toMatchObject({ cmp: 10 })
+    expect(buildBandsPayload({ userId: 'u1', symbol: 'A', isIndex: false, eps: 5, stored, index, result, now })).not.toHaveProperty('cmp')
   })
 })
 

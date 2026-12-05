@@ -5,6 +5,7 @@ const { createSupabaseServerClient, fetchGoldInputs, generateTranchesForSymbol, 
 }))
 vi.mock('next/cache', () => ({ revalidateTag }))
 vi.mock('@/lib/supabase-server', () => ({ createSupabaseServerClient }))
+vi.mock('@/lib/data', () => ({ getStockPrices: vi.fn() }))
 vi.mock('@/lib/screener', () => ({ fetchScreenerData: vi.fn() }))
 vi.mock('@/lib/tranche-pipeline', () => ({ generateTranchesForSymbol }))
 vi.mock('@/app/actions', () => ({ saveSnapshotIfChanged: vi.fn() }))

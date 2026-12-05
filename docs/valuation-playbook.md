@@ -344,8 +344,11 @@ RATIONALE  (divisor-proof — replaces the old index_level/100 guess)
   DECISION LAYER = PE GATE. Because CMP appears on both sides, the rupee zone test
   reduces exactly to a PE comparison:  CMP <= buyHigh  <=>  PE <= buyHigh_PE. The
   rupee bands are just a presentation of "where is PE vs thresholds" — buy/hold/trim
-  is ultimately a PE decision. (Holds exactly when the CMP in the band == the CMP
-  being compared; regenerate per session so the stored band's CMP/PE stays current.)
+  is ultimately a PE decision. Between regens the live price is compared with the
+  stored bands, i.e. PE read with the earnings at the last regen: exact while index
+  earnings are unchanged, drifting slowly as they grow. Regen Bands about monthly
+  and after results season (at once after a unit split). A price refresh never
+  changes bands, or the CMP / PE pair they were computed from.
 
 BASIS — PIN IT
   Thresholds are calibrated on NSE's CONSOLIDATED TTM index PE (the basis since

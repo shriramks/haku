@@ -12,7 +12,8 @@ import { computeSnowball } from './snowball'
 import { GOLD_BAND_SYMBOL, GOLD_TICK, goldConviction, goldStoredState, goldZone } from './gold-bands'
 import { fetchYearChart } from './market-data'
 import { ensureStocks } from './stock-master'
-import { getInrPerUnit } from './data'
+import { getInrPerUnit, getStockPrices } from './data'
+import { resolveCmp } from './resolve-cmp'
 import type { BuyTranche, StockCategory } from './types'
 
 export type TrancheGenResult =
@@ -40,7 +41,7 @@ export async function generateTranchesForSymbol(
   const isGold = upperSymbol === GOLD_BAND_SYMBOL
   const tick = isGold ? GOLD_TICK : null
 
-  // Fetch allocation (category) and current band (stored computed values + CMP)
+  // Fetch allocation (category) and current band (stored computed values)
   const [{ data: fyAllocMeta }, { data: band, error: bandError }, { data: snapshots }] = await Promise.all([
     supabase.from('stock_allocations')
       .select('category')
@@ -107,7 +108,8 @@ export async function generateTranchesForSymbol(
   // 1-year daily chart: live CMP (from meta) + 52-week low (from daily lows)
   const instrument = (await ensureStocks([upperSymbol], {}, userId))?.[upperSymbol]
   const chart = instrument ? await fetchYearChart(instrument.yahooSymbol) : { price: null, week52Low: null }
-  const liveCmp: number | null = chart.price ?? band?.cmp ?? null
+  // Without a live quote, the last saved price.
+  const liveCmp: number | null = chart.price ?? resolveCmp(upperSymbol, await getStockPrices([upperSymbol]), band?.cmp)
   const fiftyTwoWeekLow = chart.week52Low
 
   // Staged buy: in deep value zone, cap effective CMP below the user's cheapest prior entry.

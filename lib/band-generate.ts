@@ -97,7 +97,7 @@ export function buildFinancialsPayload(
   userId: string,
   symbol: string,
   f: FinancialsRow,
-  existing: Pick<StoredBand, 'cmp' | 'generated_at'> | null,
+  existing: Pick<StoredBand, 'generated_at'> | null,
   now: string,
 ): Record<string, unknown> {
   return {
@@ -105,7 +105,6 @@ export function buildFinancialsPayload(
     symbol,
     anchor_type: 'PE',
     eps: f.eps,
-    cmp: existing?.cmp ?? null,
     notes: f.asOf,
     last_updated_at: now,
     generated_at: existing?.generated_at ?? now,
@@ -124,7 +123,7 @@ export function buildBandsPayload(args: {
   symbol: string
   isIndex: boolean
   eps: number
-  stored: Pick<StoredBand, 'pat_now' | 'pat_3yr_ago' | 'roce_3yr_avg' | 'mcap' | 'cmp' | 'notes'>
+  stored: Pick<StoredBand, 'pat_now' | 'pat_3yr_ago' | 'roce_3yr_avg' | 'mcap' | 'notes'>
   index: IndexState
   result: BandResult
   now: string
@@ -146,7 +145,8 @@ export function buildBandsPayload(args: {
     mid_low: result.midLow,
     mid_high: result.midHigh,
     trim_price: result.trimPrice,
-    cmp: isIndex ? index.indexCmp : stored.cmp,
+    // Only an index band is computed from a price: it is stored as the pair to index_pe.
+    ...(isIndex ? { cmp: index.indexCmp } : {}),
     notes: stored.notes ?? '',
     last_updated_at: now,
     generated_at: now,

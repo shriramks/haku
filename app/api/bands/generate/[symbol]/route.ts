@@ -7,6 +7,8 @@ import { fiscalQuarterLabel } from '@/lib/fy-utils'
 import { buildBandsPayload, buildFinancialsPayload, buildGoldBandsPayload, fetchGoldInputs, resolveIndexState, type StoredBand } from '@/lib/band-generate'
 import { computeGoldBands, GOLD_BAND_SYMBOL } from '@/lib/gold-bands'
 import { saveSnapshotIfChanged } from '@/app/actions'
+import { getStockPrices } from '@/lib/data'
+import { resolveCmp } from '@/lib/resolve-cmp'
 import type { StockCategory } from '@/lib/types'
 
 type GenerateAction = 'bands' | 'financials'
@@ -83,13 +85,14 @@ async function runBands(c: Ctx, refetch: boolean) {
     pat_3yr_ago: existingBand?.pat_3yr_ago ?? null,
     roce_3yr_avg: existingBand?.roce_3yr_avg ?? null,
     mcap: existingBand?.mcap ?? null,
-    cmp: existingBand?.cmp ?? null,
     notes: existingBand?.notes ?? null,
   }
   const eps = c.isIndex ? index.indexEps : (existingBand?.eps ?? null)
 
+  // The PE guard judges the latest price, which Refresh CMP saves in stock_prices.
+  const cmp = resolveCmp(c.symbol, await getStockPrices([c.symbol]), existingBand?.cmp)
   const notReady = checkBandReadiness(c.symbol, c.category, {
-    eps, patNow: stored.pat_now, pat3yrAgo: stored.pat_3yr_ago, roce3yrAvg: stored.roce_3yr_avg, mcap: stored.mcap, cmp: stored.cmp,
+    eps, patNow: stored.pat_now, pat3yrAgo: stored.pat_3yr_ago, roce3yrAvg: stored.roce_3yr_avg, mcap: stored.mcap, cmp,
   })
   if (notReady || !eps) return fail(notReady ?? `Not enough saved data to compute bands for ${c.symbol}.`, 422)
 

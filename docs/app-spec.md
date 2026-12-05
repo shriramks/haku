@@ -210,6 +210,8 @@ computing one as `100 − other`.
 
 **Buy levels** change only on Generate or a hand edit (Add, edit, delete, Clear all). Regen Bands and Refresh CMP leave them as they are. A failed write shows in the sheet.
 
+**Refresh CMP** updates prices and the 52W range only, index ETFs included. Bands and their inputs change only on Regen Bands.
+
 **What is NOT here:** Allocation amounts, P&L.
 
 **Gold ETF row (#199):** GOLDCASE, when it has a Gold plan row, is listed here among the stocks (same symbol, mini bar and price) and banded by playbook Part E, not the stock model. Regen Bands on it fetches GOLDBEES' weekly closes, GOLDCASE, Nifty and gold per gram in one moment, applies the guards (a failed guard saves nothing), saves the bands. Its buy levels are sized from the Gold sleeve (row % x Gold sleeve), and its spend counts the gold ETF transactions, which `getTransactions` leaves out.

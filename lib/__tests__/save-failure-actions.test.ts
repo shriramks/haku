@@ -55,8 +55,16 @@ describe('a write that fails says so', () => {
   })
 
   it('Refresh CMP: names the symbols with no price or no save', async () => {
-    refresh.mockResolvedValue({ prices: { INFY: 100, TCS: 200 }, week52: {} })
+    const year = { low: 90, high: 250 }
+    refresh.mockResolvedValue({ prices: { INFY: 100, TCS: 200 }, week52: { INFY: year, TCS: year } })
     setup([{ data: [{ id: 'b1' }] }, failed])
     expect(await refreshBandPrices(['INFY', 'TCS', 'ITC'])).toEqual({ failed: ['TCS', 'ITC'] })
+  })
+
+  it('Refresh CMP: writes only the 52W range to the band, never its price', async () => {
+    refresh.mockResolvedValue({ prices: { INFY: 100, TCS: 200 }, week52: { INFY: { low: 90, high: 250 } } })
+    const writes = setup([{ data: [{ id: 'b1' }] }])
+    expect(await refreshBandPrices(['INFY', 'TCS'])).toEqual({ failed: [] })
+    expect(writes).toEqual([{ week_52_low: 90, week_52_high: 250 }])
   })
 })

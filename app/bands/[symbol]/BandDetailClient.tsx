@@ -119,11 +119,6 @@ export default function BandDetailClient({
     try {
       const { failed } = await refreshBandPrices([symbol], { createMissing: true })
       if (failed.length > 0) setGenError('Failed to refresh CMP')
-      // Bundling: for index ETFs, CMP and PE must move together. After refreshing
-      // CMP (+52wk), regen bands with a fresh CMP+PE pair so the band can never be
-      // in the broken state of fresh CMP vs stale PE. Cheap (one NSE call).
-      else if (isIndex) await runBandAction('bands')
-      else reload()
     } catch {
       setGenError('Failed to refresh CMP')
     } finally {
