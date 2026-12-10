@@ -13,6 +13,7 @@ import { ChipGroup } from '@/components/ChipGroup'
 import { upsertMFund, addMFTransaction, addGoldTransaction, addPPFTransaction, addEPFTransaction, getUsdInrOnDate, searchAmfiSchemes, loadAddOptions } from '@/app/portfolio/actions'
 import { MIN_QUERY_CHARS, searchTerms, schemeTypeLine, type MfSchemeResult } from '@/lib/mf-schemes'
 import { fundDisplayName } from '@/lib/fund-name'
+import { tradeChips } from '@/lib/trade-chips'
 
 /** Accent-colours the typed text inside a fund name (first case-insensitive match; none if the terms are not contiguous). */
 function highlightMatch(name: string, query: string) {
@@ -78,6 +79,7 @@ export default function AddTxnModal({
   const [txnType, setTxnType]     = useState<'buy' | 'sell'>('buy')
   const [qty, setQty]             = useState('')
   const [price, setPrice]         = useState('')
+  const [allChips, setAllChips]   = useState(false)
   // A symbol quoted in another currency uses the same form: the price is in that currency and a
   // trade-date rate is added (the server stores it as `fx_rate`, so `amount` is INR).
   const [fxRate, setFxRate]       = useState('')
@@ -180,6 +182,8 @@ export default function AddTxnModal({
     ...mfRemote.filter(s => !heldCodes.has(s.code)),
   ]
   const mfSearchable = mfQuery.trim().length >= MIN_QUERY_CHARS
+
+  const chips = !options ? [] : allChips ? options.symbols : tradeChips(options, txnType, date, symbol)
 
   function retryOptions() { setOptionsFailed(false); setOptionsTry(n => n + 1) }
 
@@ -371,7 +375,8 @@ export default function AddTxnModal({
                     optionsFailed ? <OptionsRetry onRetry={retryOptions} /> : <p className="text-subheadline" style={{ color: 'var(--text-muted)' }}>Loading…</p>
                   ) : options.symbols.length > 0 ? (
                     <ChipGroup
-                      items={options.symbols}
+                      items={chips}
+                      onMore={chips.length < options.symbols.length ? () => setAllChips(true) : undefined}
                       selected={symbol}
                       onSelect={s => { setSymbol(s); setFxEdited(false) }}
                       variant={txnType === 'buy' ? 'positive' : 'negative'}

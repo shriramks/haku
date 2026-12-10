@@ -1,4 +1,5 @@
 'use server'
+import type { TradeSymbols } from '@/lib/trade-chips'
 import { after } from 'next/server'
 
 import { revalidatePath } from 'next/cache'
@@ -33,23 +34,22 @@ export async function loadPortfolioTables(): Promise<{
 }
 
 /** What the Add transaction sheet offers, read when it opens. */
-export async function loadAddOptions(): Promise<{
-  symbols: string[]
+export async function loadAddOptions(): Promise<TradeSymbols & {
   /** Quote currency of every symbol that is not INR (from the `stocks` master), by symbol. */
   currencies: Record<string, string>
   /** Funds with units left. */
   heldFunds: MFund[]
 }> {
-  const [symbols, funds, txns] = await Promise.all([getTradeSymbols(), getMFFunds(), getMFTransactions()])
+  const [trades, funds, txns] = await Promise.all([getTradeSymbols(), getMFFunds(), getMFTransactions()])
   const currencies = Object.fromEntries(
-    Object.values(await getStocks(symbols)).filter(s => s.currency !== 'INR').map(s => [s.symbol, s.currency]),
+    Object.values(await getStocks(trades.symbols)).filter(s => s.currency !== 'INR').map(s => [s.symbol, s.currency]),
   )
   const units = new Map<string, number>()
   for (const t of txns) units.set(t.fund_id, (units.get(t.fund_id) ?? 0) + (t.trade_type === 'buy' ? 1 : -1) * Number(t.units))
   const heldFunds = funds
     .filter(f => (units.get(f.id) ?? 0) > 0.0001)
     .sort((a, b) => a.scheme_name.localeCompare(b.scheme_name))
-  return { symbols, currencies, heldFunds }
+  return { ...trades, currencies, heldFunds }
 }
 
 // ── MF ────────────────────────────────────────────────────────────────────────

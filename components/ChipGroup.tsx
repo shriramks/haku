@@ -5,9 +5,11 @@ interface ChipGroupProps {
   selected: string | null
   onSelect: (item: string) => void
   variant?: 'positive' | 'negative'
+  /** Shows a trailing "More" chip. */
+  onMore?: () => void
 }
 
-export function ChipGroup({ items, selected, onSelect, variant = 'positive' }: ChipGroupProps) {
+export function ChipGroup({ items, selected, onSelect, variant = 'positive', onMore }: ChipGroupProps) {
   const accent = variant === 'positive' ? 'var(--c-positive)' : 'var(--c-negative)'
   return (
     <div className="flex flex-wrap gap-2">
@@ -26,6 +28,12 @@ export function ChipGroup({ items, selected, onSelect, variant = 'positive' }: C
           </button>
         )
       })}
+      {onMore && (
+        <button type="button" onClick={onMore} className="px-3 rounded-xl text-body font-semibold text-accent"
+          style={{ minHeight: 36, background: 'var(--bg-tertiary)', border: '1.5px solid transparent' }}>
+          More
+        </button>
+      )}
     </div>
   )
 }

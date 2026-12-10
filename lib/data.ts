@@ -1,4 +1,5 @@
 // Server-side data fetching helpers (used in Server Components only)
+import type { TradeSymbols } from './trade-chips'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { createSupabaseServerClient } from './supabase-server'
@@ -255,19 +256,29 @@ export const getTransactionsBySymbol = cachedUserScoped(
 )
 
 /**
- * The Add-transaction picker's stock chips (`loadAddOptions` → AddTxnModal):
- * every stock-priced symbol (`stockPlanRows`) ever given an allocation in any FY, and every symbol currently held,
- * planned or not, so it can be sold.
+ * The Add-transaction picker's stock chips (`loadAddOptions` → AddTxnModal, narrowed by `lib/trade-chips.ts`):
+ * every stock-priced symbol (`stockPlanRows`) ever planned or currently held, which of them are held, and each
+ * year's planned ones.
  */
-export const getTradeSymbols = userScoped(
-  [],
-  async (userId: string): Promise<string[]> => {
-    const [plan, stocks, etfs] = await Promise.all([
-      stockPlanRows(createSupabaseServiceClient(), userId, 'symbol'),
+export const getTradeSymbols = userScoped<[], TradeSymbols>(
+  { symbols: [], held: [], plans: [] },
+  async (userId: string): Promise<TradeSymbols> => {
+    const [plan, years, stocks, etfs] = await Promise.all([
+      stockPlanRows(createSupabaseServiceClient(), userId, 'symbol, fy_id'),
+      getPlanYears(),
       getTransactions(),
       getGoldEtfTransactions(),
     ])
-    return [...new Set([...(must(plan) ?? []).map(a => a.symbol as string), ...heldSymbols([...stocks, ...etfs])])].sort()
+    const rows = (must(plan) ?? []) as { symbol: string; fy_id: string }[]
+    const held = heldSymbols([...stocks, ...etfs])
+    return {
+      symbols: [...new Set([...rows.map(r => r.symbol), ...held])].sort(),
+      held,
+      plans: years.map(y => ({
+        start: y.start_date, end: y.end_date,
+        symbols: rows.filter(r => r.fy_id === y.id).map(r => r.symbol),
+      })),
+    }
   }
 )
 
