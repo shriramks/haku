@@ -38,7 +38,6 @@ export function LabeledInput({
           autoFocus={autoFocus}
           onChange={e => onChange?.(e.target.value)}
           onKeyDown={onEnter ? e => { if (e.key === 'Enter') onEnter() } : undefined}
-          onFocus={e => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
           className={box}
           style={boxStyle}
         />

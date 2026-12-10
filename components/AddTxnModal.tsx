@@ -346,8 +346,13 @@ export default function AddTxnModal({
         </div>
 
         <div className="flex-shrink-0" style={{ height: 14 }} />
-            <div className="flex-shrink-0" style={{ height: 14 }} />
           </>
+        }
+        pinnedWhileTyping={
+          <p className="tabnum font-bold text-title-2 text-center py-2 flex-shrink-0"
+             style={{ color: heroAmount > 0 ? heroColor : 'var(--text-faint)' }}>
+            {heroAmount > 0 ? formatINRFull(heroAmount) : '—'}
+          </p>
         }>
           <form onSubmit={submit} className="px-4 space-y-3">
 
@@ -498,7 +503,6 @@ export default function AddTxnModal({
                     <FieldLabel>Description (optional)</FieldLabel>
                     <input type="text" value={goldName} onChange={e => setGoldName(e.target.value)}
                       placeholder="e.g. 22K ring, hallmarked bar…"
-                      onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                       className="w-full px-3 py-2.5 rounded-xl text-body outline-none"
                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
                   </div>
@@ -549,7 +553,6 @@ export default function AddTxnModal({
                   <FieldLabel>Amount</FieldLabel>
                   <input type="number" inputMode="numeric" placeholder="150000" value={ppfAmount}
                     onChange={e => setPPFAmount(e.target.value)} required min="1"
-                    onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                     className="w-full px-3 rounded-xl text-headline font-bold tabnum outline-none"
                     style={{ height: 52, background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
                 </div>
@@ -585,7 +588,6 @@ export default function AddTxnModal({
                   <FieldLabel>Amount</FieldLabel>
                   <input type="number" inputMode="numeric" placeholder="51550" value={epfAmount}
                     onChange={e => setEPFAmount(e.target.value)} required min="1"
-                    onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                     className="w-full px-3 rounded-xl text-headline font-bold tabnum outline-none"
                     style={{ height: 52, background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
                 </div>
@@ -662,7 +664,6 @@ function SegmentToggle<T extends string>({ options, value, onChange }: {
 function MonthInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <input type="month" value={value} onChange={e => onChange(e.target.value)} required
-      onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
       className="w-full min-w-0 px-3 py-2.5 rounded-xl text-body outline-none max-w-full"
       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)', colorScheme: 'light dark', boxSizing: 'border-box' }} />
   )
@@ -671,7 +672,6 @@ function MonthInput({ value, onChange }: { value: string; onChange: (v: string) 
 function DateInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <input type="date" value={value} onChange={e => onChange(e.target.value)} required
-      onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
       className="w-full min-w-0 px-3 py-2.5 rounded-xl text-body outline-none max-w-full"
       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)', colorScheme: 'light dark', boxSizing: 'border-box' }} />
   )
@@ -689,7 +689,6 @@ function TwoColCell({ label, value, onChange, placeholder, decimal, right }: {
         placeholder={placeholder} value={value}
         onChange={e => onChange(e.target.value)}
         min={decimal ? '0.001' : '1'} step={decimal ? 'any' : '1'}
-        onFocus={e => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
         className="w-full bg-transparent tabnum font-bold outline-none"
         style={{ fontSize: 22, color: 'var(--text-primary)', textAlign: right ? 'right' : 'left' }}
       />

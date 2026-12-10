@@ -379,7 +379,7 @@ export default function DividendsClient({
 
       {/* Filter sheet */}
       {filterOpen && (
-        <BottomSheet onClose={() => setFilterOpen(false)} className="overflow-y-auto max-h-[80vh]">
+        <BottomSheet onClose={() => setFilterOpen(false)}>
           <SheetHeader
             title="Filter"
             left={
@@ -460,7 +460,7 @@ export default function DividendsClient({
 
       {/* Stock detail sheet */}
       {sheetSymbol && (
-        <BottomSheet onClose={() => setSheetSymbol(null)} className="overflow-y-auto max-h-[90vh]">
+        <BottomSheet onClose={() => setSheetSymbol(null)}>
           <SheetHeader
             title={sheetSymbol}
             right={
@@ -508,7 +508,7 @@ export default function DividendsClient({
 
           {bulkSaveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{bulkSaveError}</p>}
 
-          <div className="overflow-y-auto" style={{ maxHeight: '55vh' }}>
+          <div>
             {bulkConfirmItems.map((item, idx) => {
               const shares = Math.max(0, parseInt(item.sharesInput) || 0)
               const amount = item.per_share * shares

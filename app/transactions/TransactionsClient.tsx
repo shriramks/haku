@@ -661,7 +661,7 @@ function AssetSubSheet({ value, onApply, onClose }: {
         left={null}
         right={<button onClick={() => onApply(local)} className="font-semibold text-headline text-accent">Done</button>}
       />
-      <div style={{ overflowY: 'auto', maxHeight: '50vh' }}>
+      <div>
         <button
           onClick={() => setLocal(new Set())}
           className="w-full flex items-center justify-between px-5"

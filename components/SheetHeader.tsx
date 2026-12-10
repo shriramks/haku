@@ -13,8 +13,9 @@ export default function SheetHeader({
 
   return (
     <div
-      className="relative flex items-center px-5 pt-1 pb-3"
-      style={{ minHeight: 44 }}
+      data-sheet-header
+      className="sticky top-0 z-10 flex items-center px-5 pt-1 pb-3"
+      style={{ minHeight: 44, background: 'var(--bg-secondary)' }}
     >
       {has3Col && <div style={{ width: 60 }}>{left}</div>}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

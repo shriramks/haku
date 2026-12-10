@@ -277,7 +277,7 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 
 ### MixSheet (`components/MixSheet.tsx`)
 - **Pie labels** (`lib/pie-label.ts`): a slice's whole-number % is drawn only where its whole text box lies inside its own wedge and the circle — tried at 9 down to 6 viewBox units and from the preferred radius outward, never spilling over a neighbour. A slice with no spot (a sliver) has no label.
-- Opened by tapping the Portfolio allocation pie; titled "Portfolio Mix". Under the header sits a full-width two-way control, **Asset class | Region** (the Type / Market segmented control, `aria-pressed`), 20px above the lens; the sheet always opens on Asset class. The body scrolls inside the sheet (max 75dvh). The pie, a 6px India / US mini bar under it (same width, region tokens) and one line "India 91%  US 9%" (subheadline, `--text-2`, normal weight, whole percents that add to 100 — US rounded, India the rest) are one 44px+ button; the bar + line are the tap affordance, with no separate hint text. A `BottomSheet` with `SheetHeader` (Done on the right).
+- Opened by tapping the Portfolio allocation pie; titled "Portfolio Mix". Under the header sits a full-width two-way control, **Asset class | Region** (the Type / Market segmented control, `aria-pressed`), 20px above the lens; the sheet always opens on Asset class. The body scrolls inside the sheet. The pie, a 6px India / US mini bar under it (same width, region tokens) and one line "India 91%  US 9%" (subheadline, `--text-2`, normal weight, whole percents that add to 100 — US rounded, India the rest) are one 44px+ button; the bar + line are the tap affordance, with no separate hint text. A `BottomSheet` with `SheetHeader` (Done on the right).
 - **Asset class lens** (`components/ClassLens.tsx`): a 12px stacked bar (`--c-equity` / `--c-debt` / `--c-gold`, 2px gap), then one group per class, 20px apart. Every row is one 3-column grid (`1fr 78px 44px`, 8px gap, min 44px) so figures line up: name · amount (`Num align`) · whole percent. A class header is dot + name (`headline` bold), amount (`headline`, `--text-2`), % (`headline` bold) — the pie's own percent. Its rows sit 16px in: name (`headline`), amount (`body`, `--text-2`), % of the whole portfolio (`headline` semibold; `<1%` when it rounds to 0), so a class's rows add up to its header. Rows are kinds of holding (Equity: Stock/ETF, Mutual Fund. Debt: Liquid Fund, Arbitrage Fund, Other Debt, PPF, EPF. Gold: SGB, Stock/ETF, Physical) and tap — no caret — closing the sheet and opening the section that holds them; fund rows also set the MF pill. A class with one row has no sub-rows: its header is the tap target. Empty rows and classes are hidden. Math: `lib/class-breakdown.ts`.
 - **Region lens** (`components/RegionLens.tsx`): the content below.
 - Body: a 12px full-round stacked bar (India `--c-region-in`, US `--c-region-us`, 2px gap, `--bg-tertiary` track), then a two-item legend — dot, share (headline, semibold, tabnum) + label (body), amount (subheadline, `--text-2`) under it; India left, US right. Amounts via `Num`, no ₹.
@@ -376,22 +376,25 @@ One line, full width (min 56px), a grid `auto 1fr auto auto`: "Plan" (title-1 bo
 - A refused save keeps the sheet open and shows the reason in `--c-negative` under the figures.
 
 ### Gold inputs sheet (Stock Detail for GOLDCASE: `app/bands/[symbol]/GoldInputsSheet.tsx`)
-- A `BottomSheet` (no text field) opened from a **Gold inputs** row that takes the place of the stock-model rows on that screen (Risk Overlay, Snowball, Investability, Financials, Band Computation are absent for it). The row is body label `--text-2`, with the zone (Deep value / Buy / Mid / Trim zone) in `subheadline` `--text-faint` and a `›` before it opens.
+- A `BottomSheet` opened from a **Gold inputs** row that takes the place of the stock-model rows on that screen (Risk Overlay, Snowball, Investability, Financials, Band Computation are absent for it). The row is body label `--text-2`, with the zone (Deep value / Buy / Mid / Trim zone) in `subheadline` `--text-faint` and a `›` before it opens.
 - Header: `Close` (accent, headline) on the left, title centred, nothing on the right. Body: `DetailRow`s only, label and value, no section labels or helper text: GOLDBEES price, 200-week average, Distance from average, 52-week high, Below 52-week high (signed %, a `−` for a drop), Nifty 50, Gold per gram, Nifty / gold, Signal, Updated. Read-only.
 
-### KeyboardSheet (`components/KeyboardSheet.tsx`)
-- The sheet for anything with a text field: Add to Plan, the row edit sheet, Tax paid amount, Financials, Add transaction and the Transactions Stock / Date filters. An optional `pinned` block stays fixed under the header (Add transaction's Buy/Sell toggle and amount). A `BottomSheet` with no inputs stays a `BottomSheet`.
-- Exactly as tall as its content, capped at the area the user can see (`visualViewport.height` minus 24px, so it still reads as a sheet), pinned to the bottom of that area. With the keyboard up it sits right above it; iOS panning the page (`offsetTop`) is accounted for (`lib/useVisibleViewport.ts`). Before the viewport is measured the cap is `100dvh − 24px`.
-- The header (Cancel / title / action) is pinned and never scrolls; the body is the only scroll area (`overscroll-contain`). Nothing inside sets its own min or max height, and nothing nests a second scroller. Fields that must stay in view while typing (the fund search) are `sticky top-0` in the body.
-- No bottom transition: the position follows the viewport every frame.
-
-### BottomSheet
+### BottomSheet (`components/BottomSheet.tsx`)
+Every sheet, with or without a text field.
 ```
 Background: --bg-secondary
 Radius: rounded-t-3xl
-Padding: px-5 pt-5 pb-[safe-bottom + 24px]
-Handle: 4×36px rounded-full --bg-tertiary, centered, mt-2 mb-4
+Padding bottom: safe-bottom + 16px (8px with the keyboard open)
+Handle: 4×36px rounded-full --border, centered
 ```
+- Exactly as tall as its content, capped at the area the user can see (`visualViewport.height` minus 24px, so it still reads as a sheet), pinned to the bottom of that area. With the keyboard up it sits right above it; iOS panning the page (`offsetTop`) is accounted for (`lib/useVisibleViewport.ts`). Before the viewport is measured the cap is `100dvh − 24px`.
+- The header stays put (`SheetHeader` is sticky); the body is the only scroll area (`overscroll-contain`). Nothing inside sets its own min or max height, and nothing nests a second scroller. Fields that must stay in view while typing (the fund search) are `sticky top-0` in the body.
+- **The focused field is always visible.** The sheet scrolls to it on focus and again when the visible area changes (`lib/reveal-field.ts`). A field never calls `scrollIntoView` itself.
+- No bottom transition: the position follows the viewport every frame.
+- A change to sheet or keyboard behaviour is checked on an iPhone: tests have no keyboard.
+
+### KeyboardSheet (`components/KeyboardSheet.tsx`)
+- A `BottomSheet` with a Cancel / title / action header, for forms. An optional `pinned` block stays fixed under the header; `pinnedWhileTyping` replaces it while the keyboard is open (Add transaction: Buy/Sell toggle and amount become the amount on one line).
 
 ---
 

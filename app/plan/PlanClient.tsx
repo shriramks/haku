@@ -1095,7 +1095,7 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
   }
 
   return (
-    <BottomSheet onClose={onClose} className="overflow-hidden">
+    <BottomSheet onClose={onClose}>
       <SheetHeader
         title="New Plan"
         left={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Cancel</button>}

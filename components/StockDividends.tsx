@@ -193,7 +193,7 @@ export default function StockDividends({
           {saveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{saveError}</p>}
 
           {/* Scrollable rows */}
-          <div className="overflow-y-auto" style={{ maxHeight: '55vh' }}>
+          <div>
             {confirmItems.map((item, idx) => {
               const shares = Math.max(0, parseInt(item.sharesInput) || 0)
               const amount = item.per_share * shares

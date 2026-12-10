@@ -58,7 +58,7 @@ export default function BandComputationSheet({ band, allocation, onClose }: {
     : null
 
   return (
-    <BottomSheet onClose={onClose} className="overflow-y-auto max-h-[85vh]">
+    <BottomSheet onClose={onClose}>
       <SheetHeader
         title="Band Computation"
         left={null}

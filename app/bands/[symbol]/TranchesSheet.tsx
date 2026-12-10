@@ -40,7 +40,7 @@ export default function TranchesSheet({ symbol, tranches, remaining, budget, has
   const zoneStr = zone && (zone === 'DEEP_VALUE' || zone === 'BUY') ? zoneLabel(zone) : null
 
   return (
-    <BottomSheet onClose={onClose} className="overflow-y-auto max-h-[85vh]">
+    <BottomSheet onClose={onClose}>
       <SheetHeader
         title={
           showPill ? (

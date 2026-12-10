@@ -133,7 +133,7 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
   }
 
   return (
-    <BottomSheet onClose={close} className="overflow-y-auto max-h-[90vh]">
+    <BottomSheet onClose={close}>
       <SheetHeader
         title={
           <div className="flex flex-col items-center" style={{ gap: 1 }}>

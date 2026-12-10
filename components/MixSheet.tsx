@@ -22,13 +22,13 @@ export default function MixSheet({ classes, region, onPick, onClose }: {
   const [lens, setLens] = useState<Lens>('class')
 
   return (
-    <BottomSheet onClose={onClose} className="flex flex-col" >
+    <BottomSheet onClose={onClose}>
       <SheetHeader
         title="Portfolio Mix"
         left={null}
         right={<button onClick={onClose} className="text-accent text-headline" style={{ minHeight: 44 }}>Done</button>}
       />
-      <div className="px-5 pt-1 pb-8 overflow-y-auto" style={{ maxHeight: '75dvh' }}>
+      <div className="px-5 pt-1 pb-8">
         <div className="flex rounded-xl p-0.5" style={{ background: 'var(--bg-tertiary)', marginBottom: 20 }}>
           {LENSES.map(l => (
             <button key={l.key} onClick={() => setLens(l.key)} aria-pressed={lens === l.key}

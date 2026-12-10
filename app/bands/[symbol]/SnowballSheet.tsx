@@ -61,7 +61,7 @@ export default function SnowballSheet({ symbol, snowball, snapshot, priorSnapsho
   onClose: () => void
 }) {
   return (
-    <BottomSheet onClose={onClose} className="overflow-y-auto max-h-[90vh]">
+    <BottomSheet onClose={onClose}>
       <SheetHeader
         title={
           <div className="flex flex-col items-center" style={{ gap: 1 }}>
