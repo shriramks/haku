@@ -22,7 +22,6 @@ import {
   effectiveBands,
   snapUnit,
   snapPrice,
-  getTrancheCap,
 } from '../band-calculator'
 
 // ── calculateBands — base multiples (no factor inputs → Path B, sizeMod=1, no ROCE → factor=1) ──
@@ -508,34 +507,11 @@ describe('computeTranchePrices', () => {
     prices.forEach(p => expect(p).toBeLessThanOrEqual(1200))
   })
 
-  it('index ETF deep zone: spreads multiple tranches when CMP < buyLow', () => {
-    const buyLow = 684, buyHigh = 836, cmp = 676
-    const prices = computeTranchePrices(buyLow, buyHigh, cmp, 4, null, true)
-    expect(prices.length).toBeGreaterThan(1)
-    prices.forEach(p => expect(p).toBeLessThanOrEqual(cmp))
-  })
-
-  it('non-index deep zone: count drives tranche count', () => {
-    const prices = computeTranchePrices(1000, 1500, 850, 4, null, false)
+  it('deep zone: count drives tranche count', () => {
+    const prices = computeTranchePrices(1000, 1500, 850, 4)
     expect(prices.length).toBeGreaterThanOrEqual(2)
     expect(prices.length).toBeLessThanOrEqual(4)
     prices.forEach(p => expect(p).toBeLessThanOrEqual(850))
-  })
-
-  it('index ETF deep zone: 52wk low respected as floor in spread', () => {
-    const buyLow = 684, buyHigh = 836, cmp = 630, fiftyTwoWeekLow = 610
-    const prices = computeTranchePrices(buyLow, buyHigh, cmp, 4, fiftyTwoWeekLow, true)
-    expect(prices.length).toBeGreaterThan(1)
-    prices.forEach(p => {
-      expect(p).toBeGreaterThanOrEqual(fiftyTwoWeekLow)
-      expect(p).toBeLessThanOrEqual(cmp)
-    })
-  })
-
-  it('index ETF deep zone: 52wk low above CMP is ignored', () => {
-    const prices = computeTranchePrices(684, 836, 630, 4, 640, true)
-    expect(prices.length).toBeGreaterThan(1)
-    prices.forEach(p => expect(p).toBeLessThanOrEqual(630))
   })
 
   it('stress-compressed buyHigh: 52wkLow above shrunken zone falls back to buyLow floor', () => {
@@ -563,7 +539,7 @@ describe('computeTranchePrices — deep zone parameterised spread', () => {
   })
 
   it('count=7, deepExtension=0.10 → up to 7 prices spread across 10% below CMP', () => {
-    const prices = computeTranchePrices(1000, 1500, 1000, 7, null, false, null, 0.10)
+    const prices = computeTranchePrices(1000, 1500, 1000, 7, null, null, 0.10)
     expect(prices.length).toBeGreaterThanOrEqual(2)
     expect(prices.length).toBeLessThanOrEqual(7)
     prices.forEach(p => {
@@ -859,12 +835,6 @@ describe('S&P 500 Index category', () => {
     expect([r.buyLow, r.buyHigh, r.midLow, r.midHigh, r.trimPrice]).toEqual([190, 210, 210, 270, 300])
   })
 
-  it('caps buy levels at 3 tranches; other categories are uncapped', () => {
-    expect(getTrancheCap('S&P 500 Index')).toBe(3)
-    expect(getTrancheCap('Nifty 50 Index')).toBeNull()
-    expect(getTrancheCap('Hospitals')).toBeNull()
-    expect(getTrancheCap(null)).toBeNull()
-  })
 })
 
 describe('currency-aware tranche snap', () => {
@@ -881,7 +851,7 @@ describe('currency-aware tranche snap', () => {
     expect(snapPrice(142.2, 'USD')).toBe(142)
   })
   it('computeTranchePrices spreads USD-scale prices without collapsing to one', () => {
-    const prices = computeTranchePrices(125, 150, 146, 3, 122.5, true, null, 0.05, 'USD')
+    const prices = computeTranchePrices(125, 150, 146, 3, 122.5, null, 0.05, 'USD')
     expect(prices.length).toBeGreaterThanOrEqual(2)
     expect(prices.every(p => p % 0.5 === 0)).toBe(true)
     expect(Math.max(...prices)).toBeLessThanOrEqual(146)
@@ -902,15 +872,15 @@ describe('tick (a ~20 rupee instrument snaps to 0.01, not 5)', () => {
 
   it('computeTranchePrices spreads a buy band on the tick', () => {
     // CMP at the top of the band: floor 19.2, ceiling 21, room for 3 tranches at the 3% minimum gap (0.576)
-    expect(computeTranchePrices(19.2, 21, 21, 3, null, false, null, 0.05, 'INR', 0.01)).toEqual([19.2, 20.1, 21])
+    expect(computeTranchePrices(19.2, 21, 21, 3, null, null, 0.05, 'INR', 0.01)).toEqual([19.2, 20.1, 21])
   })
 
   it('a deep-zone spread steps below CMP on the tick', () => {
-    expect(computeTranchePrices(19.2, 21, 18, 5, null, false, null, 0.1, 'INR', 0.01)).toEqual([18, 17.55, 17.1, 16.65, 16.2])
+    expect(computeTranchePrices(19.2, 21, 18, 5, null, null, 0.1, 'INR', 0.01)).toEqual([18, 17.55, 17.1, 16.65, 16.2])
   })
 
   it('the hard cap never lifts a price above CMP', () => {
-    const prices = computeTranchePrices(19.2, 21, 19.5, 2, null, false, null, 0.05, 'INR', 0.01)
+    const prices = computeTranchePrices(19.2, 21, 19.5, 2, null, null, 0.05, 'INR', 0.01)
     expect(Math.max(...prices)).toBeLessThanOrEqual(19.5)
   })
 

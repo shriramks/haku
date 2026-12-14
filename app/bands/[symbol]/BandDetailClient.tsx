@@ -448,15 +448,17 @@ export default function BandDetailClient({
       </div>}
 
       {/* ── Buy Levels row → sheet ── */}
-      <div className="px-4" style={{ marginTop: 10 }}>
-        <button
-          onClick={() => setShowTranches(true)}
-          className="flex items-center justify-center gap-1.5 w-full rounded-2xl text-body font-semibold"
-          style={{ minHeight: 48, background: 'color-mix(in srgb, var(--accent) 20%, transparent)', border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)', color: 'var(--accent)' }}>
-          Buy Levels
-          <span style={{ opacity: 0.6 }}>›</span>
-        </button>
-      </div>
+      {!isIndex && (
+        <div className="px-4" style={{ marginTop: 10 }}>
+          <button
+            onClick={() => setShowTranches(true)}
+            className="flex items-center justify-center gap-1.5 w-full rounded-2xl text-body font-semibold"
+            style={{ minHeight: 48, background: 'color-mix(in srgb, var(--accent) 20%, transparent)', border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)', color: 'var(--accent)' }}>
+            Buy Levels
+            <span style={{ opacity: 0.6 }}>›</span>
+          </button>
+        </div>
+      )}
 
       {/* ── Sheets ── */}
       {showGoldInputs && (

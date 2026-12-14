@@ -97,3 +97,18 @@ describe('generateTranchesForSymbol — gold ETF (playbook Part E)', () => {
     expect(result).toMatchObject({ ok: false, status: 422 })
   })
 })
+
+describe('generateTranchesForSymbol — index funds', () => {
+  it('builds no buy levels and writes nothing, even in the buy zone', async () => {
+    const f = fakeSupabase()
+    const from = (f.client as unknown as { from: (t: string) => { maybeSingle: () => Promise<unknown> } }).from
+    const client = { from: (table: string) => {
+      const b = from(table)
+      if (table === 'stock_allocations') b.maybeSingle = async () => ({ data: { category: 'Nifty 50 Index' }, error: null })
+      return b
+    } } as never
+    const result = await generateTranchesForSymbol(client, 'u1', 'NIFTYBEES', 'fy1', 50_000)
+    expect(result).toEqual({ ok: true, blocked: true, reason: 'Index funds have no buy levels' })
+    expect(f.inserted).toEqual([])
+  })
+})

@@ -6,7 +6,7 @@ import { expireTag } from './expire-tag'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   computeTranchePrices, computeTrancheAmounts, stagedDeepCmp, snapPrice, snapUnit,
-  isIndexCategory, convictionMatrix, effectiveBands, getTrancheCap, type ConvictionParams,
+  isIndexCategory, convictionMatrix, effectiveBands, type ConvictionParams,
 } from './band-calculator'
 import { computeSnowball } from './snowball'
 import { GOLD_BAND_SYMBOL, GOLD_TICK, goldConviction, goldStoredState, goldZone } from './gold-bands'
@@ -74,6 +74,9 @@ export async function generateTranchesForSymbol(
     if (anyAlloc?.category) alloc = { ...anyAlloc, ...fyAllocMeta }
   }
 
+  // Index funds are bought as money comes in, whatever the zone: bands only (playbook Part C).
+  if (isIndexCategory(alloc?.category)) return { ok: true, blocked: true, reason: 'Index funds have no buy levels' }
+
   // Use stored band values — bands are only recomputed on Regen Bands.
   // effectiveBands applies the risk overlay (risk_multiplier) once, so every
   // downstream step — snowball, conviction, staged-deep cap, tranche pricing —
@@ -122,7 +125,6 @@ export async function generateTranchesForSymbol(
   const stagedCmp = stagedDeepCmp(liveCmp, buyLow, minBuyPrice, currency, tick)
 
   const deployable = Math.max(0, remainingInr)
-  const isIndex = isIndexCategory(alloc?.category)
 
   // Compute Snowball signal from stored snapshots and live CMP
   const snap0 = snapshots?.[0] ?? null
@@ -163,17 +165,13 @@ export async function generateTranchesForSymbol(
     return { ok: true, blocked: true, reason: `No tranches generated — ${isGold ? upperSymbol : 'stock'} is in ${where}` }
   }
 
-  // A slow-add sleeve (S&P 500) caps the number of buy levels.
-  const trancheCap = getTrancheCap(alloc?.category)
-  const trancheCount = trancheCap != null ? Math.min(conviction.trancheCount, trancheCap) : conviction.trancheCount
-
   // Gold MID buy path: two levels at CMP and 5% under it, outside the buy band.
   const aroundCmp = conviction.aroundCmp === true && liveCmp != null
   const prices = aroundCmp
-    ? computeTranchePrices(liveCmp! * 0.95, liveCmp!, liveCmp, trancheCount, fiftyTwoWeekLow, false, null, 0.05, currency, tick)
+    ? computeTranchePrices(liveCmp! * 0.95, liveCmp!, liveCmp, conviction.trancheCount, fiftyTwoWeekLow, null, 0.05, currency, tick)
     : computeTranchePrices(
-        buyLow, buyHigh, stagedCmp, trancheCount,
-        fiftyTwoWeekLow, isIndex, conviction.ceilingOverride, conviction.deepExtension, currency, tick,
+        buyLow, buyHigh, stagedCmp, conviction.trancheCount,
+        fiftyTwoWeekLow, conviction.ceilingOverride, conviction.deepExtension, currency, tick,
       )
 
   // Sort highest to lowest (index 0 = nearest to market, last = deepest)

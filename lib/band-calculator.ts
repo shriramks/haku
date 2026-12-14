@@ -15,8 +15,6 @@ interface IndexSpec {
   multiples: Mult
   /** Where the index PE comes from: an NSE index (level + PE) or DQYDJ's S&P 500 earnings (PE = index level / earnings). */
   indexSource: { feed: 'nse'; name: string } | { feed: 'dqydj' }
-  /** Cap on generated buy levels, for a sleeve that is added to slowly. */
-  maxTranches?: number
 }
 
 interface StockSpec {
@@ -38,8 +36,8 @@ export const CATEGORY_SPEC: Record<StockCategory, CategorySpec> = {
     multiples: { buyLow: 18, buyHigh: 20, midLow: 20, midHigh: 22, trim: 24 } },
   'Nifty Next 50 Index': { kind: 'index', indexSource: { feed: 'nse', name: 'NIFTY NEXT 50' },
     multiples: { buyLow: 17, buyHigh: 20, midLow: 20, midHigh: 23, trim: 26 } },
-  // S&P 500 (SPYL): eps = cmp / spot PE, in the ETF's own currency. A slow-add sleeve: 3 buy levels at most.
-  'S&P 500 Index':       { kind: 'index', indexSource: { feed: 'dqydj' }, maxTranches: 3,
+  // S&P 500 (SPYL): eps = cmp / spot PE, in the ETF's own currency.
+  'S&P 500 Index':       { kind: 'index', indexSource: { feed: 'dqydj' },
     multiples: { buyLow: 19, buyHigh: 21, midLow: 21, midHigh: 27, trim: 30 } },
   'Cap-Light Infra': { kind: 'stock', midpointPE: 31.5, roceThreshold: 22,
     multiples: { buyLow: 28, buyHigh: 35, midLow: 36, midHigh: 44, trim: 45 } },
@@ -73,12 +71,6 @@ export function getIndexSource(category: string | null | undefined): string | nu
 export function getIndexFeed(category: string | null | undefined): 'nse' | 'dqydj' | null {
   const spec = specOf(category)
   return spec?.kind === 'index' ? spec.indexSource.feed : null
-}
-
-/** Maximum number of buy levels for a category, or null when uncapped. */
-export function getTrancheCap(category: string | null | undefined): number | null {
-  const spec = specOf(category)
-  return spec?.kind === 'index' ? (spec.maxTranches ?? null) : null
 }
 
 export function hasGrowthFloor(category: string | null | undefined): boolean {
@@ -528,7 +520,6 @@ export function computeTranchePrices(
   cmp: number | null,
   count = 3,
   fiftyTwoWeekLow?: number | null,
-  isIndex = false,
   ceilingOverride?: number | null,
   deepExtension = 0.05,
   currency = 'INR',
@@ -547,19 +538,10 @@ export function computeTranchePrices(
   const floor = raw52Floor <= ceiling ? raw52Floor : buyLow
 
   // Deep zone (floor >= ceiling): CMP is below buyLow — already strong-buy territory.
-  // Index ETFs: spread tranches from (CMP - zone_width) to CMP.
-  // All other stocks: spread 2–3 tranches at 5% steps below CMP. Equal-weighted by
+  // Spread 2–3 tranches at 5% steps below CMP. Equal-weighted by
   // the caller. No further spreading into unknown downside; 5% steps are realistic
   // limit orders in a fast-moving deep-value situation.
   if (floor >= ceiling) {
-    if (isIndex && cmp != null && cmp > 0) {
-      const zoneWidth = buyHigh - buyLow
-      const deepFloor = Math.max(1, cmp - zoneWidth)
-      const deepCeil  = cmp
-      if (deepFloor < deepCeil) {
-        return computeTranchePrices(deepFloor, deepCeil, cmp, count, fiftyTwoWeekLow, false, null, 0.05, currency, tick)
-      }
-    }
     const ref        = cmp ?? floor
     const deepCount  = Math.max(2, count)
     const step       = deepCount > 1 ? deepExtension / (deepCount - 1) : 0

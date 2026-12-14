@@ -204,7 +204,7 @@ computing one as `100 − other`.
 **Priority order:**
 1. FY selector
 2. Primary action row — operational actions only (`Refresh CMP`, `Regen Bands`); global valuation settings such as `Set 10Y Yield` belong under the settings icon, not in this row. `Set 10Y Yield` is typed and shown in % (`7.12`) and stored as the decimal; Save stays off until the stored value has been read. `Regen Financials` lives inside the Financials sheet (per-stock), not in this row.
-3. One row per stock, alphabetical (rows never move with price): symbol, a mini band bar with the CMP on it, the CMP, chevron. A row with nothing left is dimmed. Tapping opens Band Detail, where the band prices and Buy Levels are.
+3. One row per stock, alphabetical (rows never move with price): symbol, a mini band bar with the CMP on it, the CMP, chevron. A row with nothing left is dimmed. Tapping opens Band Detail, where the band prices and Buy Levels are. Index funds have bands but no Buy Levels.
 
 **Regen Bands (all)** runs three stocks at a time, shows how many are done, and names the ones that failed (they keep their old bands). Switching year replaces the page (no extra Back step), with a spinner until the new year is read.
 
@@ -235,7 +235,7 @@ computing one as `100 − other`.
    - Shares held (all-time net qty)
    - Avg Cost
 6. **Snowball Check** — tappable row (shown only when holding shares); opens Snowball sheet with zone, 3 conditions, entry strength, and prior-snapshot comparison. Signal pill shown inline on the row.
-7. Tranches — Generate / Add / list; Buy Levels sheet header shows Snowball signal pill + descriptor line ("{n} tranches · Aggressive / Measured") when tranches exist
+7. Tranches — Generate / Add / list; Buy Levels sheet header shows Snowball signal pill + descriptor line ("{n} tranches · Aggressive / Measured") when tranches exist. Not on index funds (NIFTYBEES, JUNIORBEES, SPYL), which are bought as money comes in (playbook Part C)
 8. Edit Financials button — opens sheet (rarely needed)
 
 **What is NOT here:** Transactions, P&L hero, manual CMP input.
