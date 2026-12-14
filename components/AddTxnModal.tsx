@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, OFFLINE } from '@/lib/error-alert'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { todayISO, previousMonth, formatINRFull, formatPriceFineNum, formatUsd } from '@/lib/formatter'
@@ -66,7 +67,6 @@ export default function AddTxnModal({
   const [assetPickerOpen, setAssetPickerOpen] = useState(false)
   const [date, setDate]                       = useState(todayISO())
   const [loading, setLoading]                 = useState(false)
-  const [error, setError]                     = useState<string | null>(null)
   const [done, setDone]                       = useState(false)
 
   // ── What there is to pick from; null until read ─
@@ -218,6 +218,9 @@ export default function AddTxnModal({
     : null
 
   // ── Submit ─────────────────────────────────────────────────────────────────
+  const failed = (reason: string) =>
+    alertWriteFailure("Couldn't Save", reason, 'No transaction was saved.', assetType === 'stock' ? symbol : undefined)
+
   async function save() {
     let err: string | null = null
 
@@ -236,7 +239,7 @@ export default function AddTxnModal({
     } else if (assetType === 'mf') {
       if (!mfFund || !mfUnits || !mfNav) { setLoading(false); return }
       const { fundId, error: fundErr } = await upsertMFund(mfFund.code, mfFund.name, mfFund.schemeType)
-      if (fundErr || !fundId) { setError(fundErr ?? 'Failed to save fund'); setLoading(false); return }
+      if (fundErr || !fundId) { failed(fundErr ?? 'The fund could not be saved'); setLoading(false); return }
       const { error: txnErr } = await addMFTransaction(fundId, date, txnType, parseFloat(mfUnits), parseFloat(mfNav))
       err = txnErr ?? null
 
@@ -257,16 +260,16 @@ export default function AddTxnModal({
     }
 
     setLoading(false)
-    if (err) { setError(err); return }
+    if (err) { failed(err); return }
     setDone(true)
     setTimeout(() => { router.refresh(); onClose() }, 700)
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    setLoading(true); setError(null)
+    setLoading(true)
     // A call that rejects (offline, or a read the server could not make) must not leave the button spinning.
-    await save().catch(() => { setLoading(false); setError('Could not save') })
+    await save().catch(() => { setLoading(false); failed(OFFLINE) })
   }
 
   const chipLabel = ASSET_TYPES.find(t => t.id === assetType)!.label
@@ -412,8 +415,6 @@ export default function AddTxnModal({
                   </div>
                 )}
 
-                {error && <p className="text-negative text-body text-center">{error}</p>}
-
                 <Button type="submit" loading={loading}
                   disabled={!options || !qty || !price || !symbol || (isForeign && !parseFloat(fxRate))} fullWidth
                   style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
@@ -476,8 +477,6 @@ export default function AddTxnModal({
                   </div>
                 </div>
 
-                {error && <p className="text-negative text-subheadline text-center">{error}</p>}
-
                 <Button type="submit" loading={loading} disabled={!mfFund || !mfUnits || !mfNav} fullWidth
                   style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
                   {done ? '✓ Added' : txnType === 'buy' ? 'Buy' : 'Sell'}
@@ -538,8 +537,6 @@ export default function AddTxnModal({
                   </div>
                 )}
 
-                {error && <p className="text-negative text-subheadline text-center">{error}</p>}
-
                 <Button type="submit" loading={loading} disabled={!goldQty || !goldPrice} fullWidth
                   style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
                   {done ? '✓ Added' : txnType === 'buy' ? 'Save Buy' : 'Save Sell'}
@@ -560,9 +557,7 @@ export default function AddTxnModal({
                     onChange={e => setPPFAmount(e.target.value)} required min="1"
                     className="w-full px-3 rounded-xl text-headline font-bold tabnum outline-none"
                     style={{ height: 52, background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
-                </div>
-                {error && <p className="text-negative text-subheadline text-center">{error}</p>}
-                <Button type="submit" loading={loading} disabled={!ppfAmount} fullWidth
+                </div>                <Button type="submit" loading={loading} disabled={!ppfAmount} fullWidth
                   style={{ background: done ? 'var(--border)' : ppfColor }}>
                   {done ? '✓ Added' : `Save ${PPF_TYPES.find(o => o.id === ppfType)!.label}`}
                 </Button>
@@ -595,9 +590,7 @@ export default function AddTxnModal({
                     onChange={e => setEPFAmount(e.target.value)} required min="1"
                     className="w-full px-3 rounded-xl text-headline font-bold tabnum outline-none"
                     style={{ height: 52, background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
-                </div>
-                {error && <p className="text-negative text-subheadline text-center">{error}</p>}
-                <Button type="submit" loading={loading} disabled={!epfAmount || (epfType === 'deposit' && !epfWageMonth)} fullWidth
+                </div>                <Button type="submit" loading={loading} disabled={!epfAmount || (epfType === 'deposit' && !epfWageMonth)} fullWidth
                   style={{ background: done ? 'var(--border)' : undefined }}>
                   {done ? '✓ Added' : `Save ${EPF_TYPES.find(o => o.id === epfType)!.label}`}
                 </Button>
@@ -612,7 +605,7 @@ export default function AddTxnModal({
 <p className="label-section px-5 pt-1 pb-3">Asset type</p>
               {ASSET_TYPES.map(({ id, label, Icon }) => (
                 <button key={id} type="button"
-                  onClick={() => { if (isInterestMode) setDate(todayISO()); setAssetType(id); setAssetPickerOpen(false); setError(null); setDone(false) }}
+                  onClick={() => { if (isInterestMode) setDate(todayISO()); setAssetType(id); setAssetPickerOpen(false); setDone(false) }}
                   className="flex items-center w-full px-5"
                   style={{ minHeight: 56 }}>
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center mr-4 flex-shrink-0"

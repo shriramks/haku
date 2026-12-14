@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, showAlert, asSentence, OFFLINE } from '@/lib/error-alert'
 import { useState } from 'react'
 import { formatDate, trimZero } from '@/lib/formatter'
 import { Num } from '@/components/Num'
@@ -30,23 +31,23 @@ export default function StockDividends({
   const [refreshing, setRefreshing] = useState(false)
   const [confirmItems, setConfirmItems] = useState<ConfirmItem[] | null>(null)
   const [upToDate, setUpToDate] = useState(false)
-  const [fetchError, setFetchError] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   function sharesAtDate(date: string): number {
     return netStockQtyAsOf(initialTransactions.filter(t => t.symbol === symbol), date)
   }
 
+  const fetchFailed = (reason: string) =>
+    showAlert({ title: "Couldn't Fetch Dividends", message: `${asSentence(reason)} Saved dividends are unchanged.`, symbol })
+
   async function handleRefresh() {
     setRefreshing(true)
     setUpToDate(false)
-    setFetchError(false)
-    setSaveError(null)
     try {
       const res = await fetch(`/api/dividends/fetch/${encodeURIComponent(symbol)}`)
       if (!res.ok) {
-        setFetchError(true)
+        const body = await res.json().catch(() => null) as { error?: string } | null
+        fetchFailed(body?.error ?? `The server returned ${res.status}.`)
         return
       }
       const fetched: { ex_date: string; per_share: number }[] = await res.json()
@@ -65,6 +66,8 @@ export default function StockDividends({
           skip: shares === 0,
         }
       }))
+    } catch {
+      fetchFailed(OFFLINE)
     } finally {
       setRefreshing(false)
     }
@@ -84,10 +87,9 @@ export default function StockDividends({
       .filter(r => r.shares > 0)
     if (toSave.length === 0) { setConfirmItems(null); return }
     setSaving(true)
-    setSaveError(null)
-    const { error } = await saveDividends(toSave).catch(() => ({ error: 'Network error — try again' }))
+    const { error } = await saveDividends(toSave).catch(() => ({ error: OFFLINE }))
     setSaving(false)
-    if (error) setSaveError(error)
+    if (error) alertWriteFailure("Couldn't Save", error, 'No dividends were saved.', symbol)
     else setConfirmItems(null)
   }
 
@@ -123,11 +125,6 @@ export default function StockDividends({
       {upToDate && (
         <p className="px-4 pb-2 text-subheadline" style={{ color: 'var(--text-muted)' }}>
           Already up to date
-        </p>
-      )}
-      {fetchError && (
-        <p className="px-4 pb-2 text-subheadline" style={{ color: 'var(--destructive)' }}>
-          Failed to fetch dividends — try again
         </p>
       )}
 
@@ -189,8 +186,6 @@ export default function StockDividends({
               </button>
             }
           />
-
-          {saveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{saveError}</p>}
 
           {/* Scrollable rows */}
           <div>

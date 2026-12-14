@@ -26,6 +26,7 @@ vi.mock('@/components/UserMenu', () => ({ default: () => <span /> }))
 vi.mock('@/lib/supabase-browser', () => ({ getSupabaseBrowser: () => ({}) }))
 
 import PlanClient from '../../app/plan/PlanClient'
+import { dismissAlert, getAlert } from '../error-alert'
 
 const FY: FiscalYear = {
   id: '11111111-1111-4111-8111-111111111111', label: 'FY27', start_date: '2026-04-01', end_date: '2027-03-31',
@@ -45,7 +46,7 @@ const renderPlan = (fy: FiscalYear = FY, rows: StockAllocation[] = ROWS) =>
 const rowButton = (symbol: string) => screen.getByText(symbol).closest('button') as HTMLButtonElement
 
 beforeEach(() => { localStorage.clear() })
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); dismissAlert(); vi.clearAllMocks() })
 
 describe('Plan screen', () => {
   it('shows invested and left on every row and sleeve', () => {
@@ -107,7 +108,7 @@ describe('Plan screen', () => {
     await user.click(rowButton('GOLDCASE'))
     await user.click(screen.getByText('Remove from Plan'))
     await user.click(screen.getByText('Remove', { selector: 'button' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Could not remove')
+    await waitFor(() => expect(getAlert()?.message).toBe('Could not remove. The plan is unchanged.'))
   })
 
   it('Rename Ticker asks first, renames only on confirm, and shows a refusal', async () => {
@@ -122,7 +123,7 @@ describe('Plan screen', () => {
     expect(actions.renameSymbol).not.toHaveBeenCalled()
     await user.click(screen.getByText('Rename', { selector: 'button' }))
     expect(actions.renameSymbol).toHaveBeenCalledWith('INFY', 'NEWCO')
-    expect((await screen.findByRole('alert')).textContent).toBe('NEWCO is already in use')
+    await waitFor(() => expect(getAlert()?.message).toBe('NEWCO is already in use. The plan is unchanged.'))
   })
 
   it('Save on a row sheet saves the share through savePlan, the pool unchanged', async () => {
@@ -144,7 +145,7 @@ describe('Plan screen', () => {
     await user.click(rowButton('INFY'))
     await user.click(screen.getByText('+'))
     await user.click(screen.getByText('Save'))
-    expect(await screen.findByText('A row share must be above 0%')).toBeTruthy()
+    await waitFor(() => expect(getAlert()?.message).toBe('A row share must be above 0%. The plan is unchanged.'))
     expect(screen.getByText('Remove from Plan')).toBeTruthy()
   })
 
@@ -192,7 +193,7 @@ describe('Plan screen', () => {
     await user.click(screen.getByText('Edit'))
     await user.click(screen.getByText('Delete Plan'))
     await user.click(screen.getByText('Delete', { selector: 'button' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Could not delete')
+    await waitFor(() => expect(getAlert()?.message).toBe('Could not delete. The plan is unchanged.'))
     expect(screen.getByText('FY27 Plan')).toBeTruthy()
   })
 

@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, OFFLINE } from '@/lib/error-alert'
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FiscalYear, Transaction, DividendTransaction, AdvanceTaxPaidRow } from '@/lib/types'
@@ -252,7 +253,7 @@ export default function TaxClient({
 
   /** The reason it was not saved, or null. */
   async function savePaid(fy: FiscalYear, key: MilestoneKey, amount: number): Promise<string | null> {
-    return (await saveAdvanceTaxPaid(fy.id, key, amount).catch(() => ({ error: 'Network error — try again' }))).error
+    return (await saveAdvanceTaxPaid(fy.id, key, amount).catch(() => ({ error: OFFLINE }))).error
   }
 
   return (
@@ -354,7 +355,6 @@ function PaidAmountSheet({ row, onClose, onSave }: {
 }) {
   const [value, setValue]   = useState(row.paid ? String(row.paid) : '')
   const [saving, setSaving] = useState(false)
-  const [error, setError]   = useState<string | null>(null)
 
   // Lock body scroll while the sheet is open — matches AddTxnModal. Without
   // this, iOS auto-scrolls the page to keep the focused input visible at the
@@ -373,10 +373,9 @@ function PaidAmountSheet({ row, onClose, onSave }: {
 
   async function handleSave() {
     setSaving(true)
-    setError(null)
     const err = await onSave(parseFloat(value) || 0)
     setSaving(false)
-    if (err) setError(err)
+    if (err) alertWriteFailure("Couldn't Save", err, 'The paid amount is unchanged.')
     else onClose()
   }
 
@@ -402,7 +401,6 @@ function PaidAmountSheet({ row, onClose, onSave }: {
           autoFocus
         />
       </div>
-      {error && <p role="alert" className="px-5 pb-3 text-subheadline text-negative">{error}</p>}
     </KeyboardSheet>
   )
 }

@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, OFFLINE } from '@/lib/error-alert'
 import { useState } from 'react'
 import { formatDate, formatPriceNum, formatPriceFineNum, formatUsd } from '@/lib/formatter'
 import { updateStockTransaction, deleteStockTransaction } from '@/app/actions'
@@ -236,7 +237,6 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   onSavedEPF?: (updated: EPFTransaction) => void
 }) {
   const [activeEdit, setActiveEdit] = useState<ActiveEdit | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
   const stock = txn.rawStock
   const mf    = txn.rawMF
@@ -245,7 +245,6 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   const epf   = txn.rawEPF
 
   function openEdit() {
-    setError(null)
     if (stock) {
       setActiveEdit({ kind: 'stock', qty: String(stock.quantity), price: String(stock.price), rate: stock.fx_rate !== 1 ? String(stock.fx_rate) : null, date: stock.trade_date, saving: false, confirming: false })
     } else if (mf) {
@@ -261,19 +260,19 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
 
   function cancelEdit() { setActiveEdit(null) }
 
-  /** A failed write leaves the row open, with the reason, and the list unchanged. */
-  function fail(message: string) {
-    setError(message)
+  /** A failed write leaves the row open and the list unchanged; the alert says why. */
+  function fail(title: string, reason: string) {
+    alertWriteFailure(title, reason, 'The transaction is unchanged.', stock?.symbol)
     setActiveEdit(prev => prev ? { ...prev, saving: false } : null)
   }
 
   async function doDelete() {
     if (txn.asset === 'stock') {
-      const res = await deleteStockTransaction(txn.id).catch(() => ({ error: 'Could not delete' }))
-      if (res.error) return fail(res.error)
+      const res = await deleteStockTransaction(txn.id).catch(() => ({ error: OFFLINE }))
+      if (res.error) return fail("Couldn't Delete", res.error)
     } else {
-      const res = await deletePortfolioTransaction(txn.asset, txn.id).catch(() => ({ error: 'Could not delete' }))
-      if (res.error) return fail(res.error)
+      const res = await deletePortfolioTransaction(txn.asset, txn.id).catch(() => ({ error: OFFLINE }))
+      if (res.error) return fail("Couldn't Delete", res.error)
     }
     onDelete?.(txn.id, txn.asset)
   }
@@ -314,10 +313,9 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
 
   async function save() {
     if (!activeEdit || saveDisabled) return
-    setError(null)
     setActiveEdit(prev => prev ? { ...prev, saving: true } : null)
-    const failed = await write(activeEdit).catch(() => 'Could not save')
-    if (failed) fail(failed)
+    const failed = await write(activeEdit).catch(() => OFFLINE)
+    if (failed) fail("Couldn't Save", failed)
     else setActiveEdit(null)
   }
 
@@ -533,7 +531,6 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
           </>
         )}
 
-        {error && <p role="alert" className="text-negative text-body text-center mb-2">{error}</p>}
 
         <EditActions
           confirming={activeEdit.confirming}

@@ -36,8 +36,8 @@ function Alert({ alert }: { alert: ShownAlert }) {
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/40" style={{ zIndex: 300 }} />
-      <div className="fixed left-0 right-0 flex items-center justify-center" style={{ zIndex: 300, bottom, height: height || '100dvh' }}>
+      <div data-error-alert className="fixed inset-0 bg-black/40" style={{ zIndex: 300 }} />
+      <div data-error-alert className="fixed left-0 right-0 flex items-center justify-center" style={{ zIndex: 300, bottom, height: height || '100dvh' }}>
         <div role="alertdialog" aria-modal="true" aria-labelledby="alert-title" aria-describedby="alert-message"
           className="flex flex-col rounded-2xl overflow-hidden text-center"
           style={{ width: 270, maxHeight: '80%', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>

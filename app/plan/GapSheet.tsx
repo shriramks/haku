@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure } from '@/lib/error-alert'
 import { useState } from 'react'
 import { Num } from '@/components/Num'
 import { Button } from '@/components/Button'
@@ -32,7 +33,6 @@ export function GapSheet({ sleeve, gap, totalPct, rows, amount, activity, onClos
 }) {
   const [picked, setPicked] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const choices = rows.flatMap(row => {
     const pct = absorbPct(row.allocation_pct, totalPct)
     if (pct === null) return []
@@ -45,9 +45,8 @@ export function GapSheet({ sleeve, gap, totalPct, rows, amount, activity, onClos
     const choice = choices.find(c => c.row.id === picked)
     if (!choice) return
     setSaving(true)
-    setError(null)
     const err = await onSave(choice.row.id, choice.pct)
-    if (err) setError(err)
+    if (err) alertWriteFailure("Couldn't Save", err, 'The plan is unchanged.', choice.row.symbol)
     setSaving(false)
   }
 
@@ -88,8 +87,6 @@ export function GapSheet({ sleeve, gap, totalPct, rows, amount, activity, onClos
           </button>
           )
         })}
-
-        {error && <div className="px-5 py-3"><p role="alert" className="text-body text-negative">{error}</p></div>}
 
         {onAdd && (
           <button onClick={onAdd} className="w-full flex items-center gap-3 px-5 py-3.5 tap-row" style={{ minHeight: 56 }}>

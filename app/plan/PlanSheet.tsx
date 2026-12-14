@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, showAlert } from '@/lib/error-alert'
 import { useState } from 'react'
 import { Num } from '@/components/Num'
 import { Button } from '@/components/Button'
@@ -35,7 +36,6 @@ export function PlanSheet({ fy, fyHasTrades, prevFYLabel, onClose, onSave, onDel
     equity: sleevePct(fy, 'equity'), debt: sleevePct(fy, 'debt'), gold: sleevePct(fy, 'gold'),
   })
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
@@ -46,19 +46,17 @@ export function PlanSheet({ fy, fyHasTrades, prevFYLabel, onClose, onSave, onDel
   const set = (sl: Sleeve, v: number) => setVals(prev => ({ ...prev, [sl]: Math.max(0, round1(v)) }))
 
   async function handleSave() {
-    if (budget <= 0) { setError('Enter a budget'); return }
+    if (budget <= 0) { showAlert({ title: "Couldn't Save", message: 'Enter a budget.', informational: true }); return }
     setSaving(true)
-    setError(null)
     const err = await onSave({ total_budget_inr: budget, equity_pct: vals.equity, debt_pct: vals.debt, gold_pct: vals.gold })
-    if (err) setError(err)
+    if (err) alertWriteFailure("Couldn't Save", err, 'The plan is unchanged.')
     setSaving(false)
   }
 
   async function handleDelete() {
     setDeleting(true)
-    setError(null)
     const err = await onDelete()
-    if (err) { setError(err); setConfirmDelete(false) }
+    if (err) { alertWriteFailure("Couldn't Delete Plan", err, 'The plan is unchanged.'); setConfirmDelete(false) }
     setDeleting(false)
   }
 
@@ -108,7 +106,6 @@ export function PlanSheet({ fy, fyHasTrades, prevFYLabel, onClose, onSave, onDel
           ))}
         </div>
         <PlanFigures rows={[{ label: 'Plan total', now: { pct: total }, gap: true, tone: true }]} />
-        {error && <div className="px-5 py-3"><p role="alert" className="text-body text-negative">{error}</p></div>}
 
         {!fyHasTrades && (
           <div className="px-5 pt-2">

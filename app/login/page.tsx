@@ -1,4 +1,5 @@
 'use client'
+import { showAlert, asSentence, OFFLINE } from '@/lib/error-alert'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
@@ -8,18 +9,18 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
-    setError(null)
     const supabase = getSupabaseBrowser()
 
     const { error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
-      setError(error.message)
+      // supabase-js reports a request that got no answer as this error class, with the browser's own wording.
+      const message = error.name === 'AuthRetryableFetchError' ? OFFLINE : asSentence(error.message)
+      showAlert({ title: "Couldn't Sign In", message })
       setLoading(false)
       return
     }
@@ -65,10 +66,6 @@ export default function LoginPage() {
                      placeholder:text-black/30 dark:placeholder:text-white/30
                      border border-black/10 dark:border-white/10"
         />
-
-        {error && (
-          <p className="text-red-400 text-sm text-center">{error}</p>
-        )}
 
         <button
           type="submit"

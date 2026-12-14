@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, OFFLINE } from '@/lib/error-alert'
 import type { ReactNode } from 'react'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -30,7 +31,6 @@ export default function UserMenu({ extraSections = [] }: Props) {
   const [keyInput, setKeyInput]         = useState('')
   const [showKeyInput, setShowKeyInput] = useState(false)
   const [savingKey, setSavingKey]       = useState(false)
-  const [keyError, setKeyError]         = useState('')
   const [theme, setTheme]               = useState<'auto' | 'light' | 'dark'>('auto')
   const ref                             = useRef<HTMLDivElement>(null)
   const router                          = useRouter()
@@ -49,7 +49,9 @@ export default function UserMenu({ extraSections = [] }: Props) {
       setHasKey(d.hasKey ?? false)
     }).catch(() => {})
     function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      // The alert is drawn outside the menu; tapping it must not close the menu under it.
+      const inAlert = (e.target as Element).closest?.('[data-error-alert]')
+      if (!inAlert && ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false)
         setShowKeyInput(false)
       }
@@ -68,36 +70,44 @@ export default function UserMenu({ extraSections = [] }: Props) {
 
   async function saveKey() {
     setSavingKey(true)
-    setKeyError('')
     try {
       const res = await fetch('/api/settings/gemini-key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key: keyInput.trim() }),
       })
-      const json = await res.json()
-      if (!res.ok) {
-        setKeyError(json.error ?? 'Failed to save')
+      const json = await res.json().catch(() => null) as { error?: string; hasKey?: boolean } | null
+      if (!res.ok || !json) {
+        alertWriteFailure("Couldn't Save Key", json?.error ?? `The server returned ${res.status}`, 'The saved key is unchanged.')
       } else {
-        setHasKey(json.hasKey)
+        setHasKey(json.hasKey ?? true)
         setKeyInput('')
         setShowKeyInput(false)
       }
     } catch {
-      setKeyError('Network error')
+      alertWriteFailure("Couldn't Save Key", OFFLINE, '')
     }
     setSavingKey(false)
   }
 
   async function clearKey() {
     setSavingKey(true)
-    await fetch('/api/settings/gemini-key', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: '' }),
-    })
-    setHasKey(false)
-    setShowKeyInput(false)
+    try {
+      const res = await fetch('/api/settings/gemini-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: '' }),
+      })
+      if (res.ok) {
+        setHasKey(false)
+        setShowKeyInput(false)
+      } else {
+        const json = await res.json().catch(() => null) as { error?: string } | null
+        alertWriteFailure("Couldn't Clear Key", json?.error ?? `The server returned ${res.status}`, 'The saved key is unchanged.')
+      }
+    } catch {
+      alertWriteFailure("Couldn't Clear Key", OFFLINE, '')
+    }
     setSavingKey(false)
   }
 
@@ -233,10 +243,9 @@ export default function UserMenu({ extraSections = [] }: Props) {
                     style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}
                     autoFocus
                   />
-                  {keyError && <p className="text-footnote text-negative">{keyError}</p>}
                   <div className="flex gap-2">
                     <button
-                      onClick={() => { setShowKeyInput(false); setKeyInput(''); setKeyError('') }}
+                      onClick={() => { setShowKeyInput(false); setKeyInput('') }}
                       className="flex-1 min-h-[44px] rounded-xl text-subheadline"
                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-muted)' }}>
                       Cancel

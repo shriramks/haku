@@ -1,5 +1,6 @@
 'use client'
 
+import { alertWriteFailure, OFFLINE } from '@/lib/error-alert'
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -16,7 +17,6 @@ export default function ImportPage() {
   const [fileName, setFileName]     = useState('')
   const [importing, setImporting]   = useState(false)
   const [result, setResult]         = useState<{ imported: number; skipped: number } | null>(null)
-  const [importError, setImportError]     = useState<string | null>(null)
 
   const validRows   = rows.filter(r => !r.error)
   const invalidRows = rows.filter(r =>  r.error)
@@ -28,7 +28,6 @@ export default function ImportPage() {
     if (!file) return
     setFileName(file.name)
     setResult(null)
-    setImportError(null)
     const reader = new FileReader()
     reader.onload = ev => {
       const text = ev.target?.result as string
@@ -40,7 +39,6 @@ export default function ImportPage() {
   async function handleImport() {
     if (!validRows.length) return
     setImporting(true)
-    setImportError(null)
 
     // `amount` is omitted (GENERATED ALWAYS column)
     const { error, imported = 0, skipped = 0 } = await importStockTransactions(
@@ -52,10 +50,10 @@ export default function ImportPage() {
         quantity:   r.quantity,
         price:      r.price,
       }))
-    )
+    ).catch(() => ({ error: OFFLINE, imported: 0, skipped: 0 }))
     if (error) {
       if (error === 'Not signed in') { router.push('/login'); return }
-      setImportError(error)
+      alertWriteFailure("Couldn't Import", error, 'No trades were imported.')
       setImporting(false)
       return
     }
@@ -170,10 +168,6 @@ export default function ImportPage() {
                 </table>
               </div>
             </div>
-          )}
-
-          {importError && (
-            <p className="text-negative text-subheadline text-center px-4">{importError}</p>
           )}
 
           {result && (

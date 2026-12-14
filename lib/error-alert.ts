@@ -42,6 +42,14 @@ export function alertShareText(a: ShownAlert, path: string): string {
   return [a.title, a.message, '', `Time: ${a.at.toISOString()}`, `Screen: ${path}`, ...(a.symbol ? [`Symbol: ${a.symbol}`] : [])].join('\n')
 }
 
+/**
+ * A write that did not go through: the reason, then what is unchanged. With no answer from the server nobody
+ * knows whether it was applied, so `OFFLINE` stands alone and claims nothing.
+ */
+export function alertWriteFailure(title: string, reason: string, unchanged: string, symbol?: string): void {
+  showAlert({ title, message: reason === OFFLINE || !unchanged ? asSentence(reason) : `${asSentence(reason)} ${unchanged}`, symbol })
+}
+
 /** An error's message as a sentence, so another can follow it. */
 export function asSentence(e: unknown): string {
   const text = (e instanceof Error ? e.message : String(e)).trim()

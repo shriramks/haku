@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, showAlert, OFFLINE } from '@/lib/error-alert'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Num } from '@/components/Num'
@@ -40,9 +41,7 @@ export default function DividendsClient({
   const [bulkRefreshing, setBulkRefreshing] = useState(false)
   const [bulkConfirmItems, setBulkConfirmItems] = useState<BulkConfirmItem[] | null>(null)
   const [bulkUpToDate, setBulkUpToDate] = useState(false)
-  const [bulkFetchError, setBulkFetchError] = useState(false)
   const [bulkSaving, setBulkSaving] = useState(false)
-  const [bulkSaveError, setBulkSaveError] = useState<string | null>(null)
 
   // All-dividends aggregates (for filter sheet lists)
   const symbolExchanges = new Map<string, string>()
@@ -103,8 +102,6 @@ export default function DividendsClient({
   async function handleRefreshAll() {
     setBulkRefreshing(true)
     setBulkUpToDate(false)
-    setBulkFetchError(false)
-    setBulkSaveError(null)
 
     const symbolList = [...txnsBySymbol.keys()].filter(sym => netStockQty(txnsBySymbol.get(sym) ?? []) > 0)
     const exchangeFor = (sym: string) =>
@@ -122,12 +119,12 @@ export default function DividendsClient({
       )
 
       const allNew: BulkConfirmItem[] = []
-      let anyError = false
+      const unfetched: string[] = []
 
       for (let i = 0; i < symbolList.length; i++) {
         const sym = symbolList[i]
         const result = results[i]
-        if (result.status === 'rejected') { anyError = true; continue }
+        if (result.status === 'rejected') { unfetched.push(sym); continue }
         const saved = new Set(dividends.filter(d => d.symbol === sym).map(d => d.ex_date))
         for (const e of result.value.filter(e => !saved.has(e.ex_date))) {
           const shares = Math.max(0, Math.round(sharesAtDate(sym, e.ex_date)))
@@ -142,8 +139,10 @@ export default function DividendsClient({
         }
       }
 
-      if (anyError) setBulkFetchError(true)
-      if (allNew.length === 0) { setBulkUpToDate(true); return }
+      if (unfetched.length > 0) {
+        showAlert({ title: "Couldn't Fetch Dividends", message: `No dividends came back for ${unfetched.join(', ')}. Saved dividends are unchanged.` })
+      }
+      if (allNew.length === 0) { setBulkUpToDate(unfetched.length === 0); return }
 
       allNew.sort((a, b) => b.ex_date.localeCompare(a.ex_date))
       setBulkConfirmItems(allNew)
@@ -166,10 +165,9 @@ export default function DividendsClient({
       .filter(r => r.shares > 0)
     if (toSave.length === 0) { setBulkConfirmItems(null); return }
     setBulkSaving(true)
-    setBulkSaveError(null)
-    const { error } = await saveDividends(toSave).catch(() => ({ error: 'Network error — try again' }))
+    const { error } = await saveDividends(toSave).catch(() => ({ error: OFFLINE }))
     setBulkSaving(false)
-    if (error) setBulkSaveError(error)
+    if (error) alertWriteFailure("Couldn't Save", error, 'No dividends were saved.')
     else setBulkConfirmItems(null)
   }
 
@@ -257,11 +255,6 @@ export default function DividendsClient({
       {bulkUpToDate && (
         <p className="px-4 py-2 text-subheadline" style={{ color: 'var(--text-muted)' }}>
           Already up to date
-        </p>
-      )}
-      {bulkFetchError && !bulkConfirmItems && (
-        <p className="px-4 py-2 text-subheadline text-negative">
-          Some stocks failed to fetch — try again
         </p>
       )}
 
@@ -505,8 +498,6 @@ export default function DividendsClient({
               </button>
             }
           />
-
-          {bulkSaveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{bulkSaveError}</p>}
 
           <div>
             {bulkConfirmItems.map((item, idx) => {

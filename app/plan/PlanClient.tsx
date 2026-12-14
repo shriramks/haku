@@ -1,4 +1,5 @@
 'use client'
+import { alertWriteFailure, showAlert, OFFLINE } from '@/lib/error-alert'
 import { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { getSupabaseBrowser } from '@/lib/supabase-browser'
@@ -53,7 +54,7 @@ export default function PlanClient({ fiscalYears, fy: selectedFY, allocations, a
   /** Resolves to the reason the plan was not deleted, or null once it is gone. */
   async function deleteFY(): Promise<string | null> {
     if (!selectedFY) return null
-    const { error } = await deletePlan(selectedFY.id).catch(() => ({ error: 'Network error — try again' }))
+    const { error } = await deletePlan(selectedFY.id).catch(() => ({ error: OFFLINE }))
     if (error) return error
     // The bottom nav links to the remembered year: forget it if it is the one deleted.
     if (localStorage.getItem('haku_fy') === selectedFY.label) {
@@ -131,8 +132,6 @@ function PlanTab({
   /** The sleeve whose gap sheet is open. */
   const [gapFor, setGapFor] = useState<Sleeve | null>(null)
   const [copying, setCopying] = useState(false)
-  const [clearError, setClearError] = useState<string | null>(null)
-  const [copyError, setCopyError] = useState<string | null>(null)
   const confirmingClear = confirmClear && !fyHasTrades
   const sortedFYs = [...fiscalYears].sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime())
   const currentFYIdx = sortedFYs.findIndex(fy => fy.id === selectedFY?.id)
@@ -168,8 +167,7 @@ function PlanTab({
    */
   async function save(change: { pool?: PlanSave; updates?: PlanChanges['updates']; adds?: PlanChanges['adds'] }): Promise<string | null> {
     if (!selectedFY) return null
-    const res = await savePlan(planChanges(selectedFY, change))
-    return res.error
+    return write(() => savePlan(planChanges(selectedFY, change)))
   }
 
   async function savePool(pool: PlanSave): Promise<string | null> {
@@ -184,7 +182,7 @@ function PlanTab({
 
   /** The reason a plan write failed, or null. */
   async function write(action: () => Promise<{ error: string | null }>): Promise<string | null> {
-    return (await action().catch(() => ({ error: 'Network error — try again' }))).error
+    return (await action().catch(() => ({ error: OFFLINE }))).error
   }
 
   /** Adds a row, stored at once. Returns an error to show in the Add sheet, or null once added. */
@@ -200,7 +198,7 @@ function PlanTab({
     let exchange = 'NSE'
     if (yahooSymbol) {
       // Overseas: the server confirms the ticker with Yahoo and writes the shared master row first.
-      const reg = await registerInstrument(sym, yahooSymbol)
+      const reg = await registerInstrument(sym, yahooSymbol).catch(() => ({ exchange: null, error: OFFLINE }))
       if (!reg.exchange) return reg.error ?? 'Could not add the instrument'
       exchange = reg.exchange
     }
@@ -224,17 +222,16 @@ function PlanTab({
 
   async function clearAllStocks() {
     if (!selectedFY) return
-    setClearError(null)
     const err = await write(() => clearPlanRows(selectedFY.id))
-    if (err) setClearError(err)
+    if (err) alertWriteFailure("Couldn't Clear Plan", err, 'The plan is unchanged.')
     else setConfirmClear(false)
   }
 
   async function copyFromPrevFY() {
     if (!selectedFY || !prevFY) return
     setCopying(true)
-    setCopyError(null)
-    setCopyError(await write(() => copyAllocations(prevFY.id, selectedFY.id)))
+    const err = await write(() => copyAllocations(prevFY.id, selectedFY.id))
+    if (err) alertWriteFailure("Couldn't Copy Plan", err, 'Nothing was copied.')
     setCopying(false)
   }
 
@@ -401,11 +398,10 @@ function PlanTab({
                     <ConfirmButtons
                       className="px-4 py-3"
                       cancelLabel="Cancel" confirmLabel="Remove all?"
-                      onCancel={() => { setConfirmClear(false); setClearError(null) }} onConfirm={clearAllStocks}
+                      onCancel={() => setConfirmClear(false)} onConfirm={clearAllStocks}
                       variant="negative"
                     />
                   )}
-                  {clearError && <p role="alert" className="px-4 py-2 text-body text-negative">{clearError}</p>}
                 </div>
               )}
 
@@ -416,7 +412,6 @@ function PlanTab({
                     style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
                     {copying ? 'Copying…' : `Copy plan from ${prevFY.label}`}
                   </button>
-                  {copyError && <p role="alert" className="text-body text-negative">{copyError}</p>}
                 </div>
               )}
             </div>
@@ -522,7 +517,6 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   const [pct, setPct] = useState(alloc.allocation_pct)
   const [category, setCategory] = useState(alloc.category)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -537,28 +531,27 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
   const nowBudget  = (pct / 100) * totalBudget
   const nowPlanPct = round6(totalPct - alloc.allocation_pct + pct)
 
+  const failed = (title: string, reason: string) => alertWriteFailure(title, reason, 'The plan is unchanged.', alloc.symbol)
+
   async function handleSave() {
     if (pct <= 0) return
     setSaving(true)
-    setError(null)
     const err = await onSave(pct)
-    if (err) setError(err)
+    if (err) failed("Couldn't Save", err)
     setSaving(false)
   }
 
   async function handleCategory(next: StockCategory) {
     const previous = category
     setCategory(next)
-    setError(null)
     const err = await onCategoryChange(next)
-    if (err) { setCategory(previous); setError(err) }
+    if (err) { setCategory(previous); failed("Couldn't Save", err) }
   }
 
   async function handleRemove() {
     setRemoving(true)
-    setError(null)
     const err = await onRemove()
-    if (err) setError(err)
+    if (err) failed("Couldn't Remove", err)
     setRemoving(false)
   }
 
@@ -568,13 +561,11 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
     setRenaming(false)
     setConfirmRename(false)
     setNewSymbol(alloc.symbol)
-    setError(null)
   }
 
   /** Save on the new ticker asks first; only the confirmation renames. */
   function askRename() {
     if (!renameTo || renameTo === alloc.symbol) { cancelRename(); return }
-    setError(null)
     setConfirmRename(true)
   }
 
@@ -583,7 +574,7 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
     const err = await onRename(renameTo)
     setRenameSaving(false)
     setConfirmRename(false)
-    if (err) setError(err)
+    if (err) failed("Couldn't Rename", err)
     else setRenaming(false)
   }
 
@@ -694,9 +685,6 @@ function StockEditSheet({ alloc, sleeve, totalBudget, totalPct, activity, onClos
             <span className="text-body text-accent">›</span>
           </button>
         )}
-
-        {/* One line for whichever write in this sheet failed. */}
-        {error && <div className="px-5 py-2"><p role="alert" className="text-body text-negative">{error}</p></div>}
 
         {/* Remove */}
         <div className="px-5 pt-4">
@@ -832,7 +820,6 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   const [goldPct, setGoldPct]   = useState(start === 'gold' ? goldMax : Math.min(10, goldMax))
 
   const [saving, setSaving]     = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
   const overseas = market === 'Other'
 
   // Quote-checks the typed Yahoo symbol once typing pauses; a stale answer is dropped.
@@ -843,7 +830,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
     setLookup({ status: 'loading' })
     let stale = false
     const timer = setTimeout(async () => {
-      const r = await lookupInstrument(ys)
+      const r = await lookupInstrument(ys).catch(() => ({ instrument: null, error: OFFLINE }))
       if (stale) return
       setLookup(r.instrument ? { status: 'ok', instrument: r.instrument } : { status: 'error', error: r.error ?? 'No quote found' })
     }, 600)
@@ -869,7 +856,6 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
   async function handleAdd() {
     if (!canAdd) return
     setSaving(true)
-    setAddError(null)
     const error = isGold
       ? await onAddGold(goldInstrument, goldPct)
       : isFund
@@ -877,7 +863,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
       : isDebt
       ? await onAddPPF(ppfPct)
       : await onAddStock(shownSymbol, category, pct, overseas ? yahoo.trim().toUpperCase() : null)
-    if (error) setAddError(error)
+    if (error) alertWriteFailure("Couldn't Add", error, 'The plan is unchanged.', addKey)
     setSaving(false)
   }
 
@@ -890,19 +876,19 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
       right={<Button variant="secondary" onClick={handleAdd} loading={saving} disabled={!canAdd} style={{ minHeight: 44 }}>Add</Button>}>
 
         {types.length > 1 && (
-          <TypeControl options={types} value={type} onChange={t => { setType(t); setSwitched(true); setAddError(null) }} />
+          <TypeControl options={types} value={type} onChange={t => { setType(t); setSwitched(true) }} />
         )}
 
         {isDebt && !hasPPF && (
           <InstrumentControl
             options={[{ value: 'ppf', label: 'PPF' }, { value: 'fund', label: 'Fund' }]}
-            value={instrument} onChange={i => { setInstrument(i); setAddError(null) }} />
+            value={instrument} onChange={setInstrument} />
         )}
 
         {isGold && goldFree.length > 1 && (
           <InstrumentControl
             options={goldFree.map(i => ({ value: i, label: GOLD_SYMBOL[i] }))}
-            value={goldInstrument} onChange={i => { setGoldInstrument(i); setAddError(null) }} />
+            value={goldInstrument} onChange={setGoldInstrument} />
         )}
 
         {isFund && (fund ? (
@@ -914,7 +900,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
             </div>
           </div>
         ) : (
-          <FundPicker inPlan={fundCodes} onPick={s => { setFund(s); setAddError(null) }} />
+          <FundPicker inPlan={fundCodes} onPick={setFund} />
         ))}
 
         {type === 'equity' && (
@@ -941,7 +927,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
               <p className="text-body" style={{ color: 'var(--text-2)' }}>Market</p>
               <div className="flex rounded-xl p-0.5" style={{ background: 'var(--bg-tertiary)' }}>
                 {(['IND', 'Other'] as const).map(m => (
-                  <button key={m} onClick={() => { setMarket(m); setAddError(null) }}
+                  <button key={m} onClick={() => setMarket(m)}
                     className="text-body font-semibold rounded-xl px-4"
                     style={{
                       minHeight: 36,
@@ -964,19 +950,18 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
                     onChange={e => {
                       const y = e.target.value.toUpperCase()
                       setYahoo(y)
-                      setAddError(null)
                       const base = y.split('.')[0]
                       if (DEFAULT_CATEGORY[base]) setCategory(DEFAULT_CATEGORY[base])
                     }}
-                    className={`text-body font-semibold text-right outline-none uppercase placeholder:font-normal bg-transparent${lookup.status === 'error' ? ' text-negative' : ''}`}
-                    style={{ color: lookup.status === 'error' ? undefined : 'var(--text-primary)', width: 140 }}
+                    className="text-body font-semibold text-right outline-none uppercase placeholder:font-normal bg-transparent"
+                    style={{ color: 'var(--text-primary)', width: 140 }}
                   />
                 </div>
                 {lookup.status === 'loading' && (
                   <div className="px-5 py-3"><p className="text-body" style={{ color: 'var(--text-2)' }}>Checking</p></div>
                 )}
                 {lookup.status === 'error' && (
-                  <div className="px-5 py-3"><p className="text-body text-negative">{lookup.error}</p></div>
+                  <div className="px-5 py-3"><p className="text-body" style={{ color: 'var(--text-2)' }}>{lookup.error}</p></div>
                 )}
                 {lookup.status === 'ok' && (
                   <div className="flex items-center justify-between gap-3 px-5 py-3">
@@ -1031,7 +1016,6 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
           </select>
         </div>}
 
-        {addError && <div className="px-5 py-3"><p className="text-body text-negative">{addError}</p></div>}
     </KeyboardSheet>
   )
 }
@@ -1053,7 +1037,6 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
   const [budget, setBudget]             = useState('')
   const [copyStocks, setCopyStocks]     = useState(true)
   const [creating, setCreating]         = useState(false)
-  const [error, setError]               = useState('')
   const [sourceFY, setSourceFY]         = useState<FiscalYear | null>(null)
   const [sourceAllocs, setSourceAllocs] = useState<StockAllocation[]>([])
 
@@ -1078,20 +1061,20 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
   }, [selectedYear, existingFYs])
 
   async function create() {
-    if (!selectedYear) { setError('Select a fiscal year'); return }
-    if (!budget || parseFloat(budget) <= 0) { setError('Enter a valid budget'); return }
-    if (existingLabels.has(label)) { setError(`${label} already exists`); return }
+    const refuse = (message: string) => showAlert({ title: "Couldn't Create Plan", message, informational: true })
+    if (!selectedYear) { refuse('Select a fiscal year.'); return }
+    if (!budget || parseFloat(budget) <= 0) { refuse('Enter a valid budget.'); return }
+    if (existingLabels.has(label)) { refuse(`${label} already exists.`); return }
 
     setCreating(true)
-    setError('')
     const res = await createPlan({
       year: selectedYear,
       budget: parseFloat(budget),
       copyFromId: copyStocks && sourceAllocs.length > 0 && sourceFY ? sourceFY.id : null,
-    }).catch(() => ({ fy: null, error: 'Network error — try again' }))
+    }).catch(() => ({ fy: null, error: OFFLINE }))
     setCreating(false)
     if (res.fy) onCreate(res.fy)
-    else setError(res.error)
+    else alertWriteFailure("Couldn't Create Plan", res.error, '')
   }
 
   return (
@@ -1103,10 +1086,6 @@ function NewPlanSheet({ existingFYs, onClose, onCreate }: {
       />
 
         <div className="px-5 pt-4 space-y-4">
-          {error && (
-            <p className="text-negative text-body text-center">{error}</p>
-          )}
-
           <div>
             <p className="text-subheadline mb-2" style={{ color: 'var(--text-muted)' }}>Fiscal Year</p>
             <div className="flex gap-2 flex-wrap">
