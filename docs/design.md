@@ -285,7 +285,7 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 - Region colours are their own tokens because the pie already uses `--c-equity` / `--c-debt` / `--c-gold`. `--c-region-in` is the same blue as `--bar-fill`.
 
 ### Alert (`components/ErrorAlert.tsx`, `lib/error-alert.ts`)
-How a failure is shown: never as inline red text. An iOS-style alert, mounted once in the root layout above every sheet; code calls `showAlert`. Applies to the Bands screens; the other screens move to it in progress log #240.
+How a failure is shown: never as inline red text. An iOS-style alert, mounted once in the root layout above every sheet; code calls `showAlert`. Applies to the Bands screens; the other screens move to it in progress log #239.
 - **Title** names what failed ("Couldn't Save", "Couldn't Regen Bands"), never "Error". No icon, no red.
 - **Message** is the whole text, never cut off: what happened, why, and what is unchanged. A feed that cannot be reached is named with the cause (`lib/fetch-source.ts`).
 - **Buttons** at the bottom: **Share** (left, regular) and **OK** (right, semibold). Share sends the message with the time, screen and symbol, and copies it where there is no share sheet. A refusal that only informs ("No Buy Levels") has OK alone.
