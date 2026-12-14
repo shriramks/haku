@@ -324,7 +324,7 @@ OUTPUT
 Section-B bands, with the overlay applied
 -------------------------------------------------------------------------------
 
-C) INDEX ETF BANDS (NIFTYBEES / JUNIORBEES / VUAA)   [v11 — CMP/PE method; JUNIORBEES thresholds recalibrated Oct 2026, VUAA Dec 2026]
+C) INDEX ETF BANDS (NIFTYBEES / JUNIORBEES / SPYL)   [v12 — CMP/PE method; JUNIORBEES thresholds recalibrated Oct 2026, S&P 500 Dec 2026; S&P 500 vehicle switched VUAA -> SPYL Dec 2026]
 
 ETFs track an index — no EPS, no PAT. Part B does not apply.
 Bands are the ETF rupee price at each target PE, read off the live unit price.
@@ -373,6 +373,7 @@ DATA PULL — ONCE PER SESSION
   S&P 500 PE       : index level (yahoo ^GSPC) / latest trailing EPS in DQYDJ's monthly table
   CMP (NIFTYBEES)  : exchange or yahoo
   CMP (JUNIORBEES) : exchange or yahoo
+  CMP (SPYL)       : yahoo SPYL.L (LSE, USD line)
   Index level      : optional — context/display only, NOT in the formula
   Fallback for PE  : trendlyne.com / nifty-pe-ratio.com if live fetch fails
 
@@ -415,8 +416,15 @@ JUNIORBEES — NIFTY NEXT 50
     PE 23-26x : caution
     PE > 26x  : trim / pause
 
-VUAA — S&P 500   [added Nov 2026; source and thresholds changed Dec 2026]
-  Same CMP/PE method, in the ETF's own currency (VUAA.L quotes in USD, not rupees).
+SPYL — S&P 500   [added Nov 2026 as VUAA; source, thresholds and vehicle changed Dec 2026]
+  Vehicle: SPDR S&P 500 UCITS ETF (Acc), ISIN IE000XZSV718.
+  Irish-domiciled, accumulating, physical, TER 0.03%.
+  Listing: LSE, USD line (ticker SPYL). Do NOT use SPXL (GBP line) or SPY5 (distributing).
+  Why SPYL over VUAA: same index, same structure, lower TER, and a ~$18 unit price lets
+  tranche weights execute cleanly (at ~$137 a unit, much of each tranche sat idle).
+  One vehicle only — never split S&P 500 exposure across SPYL and VUAA.
+  Same CMP/PE method, in the ETF's own currency (USD, not rupees).
+  Order type: LMT, TIF = GTC. Fills only during LSE hours (08:00-16:30 UK).
 
   sp500_PE      = S&P 500 level (^GSPC) / latest trailing 12-month EPS (DQYDJ, Shiller's series)
   one_PE_point  = CMP / sp500_PE
@@ -449,7 +457,7 @@ VUAA — S&P 500   [added Nov 2026; source and thresholds changed Dec 2026]
     Freshness     : the latest row's month must have started no more than 90 days ago.
     Range guard   : a PE outside 14-35x fails (parse error or basis change).
     Stored        : index level, PE and CMP from the same fetch.
-    Timing        : VUAA.L closes before the US session, so CMP and level can be hours apart.
+    Timing        : SPYL.L closes before the US session, so CMP and level can be hours apart.
     Slow-add sleeve: at most 3 buy levels. Tranche prices snap to 0.5 below 500 and 1 from 500
                     (INR keeps 5 / 10). Quantity is sized from the INR budget at the saved
                     USD->INR rate.
@@ -471,9 +479,18 @@ WORKED EXAMPLE
   trim    = 26 x 41.76 = 1086
   CMP 739.9 sits between buyLow and buyHigh -> buy zone (PE 17.72 is in the 17-20 band)
 
+  SPYL CMP=17.576 | sp500_PE=23.91
+  one_PE_point = 17.576 / 23.91 = 0.7351
+  buyLow  = 19 x 0.7351 = 13.97
+  buyHigh = 21 x 0.7351 = 15.44
+  midHigh = 27 x 0.7351 = 19.85
+  trim    = 30 x 0.7351 = 22.05
+  CMP 17.576 sits between buyHigh and midHigh -> mid zone (PE 23.91 is in the 21-27 band)
+
 OUTPUT (PER SESSION, MACHINE-PARSEABLE)
   NIFTYBEES  | nifty50_PE | CMP | buyLow | buyHigh | midLow | midHigh | trim
   JUNIORBEES | next50_PE  | CMP | buyLow | buyHigh | midLow | midHigh | trim
+  SPYL       | sp500_PE   | CMP | buyLow | buyHigh | midLow | midHigh | trim
 
 -------------------------------------------------------------------------------
 D) BUY LEVEL (TRANCHE) GENERATION — CONVICTION MATRIX

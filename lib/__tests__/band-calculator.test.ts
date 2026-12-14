@@ -844,7 +844,7 @@ describe('category registry', () => {
   })
 })
 
-// ── S&P 500 Index (VUAA) ─────────────────────────────────────────────────────
+// ── S&P 500 Index (SPYL) ─────────────────────────────────────────────────────
 
 describe('S&P 500 Index category', () => {
   it('is an index category with no NSE source', () => {

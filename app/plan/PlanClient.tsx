@@ -837,7 +837,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
     return () => { stale = true; clearTimeout(timer) }
   }, [type, overseas, yahoo])
 
-  // An overseas symbol is the Yahoo ticker's base (VUAA.L -> VUAA), so it is typed once.
+  // An overseas symbol is the Yahoo ticker's base (SPYL.L -> SPYL), so it is typed once.
   const shownSymbol = overseas ? yahoo.trim().toUpperCase().split('.')[0] : symbol
   const equityMax = round6(Math.min(100, 100 - equityTotal))
 
@@ -945,7 +945,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
                 <div className="flex items-center justify-between px-5 py-4">
                   <p className="text-body" style={{ color: 'var(--text-2)' }}>Yahoo symbol</p>
                   <input
-                    placeholder="VUAA.L"
+                    placeholder="SPYL.L"
                     value={yahoo}
                     onChange={e => {
                       const y = e.target.value.toUpperCase()

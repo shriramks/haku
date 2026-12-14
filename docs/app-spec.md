@@ -315,7 +315,7 @@ The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it ope
 
 - **Listed gold ETF (#197).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) but is Gold everywhere it is summed: a row in the Portfolio Gold section valued units × CMP (never per gram), part of the Gold class and the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of Stocks, Dividends and the Equity pie. Gold section XIRR runs over SGB and ETF flows together; the Gold header's first figure is the amount invested across both (batch rows keep their grams).
 - **Gold batches and sales.** An SGB batch is a purchase month; physical gold batches by name. A sale has no batch of its own: it uses up purchases oldest first (physical: the same name first, then the oldest), and each batch's grams, invested value and XIRR count only its share. The sale is listed in full on every batch page it drew from. A sold-out batch is not listed; its sales stay in the Transactions Log.
-- **Region rule:** Indian stocks, gold / SGB, PPF and EPF are India. A stock's region is the `region` of its `stocks` master row (`india`, or `us` for VUAA) — never inferred from its name. A mutual fund is US when its scheme name
+- **Region rule:** Indian stocks, gold / SGB, PPF and EPF are India. A stock's region is the `region` of its `stocks` master row (`india`, or `us` for SPYL) — never inferred from its name. A mutual fund is US when its scheme name
   contains the whole word "US" (or "U.S."), "S&P" (any spacing / `&amp;` / "S and P" / "SnP"), or
   "Nasdaq" — `mfRegion` in `lib/exposure.ts`. Everything else is India. Overseas funds that carry none
   of those words (global, China, emerging) count as India until a keyword is added.
@@ -332,7 +332,7 @@ The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it ope
 
 ### Portfolio: USD instruments (#131, unified in #153)
 
-A USD stock / ETF (e.g. VUAA via IBKR) is an ordinary stock: its trades are `transactions` rows with a trade-date `fx_rate`, and its currency and region come from the `stocks` master. It is **equity**, so it is a row in the **Stocks** section, not a
+A USD stock / ETF (e.g. SPYL via IBKR) is an ordinary stock: its trades are `transactions` rows with a trade-date `fx_rate`, and its currency and region come from the `stocks` master. It is **equity**, so it is a row in the **Stocks** section, not a
 section of their own — Portfolio sections are asset classes, region is a separate lens (the region sheet).
 - **Currency:** INR is the base everywhere. Cost is fixed at each trade's USD->INR rate (`amount` = quantity × price × `fx_rate`); value =
   qty × latest USD price × today's rate; P&L is one total INR gain (price + currency together); XIRR runs on the INR
@@ -341,7 +341,7 @@ section of their own — Portfolio sections are asset classes, region is a separ
   without a price). No ₹ symbol anywhere. Rows are ordered by symbol like every other stock.
 - **Totals:** the Stocks header, portfolio totals, 1D change, overall XIRR and the donut (as equity) all include them.
 - **Add / edit:** a US holding is planned first (Plan, below), then bought from the Stocks Add modal like any plan
-  stock — VUAA is a chip once it is in the plan. A non-INR instrument takes a price in its currency and a rate to INR, auto-filled from
+  stock — SPYL is a chip once it is in the plan. A non-INR instrument takes a price in its currency and a rate to INR, auto-filled from
   the trade-date close and overridable (editable on an existing trade too). The master row is created on the first buy. In Transactions they are Stocks
   rows (INR amount, trade-date rate in the detail line) with inline edit / delete.
 - **Detail:** the same `/portfolio/stock/[symbol]` page as any stock; value is qty × price × today's rate and the price shows in USD.
@@ -350,14 +350,14 @@ section of their own — Portfolio sections are asset classes, region is a separ
 
 ### Plan / Allocation: overseas instrument budget (#146, #154)
 
-An overseas instrument (VUAA) is a normal `stock_allocations` row in the FY plan, next to the stocks; its `exchange`
+An overseas instrument (SPYL) is a normal `stock_allocations` row in the FY plan, next to the stocks; its `exchange`
 is the venue from the `stocks` master (`LSE`), not `NSE`.
 - **Plan:** Add Stock has a Market control, **IND** (default) or **Other**. IND is the Indian-stock flow: type the
   symbol, a category, a %; the venue and `.NS` ticker are resolved automatically. Other asks for the Yahoo symbol
-  (`VUAA.L`); after typing pauses, a server action quote-checks it and shows name, venue, currency and last price,
+  (`SPYL.L`); after typing pauses, a server action quote-checks it and shows name, venue, currency and last price,
   and Add stays disabled until it resolves (unknown ticker: "No quote found"; non-USD: not supported). Add then
   creates the shared `stocks` master row (region `us`) from a fresh server-side quote, and the plan row with the chosen
-  category (the Category picker is the same as for stocks; VUAA defaults to `S&P 500 Index`). The symbol must equal the Yahoo ticker's base (`VUAA` for `VUAA.L`) and must not already
+  category (the Category picker is the same as for stocks; SPYL defaults to `S&P 500 Index`). The symbol must equal the Yahoo ticker's base (`SPYL` for `SPYL.L`) and must not already
   resolve as an NSE listing, since the master row is shared by every user. The % total, the 100% badge, the budget, Remove, and copying a plan into the next FY treat it
   like any row. Rename is not offered for an overseas row.
 - **Allocation:** the same row as a stock (Left, Invested, progress bar) with no band or signal; it opens the stock

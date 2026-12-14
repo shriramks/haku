@@ -38,7 +38,7 @@ export const CATEGORY_SPEC: Record<StockCategory, CategorySpec> = {
     multiples: { buyLow: 18, buyHigh: 20, midLow: 20, midHigh: 22, trim: 24 } },
   'Nifty Next 50 Index': { kind: 'index', indexSource: { feed: 'nse', name: 'NIFTY NEXT 50' },
     multiples: { buyLow: 17, buyHigh: 20, midLow: 20, midHigh: 23, trim: 26 } },
-  // S&P 500 (VUAA): eps = cmp / spot PE, in the ETF's own currency. A slow-add sleeve: 3 buy levels at most.
+  // S&P 500 (SPYL): eps = cmp / spot PE, in the ETF's own currency. A slow-add sleeve: 3 buy levels at most.
   'S&P 500 Index':       { kind: 'index', indexSource: { feed: 'dqydj' }, maxTranches: 3,
     multiples: { buyLow: 19, buyHigh: 21, midLow: 21, midHigh: 27, trim: 30 } },
   'Cap-Light Infra': { kind: 'stock', midpointPE: 31.5, roceThreshold: 22,

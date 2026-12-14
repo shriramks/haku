@@ -178,7 +178,7 @@ export const DEFAULT_CATEGORY: Record<string, StockCategory> = {
   NARAYANAHRU: 'Hospitals',
   NIFTYBEES:   'Nifty 50 Index',
   JUNIORBEES:  'Nifty Next 50 Index',
-  VUAA:        'S&P 500 Index',
+  SPYL:        'S&P 500 Index',
   ITC:         'Tobacco Corp',
 }
 
