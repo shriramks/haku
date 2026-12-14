@@ -9,7 +9,7 @@ const PE_URL = 'https://dqydj.com/sp-500-pe-ratio/'
 export const SP500_PE_MIN = 14
 export const SP500_PE_MAX = 35
 /** Days from the first of the latest row's month; older than this means the table has stopped updating. */
-export const MAX_EPS_AGE_DAYS = 75
+export const MAX_EPS_AGE_DAYS = 90
 /** How far the row's own average / earnings may sit from the PE printed beside them. */
 const ROW_TOLERANCE = 0.01
 

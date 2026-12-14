@@ -446,7 +446,7 @@ VUAA — S&P 500   [added Nov 2026; source and thresholds changed Dec 2026]
 
   GUARDS (enforced in the app; a failure writes nothing and keeps the last bands)
     Row check     : the latest row's Index Average / EPS must match its Price/Earnings within 1%.
-    Freshness     : the latest row's month must have started no more than 75 days ago.
+    Freshness     : the latest row's month must have started no more than 90 days ago.
     Range guard   : a PE outside 14-35x fails (parse error or basis change).
     Stored        : index level, PE and CMP from the same fetch.
     Timing        : VUAA.L closes before the US session, so CMP and level can be hours apart.

@@ -38,9 +38,9 @@ describe('checkDqydjRow', () => {
     expect(() => checkDqydjRow({ ...latest, pe: 25.5 }, now)).toThrow(/does not add up/)
   })
 
-  it('rejects a month that started more than 75 days ago', () => {
-    expect(() => checkDqydjRow(latest, new Date('2026-03-17T00:00:00Z'))).not.toThrow()
-    expect(() => checkDqydjRow(latest, new Date('2026-03-18T00:00:00Z'))).toThrow(/stale/)
+  it('rejects a month that started more than 90 days ago', () => {
+    expect(() => checkDqydjRow(latest, new Date('2026-04-01T00:00:00Z'))).not.toThrow()
+    expect(() => checkDqydjRow(latest, new Date('2026-04-02T00:00:00Z'))).toThrow(/stale/)
   })
 })
 
