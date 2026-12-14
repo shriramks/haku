@@ -5,25 +5,26 @@ import type { BuyBand, StockAllocation, StockCategory } from '@/lib/types'
 import { SparkleIcon, RefreshIcon } from '@/components/icons'
 import KeyboardSheet from '@/components/KeyboardSheet'
 import { saveBandFinancials } from '@/app/actions'
+import { showAlert, OFFLINE } from '@/lib/error-alert'
 import type { FinancialsEdit } from '@/lib/band-generate'
 import { Button } from '@/components/Button'
 import { LabeledInput } from '@/components/LabeledInput'
 
-export default function FinancialsSheet({ symbol, band, allocation, generating, refreshingFinancials, genError, onGenerateBands, onRecomputeBands, onRefreshFinancials, onClose }: {
+export default function FinancialsSheet({ symbol, band, allocation, generating, refreshingFinancials, onGenerateBands, onRecomputeBands, onRefreshFinancials, onClose }: {
   symbol: string
   band: BuyBand | null
   allocation: StockAllocation | null
   generating: boolean
   refreshingFinancials: boolean
-  genError: string
   onGenerateBands: () => void
-  onRecomputeBands: () => void
+  /** False when the recompute failed; the failure is already on screen. */
+  onRecomputeBands: () => Promise<boolean>
   onRefreshFinancials: () => void
   onClose: () => void
 }) {
   const isIndex = isIndexCategory(allocation?.category)
   const [saving, setSaving]         = useState(false)
-  const [saveFeedback, setSaveFeedback] = useState<{ tone: 'positive' | 'negative'; message: string } | null>(null)
+  const [saved, setSaved]           = useState<string | null>(null)
   const [eps, setEps]               = useState(band?.eps?.toString() ?? '')
   const [patNow, setPatNow]         = useState(band?.pat_now?.toString() ?? '')
   const [pat3yrAgo, setPat3yrAgo]   = useState(band?.pat_3yr_ago?.toString() ?? '')
@@ -53,9 +54,16 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
     setCmp(band?.cmp?.toString() ?? '')
   }, [band])
 
+  function confirm(message: string) {
+    setSaved(message)
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
+    feedbackTimerRef.current = setTimeout(() => setSaved(null), 1800)
+  }
+
   async function save() {
     setSaving(true)
-    setSaveFeedback(null)
+    setSaved(null)
+    const failed = (message: string) => showAlert({ title: "Couldn't Save", message, symbol })
     try {
       const num = (v: string) => parseFloat(v) || null
       const edit: FinancialsEdit = isIndex
@@ -65,23 +73,12 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
             opProfitCr: num(opProfitCr), revenueCr: num(revenueCr), roce3yrAvg: num(roce3yrAvg), mcap: num(mcap),
           }
       const { band: savedBand, error } = await saveBandFinancials(symbol, edit)
-      if (error || !savedBand) throw new Error(error ?? 'Save returned no data')
-
-      if (isIndex) {
-        // Recompute band prices from the values just saved (refetch:false).
-        onRecomputeBands()
-        setSaveFeedback({ tone: 'positive', message: 'Saved — recomputing bands' })
-        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
-        feedbackTimerRef.current = setTimeout(() => setSaveFeedback(null), 1800)
-        setSaving(false)
-        return
-      }
-
-      setSaveFeedback({ tone: 'positive', message: 'Financials saved' })
-      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current)
-      feedbackTimerRef.current = setTimeout(() => setSaveFeedback(null), 1800)
+      if (error || !savedBand) failed(error ?? 'Nothing came back from the save.')
+      // An index row's bands are recomputed from the values just saved, and Save waits for it.
+      else if (!isIndex) confirm('Financials saved')
+      else if (await onRecomputeBands()) confirm('Bands updated')
     } catch {
-      setSaveFeedback({ tone: 'negative', message: 'Failed to save financials' })
+      failed(OFFLINE)
     }
     setSaving(false)
   }
@@ -115,7 +112,6 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
                 </button>
               )}
             </div>
-            {genError && <p className="text-subheadline text-negative mb-3">{genError}</p>}
             {staleBands && (
               <p className="text-subheadline mb-3" style={{ color: 'var(--c-warning)' }}>
                 Financials changed. Regen Bands to apply.
@@ -155,11 +151,7 @@ export default function FinancialsSheet({ symbol, band, allocation, generating, 
             <Button onClick={save} loading={saving} fullWidth className="mt-1">
               Save
             </Button>
-            {saveFeedback && (
-              <p className={`text-subheadline mt-3 text-center ${saveFeedback.tone === 'positive' ? 'text-positive' : 'text-negative'}`}>
-                {saveFeedback.message}
-              </p>
-            )}
+            {saved && <p role="status" className="text-subheadline mt-3 text-center text-positive">{saved}</p>}
           </div>
     </KeyboardSheet>
   )

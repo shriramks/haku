@@ -1,4 +1,5 @@
 'use client'
+import { showAlert, OFFLINE } from '@/lib/error-alert'
 import { useState, useTransition, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { runPool } from '@/lib/run-pool'
@@ -83,27 +84,21 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
   // Switching FY changes the URL and takes the next server render.
   const [switching, startSwitch] = useTransition()
   const [picked, setPickedFY] = useState<FiscalYear | null>(null)
-  const [actionError, setActionError] = useState('')
   const [showYieldSheet, setShowYieldSheet] = useState(false)
   // The India 10Y yield as typed, in %. Empty until read, so a failed read can never be saved over it.
   const [riskFree, setRiskFree] = useState('')
   const [savingRiskFree, setSavingRiskFree] = useState(false)
-  const [riskFreeError, setRiskFreeError] = useState('')
+
+  const alertFailure = (title: string, message: string) => showAlert({ title, message })
 
   async function refreshAllCMP() {
     setRefreshingAll(true)
-    setActionError('')
+    const title = "Couldn't Refresh CMP"
     try {
       const { failed } = await refreshBandPrices(rows.map(r => r.symbol))
-      if (failed.length > 0) {
-        setActionError(
-          failed.length === 1
-            ? `Failed to refresh CMP for ${failed[0]}`
-            : `Failed to refresh CMP for ${failed.length} stocks`
-        )
-      }
+      if (failed.length > 0) alertFailure(title, `No price came back for ${failed.join(', ')}. Saved prices are unchanged.`)
     } catch {
-      setActionError('Failed to refresh CMP for all stocks')
+      alertFailure(title, `${OFFLINE} Saved prices are unchanged.`)
     } finally {
       setRefreshingAll(false)
     }
@@ -112,14 +107,13 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
   async function regenAllBands() {
     setRegeneratingAll(true)
     setRegenDone(0)
-    setActionError('')
     try {
       const failed = await runPool(rows.map(r => r.symbol), AT_ONCE, regenBands, setRegenDone)
-      if (failed.length > 0) setActionError(`Failed to regen bands for ${failed.join(', ')}`)
+      if (failed.length > 0) alertFailure("Couldn't Regen Bands", `${failed.join(', ')} failed. Their saved bands are unchanged.`)
       await revalidateBuyBands()
       router.refresh()
     } catch {
-      setActionError('Could not reload the bands')
+      alertFailure("Couldn't Reload Bands", OFFLINE)
     } finally {
       setRegeneratingAll(false)
     }
@@ -134,7 +128,6 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
 
   async function openYieldSheet() {
     setShowYieldSheet(true)
-    setRiskFreeError('')
     setRiskFree('')
     try {
       const res = await fetch('/api/settings/gemini-key')
@@ -142,27 +135,23 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
       if (!res.ok || json.riskFree == null) throw new Error('not read')
       setRiskFree(toPercent(json.riskFree))
     } catch {
-      setRiskFreeError('Could not load')
+      alertFailure("Couldn't Load Yield", 'The saved yield could not be read. Close the sheet and open it again.')
     }
   }
 
   async function saveRiskFree() {
     setSavingRiskFree(true)
-    setRiskFreeError('')
     try {
       const res = await fetch('/api/settings/gemini-key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ riskFree: Number((Number(riskFree) / 100).toFixed(4)) }),
       })
-      const json = await res.json()
-      if (!res.ok) {
-        setRiskFreeError(json.error ?? 'Failed to save')
-      } else {
-        setShowYieldSheet(false)
-      }
+      const json = await res.json().catch(() => null)
+      if (!res.ok) alertFailure("Couldn't Save", json?.error ?? `The server returned ${res.status}.`)
+      else setShowYieldSheet(false)
     } catch {
-      setRiskFreeError('Network error')
+      alertFailure("Couldn't Save", OFFLINE)
     }
     setSavingRiskFree(false)
   }
@@ -222,9 +211,6 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
             {regeneratingAll ? `Regenerating ${regenDone}/${rows.length}` : 'Regen Bands'}
           </button>
         </div>
-        {actionError && (
-          <p className="pb-3 text-subheadline text-negative text-right">{actionError}</p>
-        )}
       </div>
 
       {/* Stock rows */}
@@ -306,7 +292,6 @@ export default function BandsClient({ rows, bands, fiscalYears, selectedFY, curr
               />
               <span className="text-headline" style={{ color: 'var(--text-2)' }}>%</span>
             </div>
-            {riskFreeError && <p className="text-subheadline text-negative mt-2">{riskFreeError}</p>}
           </div>
         </KeyboardSheet>
       )}

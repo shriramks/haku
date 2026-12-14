@@ -20,6 +20,7 @@ import InvestabilitySheet from './InvestabilitySheet'
 import SnowballSheet from './SnowballSheet'
 import GoldInputsSheet, { GOLD_ZONE_LABEL, goldBandZone } from './GoldInputsSheet'
 import { GOLD_BAND_SYMBOL } from '@/lib/sleeves'
+import { showAlert, OFFLINE } from '@/lib/error-alert'
 
 
 interface Props {
@@ -64,9 +65,7 @@ export default function BandDetailClient({
   const [refreshing, setRefreshing]         = useState(false)
   const [generating, setGenerating]         = useState(false)
   const [refreshingFinancials, setRefreshingFinancials] = useState(false)
-  const [genError, setGenError]             = useState('')
   const [generatingTranches, setGeneratingTranches] = useState(false)
-  const [trancheError, setTrancheError]       = useState('')
   const [showFinancials, setShowFinancials] = useState(false)
   const [showTranches, setShowTranches]     = useState(false)
   const [showComputation, setShowComputation] = useState(false)
@@ -113,40 +112,44 @@ export default function BandDetailClient({
     ? allTimeQty * cmp * inrRate
     : null
 
+  const alertFailure = (title: string, message: string) => showAlert({ title, message, symbol })
+
   async function refreshCMP() {
     setRefreshing(true)
-    setGenError('')
+    const unchanged = 'The saved price is unchanged.'
     try {
       const { failed } = await refreshBandPrices([symbol], { createMissing: true })
-      if (failed.length > 0) setGenError('Failed to refresh CMP')
+      if (failed.length > 0) alertFailure("Couldn't Refresh CMP", `No price came back for ${symbol}. ${unchanged}`)
     } catch {
-      setGenError('Failed to refresh CMP')
+      alertFailure("Couldn't Refresh CMP", `${OFFLINE} ${unchanged}`)
     } finally {
       setRefreshing(false)
     }
   }
 
-  async function runBandAction(action: 'bands' | 'financials', refetch = true) {
+  /** True when the server did it; a failure shows in the alert. */
+  async function runBandAction(action: 'bands' | 'financials', refetch = true): Promise<boolean> {
     if (action === 'bands') setGenerating(true)
     if (action === 'financials') setRefreshingFinancials(true)
-    setGenError('')
+    const title = action === 'financials' ? "Couldn't Regen Financials"
+      : refetch ? "Couldn't Regen Bands" : "Couldn't Update Bands"
+    let ok = false
     try {
       const res = await fetch(`/api/bands/generate/${encodeURIComponent(symbol)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, refetch }),
       })
-      const json = await res.json()
-      if (!res.ok) {
-        setGenError(json.error ?? 'Generation failed')
-      } else {
-        reload()
-      }
+      const json = await res.json().catch(() => null)
+      ok = res.ok
+      if (ok) reload()
+      else alertFailure(title, json?.error ?? `The server returned ${res.status}.`)
     } catch {
-      setGenError('Network error')
+      alertFailure(title, OFFLINE)
     }
     if (action === 'bands') setGenerating(false)
     if (action === 'financials') setRefreshingFinancials(false)
+    return ok
   }
 
   async function generateBands() {
@@ -154,8 +157,8 @@ export default function BandDetailClient({
   }
 
   // Manual recompute from edited index PE/CMP — recompute-from-stored, no fresh fetch.
-  async function recomputeBands() {
-    await runBandAction('bands', false)
+  function recomputeBands() {
+    return runBandAction('bands', false)
   }
 
   async function refreshFinancials() {
@@ -164,35 +167,35 @@ export default function BandDetailClient({
 
   async function generateTranches() {
     setGeneratingTranches(true)
-    setTrancheError('')
+    const failure = "Couldn't Generate Buy Levels"
+    const refusal = (message: string) => showAlert({ title: 'No Buy Levels', message, symbol, informational: true })
     try {
       const res = await fetch(`/api/tranches/generate/${encodeURIComponent(symbol)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fyId }),
       })
-      const json = await res.json()
+      const json = await res.json().catch(() => null)
       if (!res.ok) {
-        setTrancheError(json.error ?? 'Generation failed')
+        alertFailure(failure, json?.error ?? `The server returned ${res.status}.`)
         reload()   // a failed removal leaves new and old levels, which should show
       } else if (json.blocked) {
-        setTrancheError(json.reason ?? 'No tranches — stock is outside the buy zone')
+        refusal(json.reason ?? 'The price is outside the buy zone.')
       } else if (json.tranches?.length > 0) {
         reload()
       } else {
-        setTrancheError('No tranches returned — check remaining budget')
+        refusal('Check the remaining budget.')
       }
     } catch {
-      setTrancheError('Network error — try again')
+      alertFailure(failure, OFFLINE)
     }
     setGeneratingTranches(false)
   }
 
-  /** Runs a buy level write; a failure shows in the sheet and leaves the list as it was. */
+  /** Runs a buy level write; a failure shows in the alert and leaves the list as it was. */
   async function writeTranches(write: () => Promise<{ error: string | null }>): Promise<boolean> {
-    setTrancheError('')
-    const { error } = await write().catch(() => ({ error: 'Network error — try again' }))
-    if (error) setTrancheError(error)
+    const { error } = await write().catch(() => ({ error: OFFLINE }))
+    if (error) alertFailure("Couldn't Save Buy Levels", error)
     return !error
   }
 
@@ -371,8 +374,6 @@ export default function BandDetailClient({
         </button>
       </div>}
 
-      {genError && <p className="px-4 pt-2 text-subheadline text-negative">{genError}</p>}
-
       {/* ── Allocation ── */}
       <div style={{ marginTop: 10, background: 'var(--bg-primary)' }}>
         <p className="label-section px-4" style={{ paddingTop: 14, paddingBottom: 10 }}>Allocation</p>
@@ -468,7 +469,6 @@ export default function BandDetailClient({
           allocation={allocation}
           generating={generating}
           refreshingFinancials={refreshingFinancials}
-          genError={genError}
           onGenerateBands={generateBands}
           onRecomputeBands={recomputeBands}
           onRefreshFinancials={refreshFinancials}
@@ -493,7 +493,6 @@ export default function BandDetailClient({
           currency={currency}
           inrPerUnit={inrPerUnit}
           generating={generatingTranches || reloading}
-          genError={trancheError}
           signal={snowball?.signal ?? null}
           zone={snowball?.zone ?? null}
           onAdd={(_sym, qty, price) => addTranche(qty, price)}

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { setRiskMultiplier } from '@/app/actions'
 import type { BuyBand } from '@/lib/types'
+import { showAlert, OFFLINE } from '@/lib/error-alert'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
 import { LabeledInput } from '@/components/LabeledInput'
@@ -12,7 +13,6 @@ export default function RiskOverlaySheet({ band, onClose }: {
 }) {
   const [value, setValue] = useState(band?.risk_multiplier != null ? String(band.risk_multiplier) : '')
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const parsed = parseFloat(value.trim())
   const isValid = Number.isFinite(parsed) && parsed > 0 && parsed < 1
@@ -21,10 +21,9 @@ export default function RiskOverlaySheet({ band, onClose }: {
   async function write(multiplier: number | null) {
     if (!band) return
     setSaving(true)
-    setError(null)
-    const res = await setRiskMultiplier(band.id, multiplier).catch(() => ({ error: 'Network error — try again' }))
+    const res = await setRiskMultiplier(band.id, multiplier).catch(() => ({ error: OFFLINE }))
     setSaving(false)
-    if (res.error) setError(res.error)
+    if (res.error) showAlert({ title: "Couldn't Save", message: res.error })
     else onClose()
   }
 
@@ -69,7 +68,6 @@ export default function RiskOverlaySheet({ band, onClose }: {
             Enter a value between 0 and 1.
           </p>
         )}
-        {error && <p role="alert" className="text-subheadline mt-1.5 text-negative">{error}</p>}
       </div>
       {band?.risk_multiplier != null && band.risk_multiplier !== 1 && (
         <div className="px-5">

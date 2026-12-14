@@ -1,5 +1,6 @@
 // S&P 500 trailing PE from multpl.com (progress log #160). Pure parsers and guards live here with the
 // fetch, so each rule is unit-tested without the network.
+import { fetchSource } from '@/lib/fetch-source'
 
 const PE_URL = 'https://www.multpl.com/s-p-500-pe-ratio/table/by-month'
 
@@ -41,7 +42,7 @@ export function checkPeFresh(asOf: string, now: Date): void {
 
 /** Fresh S&P 500 PE from multpl, range-guarded and freshness-checked. */
 export async function fetchSp500Pe(now = new Date()): Promise<number> {
-  const res = await fetch(PE_URL, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10_000) })
+  const res = await fetchSource('multpl.com', PE_URL, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`multpl fetch failed: ${res.status}`)
   const { pe, asOf } = parseMultplPe(await res.text())
   checkSp500PeRange(pe)

@@ -12,7 +12,7 @@ function zoneLabel(zone: Zone): string {
   return zone
 }
 
-export default function TranchesSheet({ symbol, tranches, remaining, budget, hasBands, cmp, currency, inrPerUnit, generating, genError,
+export default function TranchesSheet({ symbol, tranches, remaining, budget, hasBands, cmp, currency, inrPerUnit, generating,
   signal, zone, onAdd, onDelete, onUpdate, onGenerate, onClear, onClose }: {
   symbol: string
   tranches: BuyTranche[]
@@ -23,7 +23,6 @@ export default function TranchesSheet({ symbol, tranches, remaining, budget, has
   currency: string
   inrPerUnit: number
   generating: boolean
-  genError: string
   signal: Signal | null
   zone: Zone | null
   onAdd: (symbol: string, qty: number, price: number) => Promise<boolean>
@@ -68,9 +67,6 @@ export default function TranchesSheet({ symbol, tranches, remaining, budget, has
         <p className="px-5 pt-1 pb-0 text-subheadline text-secondary tabnum">
           {tranches.length} tranches · {strategyWord}{zoneStr ? ` · ${zoneStr}` : ''}
         </p>
-      )}
-      {genError && (
-        <p className="px-5 pt-3 text-subheadline text-negative">{genError}</p>
       )}
       <TrancheSection
         symbol={symbol}

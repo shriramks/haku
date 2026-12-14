@@ -1,5 +1,6 @@
 import type { DividendEntry } from '@/lib/screener'
 import { parseDDMonYYYY } from '@/lib/formatter'
+import { fetchSource } from '@/lib/fetch-source'
 
 function parseNseAmount(subject: string): number {
   // Sums all "Rs X.XX Per Share" occurrences — handles combined subjects like
@@ -55,7 +56,7 @@ interface NseIndexEntry {
 }
 
 export async function fetchNseIndex(indexName: string): Promise<NseIndexData> {
-  const res = await fetch('https://www.nseindia.com/api/allIndices', {
+  const res = await fetchSource('NSE', 'https://www.nseindia.com/api/allIndices', {
     headers: {
       'User-Agent':
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',

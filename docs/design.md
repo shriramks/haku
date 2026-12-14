@@ -284,6 +284,14 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 - Below Equity by region, a "US funds & ETFs" section reuses the same row layout (name + "N% of portfolio" left, amount + XIRR right); each row is a `Link` (`href` from the data: MF page or US holding page), min 44px tall.
 - Region colours are their own tokens because the pie already uses `--c-equity` / `--c-debt` / `--c-gold`. `--c-region-in` is the same blue as `--bar-fill`.
 
+### Alert (`components/ErrorAlert.tsx`, `lib/error-alert.ts`)
+How a failure is shown: never as inline red text. An iOS-style alert, mounted once in the root layout above every sheet; code calls `showAlert`. Applies to the Bands screens; the other screens move to it in progress log #240.
+- **Title** names what failed ("Couldn't Save", "Couldn't Regen Bands"), never "Error". No icon, no red.
+- **Message** is the whole text, never cut off: what happened, why, and what is unchanged. A feed that cannot be reached is named with the cause (`lib/fetch-source.ts`).
+- **Buttons** at the bottom: **Share** (left, regular) and **OK** (right, semibold). Share sends the message with the time, screen and symbol, and copies it where there is no share sheet. A refusal that only informs ("No Buy Levels") has OK alone.
+- Only OK (or Escape) closes it; the backdrop does not. One at a time: the latest replaces the one showing. The sheet under it stays open with what was typed.
+- Success stays inline under its button ("Bands updated").
+
 ### MetricCard (a number with a label)
 ```
 [display or title-1 number, tabnum]

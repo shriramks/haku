@@ -1,3 +1,4 @@
+import { fetchSource } from '@/lib/fetch-source'
 import { parse } from 'node-html-parser'
 
 export interface ScreenerData {
@@ -36,7 +37,7 @@ export async function fetchScreenerHtml(symbol: string, consolidated: boolean): 
   const path = consolidated
     ? `https://www.screener.in/company/${symbol}/consolidated/`
     : `https://www.screener.in/company/${symbol}/`
-  const res = await fetch(path, {
+  const res = await fetchSource('Screener', path, {
     headers: {
       'User-Agent':
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',

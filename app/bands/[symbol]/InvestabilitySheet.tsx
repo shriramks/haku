@@ -1,4 +1,5 @@
 'use client'
+import { showAlert, OFFLINE } from '@/lib/error-alert'
 import { useState, useEffect, useRef } from 'react'
 import { saveInvestability } from '@/app/actions'
 import type { GateKey, GateScores } from '@/lib/investability'
@@ -49,10 +50,8 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
   )
   const [expandedGates, setExpandedGates] = useState<Set<GateKey>>(new Set())
   const [generating, setGenerating] = useState(false)
-  const [genError, setGenError] = useState<string | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const [saveError, setSaveError] = useState<string | null>(null)
   /** The edit not yet sent: closing the sheet sends it first. */
   const unsavedRef = useRef<{ scores: GateScores; rationale: Record<string, string> } | null>(null)
 
@@ -80,12 +79,11 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
     if (!edit) return true
     if (timerRef.current) clearTimeout(timerRef.current)
     unsavedRef.current = null
-    setSaveError(null)
     const { error } = await saveInvestability(symbol, edit.scores, edit.rationale)
-      .catch(() => ({ error: 'Network error — try again' }))
+      .catch(() => ({ error: OFFLINE }))
     if (error) {
       unsavedRef.current ??= edit
-      setSaveError(error)
+      showAlert({ title: "Couldn't Save", message: error, symbol })
       return false
     }
     onSaved()
@@ -104,16 +102,15 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
 
   async function generate() {
     setGenerating(true)
-    setGenError(null)
     // The new scores replace any edit still waiting to be sent.
     if (timerRef.current) clearTimeout(timerRef.current)
     unsavedRef.current = null
-    setSaveError(null)
+    const failed = (message: string) => showAlert({ title: "Couldn't Generate Scores", message, symbol })
     try {
       const res = await fetch(`/api/investability/generate/${symbol}`, { method: 'POST' })
       const json = await res.json()
       if (!res.ok) {
-        setGenError(json.error ?? 'Generation failed')
+        failed(json.error ?? `The server returned ${res.status}.`)
         return
       }
       const inv = json.investability as Investability
@@ -126,7 +123,7 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
       setRationale(inv.rationale ?? {})
       onSaved()
     } catch (e) {
-      setGenError(e instanceof Error ? e.message : 'Generation failed')
+      failed(e instanceof Error ? e.message : OFFLINE)
     } finally {
       setGenerating(false)
     }
@@ -186,11 +183,6 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
           </div>
           <ChevronRightIcon className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
         </button>
-
-        {saveError && <p role="alert" className="px-5 pt-3 text-subheadline text-negative">{saveError}</p>}
-        {genError && (
-          <p className="px-5 pt-3 text-subheadline text-negative">{genError}</p>
-        )}
 
         <p className="label-section px-5 pb-2" style={{ paddingTop: 14 }}>
           Gates

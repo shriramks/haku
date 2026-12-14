@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { calculateBands, checkBandReadiness, deriveBandInputs, getCostOfEquity, isIndexCategory } from '@/lib/band-calculator'
 import { fetchScreenerData } from '@/lib/screener'
 import { fiscalQuarterLabel } from '@/lib/fy-utils'
+import { asSentence } from '@/lib/error-alert'
 import { buildBandsPayload, buildFinancialsPayload, buildGoldBandsPayload, fetchGoldInputs, resolveIndexState, type StoredBand } from '@/lib/band-generate'
 import { computeGoldBands, GOLD_BAND_SYMBOL } from '@/lib/gold-bands'
 import { saveSnapshotIfChanged } from '@/app/actions'
@@ -37,7 +38,7 @@ async function runFinancials(c: Ctx) {
   try {
     data = await fetchScreenerData(c.symbol)
   } catch (e: unknown) {
-    return fail(`Failed to fetch financials: ${e instanceof Error ? e.message : String(e)}`, 502)
+    return fail(`${asSentence(e)} The saved financials are unchanged.`, 502)
   }
 
   if (!data.eps) {
@@ -77,7 +78,7 @@ async function runBands(c: Ctx, refetch: boolean) {
   try {
     index = await resolveIndexState(c.category, c.symbol, existingBand, c.isIndex && refetch, c.userId)
   } catch (e: unknown) {
-    return fail(`Failed to fetch index data: ${e instanceof Error ? e.message : String(e)}`, 502)
+    return fail(`${asSentence(e)} The saved bands are unchanged.`, 502)
   }
 
   const stored = {
@@ -132,7 +133,7 @@ async function runGoldBands(c: Pick<Ctx, 'supabase' | 'userId' | 'symbol'>) {
   try {
     inputs = await fetchGoldInputs(c.symbol, c.userId)
   } catch (e: unknown) {
-    return fail(`Failed to fetch gold data: ${e instanceof Error ? e.message : String(e)}`, 502)
+    return fail(`${asSentence(e)} The saved bands are unchanged.`, 502)
   }
   // A failed guard writes nothing, so the last good bands stay.
   const computed = computeGoldBands(inputs)

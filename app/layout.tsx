@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import ServiceWorkerRegistrar from '@/components/ServiceWorkerRegistrar'
 import BottomNav from '@/components/BottomNav'
+import ErrorAlert from '@/components/ErrorAlert'
 
 export const metadata: Metadata = {
   title: 'Haku',
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ServiceWorkerRegistrar />
         {children}
         <BottomNav />
+        <ErrorAlert />
       </body>
     </html>
   )
