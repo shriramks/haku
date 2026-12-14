@@ -399,6 +399,7 @@ Handle: 4×36px rounded-full --border, centered
 - Exactly as tall as its content, capped at the area the user can see (`visualViewport.height` minus 24px, so it still reads as a sheet), pinned to the bottom of that area. With the keyboard up it sits right above it; iOS panning the page (`offsetTop`) is accounted for (`lib/useVisibleViewport.ts`). Before the viewport is measured the cap is `100dvh − 24px`.
 - The header stays put (`SheetHeader` is sticky); the body is the only scroll area (`overscroll-contain`). Nothing inside sets its own min or max height, and nothing nests a second scroller. Fields that must stay in view while typing (the fund search) are `sticky top-0` in the body.
 - **The focused field is always visible.** The sheet scrolls to it on focus and again when the visible area changes (`lib/reveal-field.ts`). A field never calls `scrollIntoView` itself.
+- **A control that removes the field being typed in calls `dropKeyboard()` first** (`lib/drop-keyboard.ts`): switching type or market, picking a search result.
 - No bottom transition: the position follows the viewport every frame.
 - A change to sheet or keyboard behaviour is checked on an iPhone: tests have no keyboard.
 

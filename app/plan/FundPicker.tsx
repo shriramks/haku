@@ -4,6 +4,7 @@ import { searchAmfiSchemes } from '@/app/portfolio/actions'
 import { MIN_QUERY_CHARS, type MfSchemeResult } from '@/lib/mf-schemes'
 import { SearchIcon } from '@/components/icons'
 import { FundResult } from './FundResult'
+import { dropKeyboard } from '@/lib/drop-keyboard'
 
 /**
  * Debounced AMFI search limited to debt and arbitrage funds (the Debt sleeve). `inPlan` holds the scheme codes
@@ -45,7 +46,7 @@ export function FundPicker({ inPlan, onPick }: { inPlan: Set<string>; onPick: (s
       <div className="px-5 pb-3">
         {results.length > 0 ? (
           <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border)' }}>
-            {results.map(s => <FundResult key={s.code} scheme={s} inPlan={inPlan.has(s.code)} onPick={onPick} />)}
+            {results.map(s => <FundResult key={s.code} scheme={s} inPlan={inPlan.has(s.code)} onPick={p => { dropKeyboard(); onPick(p) }} />)}
           </div>
         ) : searchable ? (
           <p className="text-subheadline mt-2 px-1" style={{ color: 'var(--text-2)' }}>

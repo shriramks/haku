@@ -24,6 +24,7 @@ import { getStockName } from '@/lib/stock-names'
 import { isNseExchange } from '@/lib/instrument'
 import { savePlan, copyAllocations, updatePlanRowCategory, removePlanRow, clearPlanRows, createPlan, deletePlan, renameSymbol, lookupInstrument, registerInstrument, type InstrumentLookup } from '@/app/actions'
 import KeyboardSheet from '@/components/KeyboardSheet'
+import { dropKeyboard } from '@/lib/drop-keyboard'
 import BottomSheet from '@/components/BottomSheet'
 import SheetHeader from '@/components/SheetHeader'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -722,7 +723,7 @@ function InstrumentControl<T extends string>({ options, value, onChange }: {
       <p className="text-body" style={{ color: 'var(--text-2)' }}>Instrument</p>
       <div className="flex rounded-xl p-0.5" style={{ background: 'var(--bg-tertiary)' }}>
         {options.map(o => (
-          <button key={o.value} onClick={() => onChange(o.value)}
+          <button key={o.value} onClick={() => { dropKeyboard(); onChange(o.value) }}
             className="text-body font-semibold rounded-xl px-4"
             style={{
               minHeight: 36,
@@ -748,7 +749,7 @@ function TypeControl({ options, value, onChange }: {
       <p className="text-body" style={{ color: 'var(--text-2)' }}>Type</p>
       <div className="flex rounded-xl p-0.5" style={{ background: 'var(--bg-tertiary)' }}>
         {options.map(t => (
-          <button key={t} onClick={() => onChange(t)}
+          <button key={t} onClick={() => { dropKeyboard(); onChange(t) }}
             className="text-body font-semibold rounded-xl px-4"
             style={{
               minHeight: 36,
@@ -927,7 +928,7 @@ function AddToPlanSheet({ start, hasPPF, fundCodes, equityTotal, equityAmount, d
               <p className="text-body" style={{ color: 'var(--text-2)' }}>Market</p>
               <div className="flex rounded-xl p-0.5" style={{ background: 'var(--bg-tertiary)' }}>
                 {(['IND', 'Other'] as const).map(m => (
-                  <button key={m} onClick={() => setMarket(m)}
+                  <button key={m} onClick={() => { dropKeyboard(); setMarket(m) }}
                     className="text-body font-semibold rounded-xl px-4"
                     style={{
                       minHeight: 36,

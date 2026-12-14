@@ -1,4 +1,5 @@
 'use client'
+import { dropKeyboard } from '@/lib/drop-keyboard'
 import { alertWriteFailure, OFFLINE } from '@/lib/error-alert'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -210,8 +211,8 @@ export default function AddTxnModal({
   function syncInterestDate(wasInterest: boolean, isInterest: boolean) {
     if (wasInterest !== isInterest) setDate(isInterest ? lastFYEnd(todayISO()) : todayISO())
   }
-  function pickPPFType(t: PPFType) { syncInterestDate(ppfType === 'interest', t === 'interest'); setPPFType(t) }
-  function pickEPFType(t: EPFType) { syncInterestDate(epfType === 'interest', t === 'interest'); setEPFType(t) }
+  function pickPPFType(t: PPFType) { dropKeyboard(); syncInterestDate(ppfType === 'interest', t === 'interest'); setPPFType(t) }
+  function pickEPFType(t: EPFType) { dropKeyboard(); syncInterestDate(epfType === 'interest', t === 'interest'); setEPFType(t) }
 
   const goldMaturityDate = assetType === 'gold' && goldType === 'sgb' && txnType === 'buy' && date
     ? (() => { const d = new Date(date); d.setFullYear(d.getFullYear() + 8); return d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) })()
@@ -447,7 +448,7 @@ export default function AddTxnModal({
                         <div className="mt-1 rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border)' }}>
                           {mfResults.map(s => (
                             <button key={s.code} type="button"
-                              onClick={() => { setMFFund({ code: s.code, name: s.name, schemeType: s.type }); setMFQuery('') }}
+                              onClick={() => { dropKeyboard(); setMFFund({ code: s.code, name: s.name, schemeType: s.type }); setMFQuery('') }}
                               className="block w-full px-3 py-2.5 text-left"
                               style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', minHeight: 52, borderTop: '1px solid var(--border-faint)' }}>
                               <p className="text-body font-semibold">{highlightMatch(s.name, mfQuery.trim())}</p>
@@ -489,7 +490,7 @@ export default function AddTxnModal({
               <>
                 <div className="flex gap-2">
                   {(['sgb', 'physical'] as const).map(t => (
-                    <button key={t} type="button" onClick={() => { setGoldType(t); setGoldName('') }}
+                    <button key={t} type="button" onClick={() => { dropKeyboard(); setGoldType(t); setGoldName('') }}
                       className="flex-1 rounded-xl text-subheadline font-bold transition-colors"
                       style={{
                         height: 40,
@@ -605,7 +606,7 @@ export default function AddTxnModal({
 <p className="label-section px-5 pt-1 pb-3">Asset type</p>
               {ASSET_TYPES.map(({ id, label, Icon }) => (
                 <button key={id} type="button"
-                  onClick={() => { if (isInterestMode) setDate(todayISO()); setAssetType(id); setAssetPickerOpen(false); setDone(false) }}
+                  onClick={() => { dropKeyboard(); if (isInterestMode) setDate(todayISO()); setAssetType(id); setAssetPickerOpen(false); setDone(false) }}
                   className="flex items-center w-full px-5"
                   style={{ minHeight: 56 }}>
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center mr-4 flex-shrink-0"

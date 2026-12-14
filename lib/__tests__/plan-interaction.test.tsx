@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React from 'react'
-import { render, screen, within, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, within, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { FiscalYear, StockAllocation } from '../types'
 
@@ -173,6 +173,18 @@ describe('Plan screen', () => {
     renderPlan()
     await user.click(screen.getByText('Add to Plan'))
     expect(screen.getByText('Type')).toBeTruthy()
+  })
+
+  it('switching Market leaves the Symbol field before removing it, so iOS closes the keyboard properly', async () => {
+    renderPlan()
+    await user.click(screen.getByText('Add to Plan'))
+    const field = screen.getByPlaceholderText('INFY')
+    field.focus()
+    let leftWhileOnScreen = false
+    field.addEventListener('blur', () => { leftWhileOnScreen = field.isConnected })
+    fireEvent.click(screen.getByRole('button', { name: 'Other' }))   // like iOS, a tap that does not move focus
+    expect(leftWhileOnScreen).toBe(true)
+    expect(screen.queryByPlaceholderText('INFY')).toBeNull()
   })
 
   it('deletes a year with no trades after a confirm, and forgets it as the remembered year', async () => {
