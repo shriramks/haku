@@ -8,7 +8,7 @@
 - **Yahoo Finance** — live CMP + 52-week range
 - **Screener.in** — HTML parsing for financial inputs (EPS, PAT, ROCE, op margin, revenue, mcap) via `lib/screener.ts`
 - **NSE API** — index level and PE for Nifty ETF bands via `lib/nse.ts`
-- **multpl.com** — S&P 500 trailing PE for the S&P 500 band (VUAA) via `lib/multpl.ts`
+- **DQYDJ** — S&P 500 trailing earnings for the S&P 500 band (VUAA) via `lib/dqydj.ts`; the index level is Yahoo `^GSPC`
 - **Gemini** — optional user-provided AI key for investability scoring only
 
 ---
@@ -63,7 +63,7 @@ Among the portfolio/allocation tables, `getAllocations` and `getPlanRows` (`stoc
 
 **Failed reads:** a reader never turns a Supabase error into an empty result; it passes the response through `must` (`lib/must.ts`), which throws. `unstable_cache` keeps nothing from a rejected call, so a passing failure is not served for the rest of the TTL. `app/error.tsx` shows "Could not load" with Retry; client-side loads and saves catch the rejection and say so.
 
-**Outside calls** (Yahoo, NSE, Screener, AMFI, multpl) all carry an `AbortSignal.timeout`, so a stalled source reads as a failed one.
+**Outside calls** (Yahoo, NSE, Screener, AMFI, DQYDJ) all carry an `AbortSignal.timeout`, so a stalled source reads as a failed one.
 
 **Row limit:** Supabase returns at most its row limit (1000 by default) per request, silently. A read of a table that grows with use (trades of every kind, dividends) goes through `selectAll` (`lib/select-all.ts`), page by page, ordered by `id` last.
 
@@ -166,7 +166,7 @@ Index ETF bands are also PE-based, but `factor = 1.00` and `eps` is derived from
 Stored inputs:
 
 - Stocks: `eps`, `pat_now`, `pat_3yr_ago`, `roce_3yr_avg`, `mcap`, `op_profit_cr`, `revenue_cr`
-- Index ETFs: `index_level`, `index_pe`, derived `eps`; the S&P 500 band has a null `index_level` (multpl gives PE only)
+- Index ETFs: `index_level`, `index_pe`, derived `eps`. For the S&P 500 band `index_pe` is `index_level` / DQYDJ earnings per share
 
 ### `bands`
 

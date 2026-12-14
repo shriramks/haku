@@ -1,13 +1,13 @@
 import { deriveIndexEps, getIndexFeed, getIndexSource } from '@/lib/band-calculator'
 import type { BandResult } from '@/lib/band-calculator'
 import { fetchNseIndex } from '@/lib/nse'
-import { fetchCmp, fetchGoldPrice, fetchNiftyLevel, fetchWeeklyChart } from '@/lib/market-data'
+import { fetchCmp, fetchGoldPrice, fetchNiftyLevel, fetchSp500Level, fetchWeeklyChart } from '@/lib/market-data'
 import { GOLD_TREND_YAHOO_SYMBOL, type GoldBands, type GoldInputs } from '@/lib/gold-bands'
-import { fetchSp500Pe } from '@/lib/multpl'
+import { fetchSp500Eps, sp500Pe } from '@/lib/dqydj'
 import { ensureStocks } from '@/lib/stock-master'
 import type { StockCategory } from '@/lib/types'
 
-export interface IndexInputs { level: number | null; pe: number; cmp: number; eps: number }
+export interface IndexInputs { level: number; pe: number; cmp: number; eps: number }
 
 /** The stored `buy_bands` columns the generate route reads back. */
 export interface StoredBand {
@@ -31,8 +31,8 @@ export interface IndexState {
 }
 
 // Fetch a fresh, consistent (CMP, PE) pair for an index ETF and derive eps = cmp/pe.
-// The PE feed comes from the category: NSE (keyed on the index name, which also gives the index
-// level) or multpl (S&P 500, PE only). fetchCmp takes the ETF's Yahoo symbol from the instrument
+// The PE feed comes from the category: NSE (keyed on the index name, level and PE together) or the
+// S&P 500, whose PE is the live index level over DQYDJ's latest earnings. fetchCmp takes the ETF's Yahoo symbol from the instrument
 // master. Both read in one moment so the stored band, eps, and cmp stay mutually
 // consistent — that consistency is what makes the rupee-band zone test reduce exactly to a PE comparison.
 export async function fetchIndexInputs(category: StockCategory, symbol: string, userId: string): Promise<IndexInputs> {
@@ -41,11 +41,13 @@ export async function fetchIndexInputs(category: StockCategory, symbol: string, 
   const instrument = (await ensureStocks([symbol], {}, userId))?.[symbol]
   if (!instrument) throw new Error(`No instrument master row for ${symbol}`)
 
-  let level: number | null = null
+  let level: number
   let pe: number
   let cmp: number | null
-  if (feed === 'multpl') {
-    ;[pe, cmp] = await Promise.all([fetchSp500Pe(), fetchCmp(instrument.yahooSymbol)])
+  if (feed === 'dqydj') {
+    const [eps, spot, price] = await Promise.all([fetchSp500Eps(), fetchSp500Level(), fetchCmp(instrument.yahooSymbol)])
+    if (spot == null) throw new Error('No S&P 500 level')
+    level = spot; pe = sp500Pe(spot, eps); cmp = price
   } else {
     const indexName = getIndexSource(category)
     if (!indexName) throw new Error(`No NSE index mapping for category "${category}"`)

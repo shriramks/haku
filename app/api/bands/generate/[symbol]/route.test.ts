@@ -10,9 +10,10 @@ vi.mock('@/lib/screener', () => ({ fetchScreenerData: vi.fn() }))
 vi.mock('@/lib/tranche-pipeline', () => ({ generateTranchesForSymbol }))
 vi.mock('@/app/actions', () => ({ saveSnapshotIfChanged: vi.fn() }))
 vi.mock('@/lib/band-generate', async importOriginal => ({ ...(await importOriginal<typeof import('@/lib/band-generate')>()), fetchGoldInputs }))
-const { fetchSp500Pe, fetchCmp } = vi.hoisted(() => ({ fetchSp500Pe: vi.fn(), fetchCmp: vi.fn() }))
-vi.mock('@/lib/multpl', () => ({ fetchSp500Pe }))
-vi.mock('@/lib/market-data', async importOriginal => ({ ...(await importOriginal<typeof import('@/lib/market-data')>()), fetchCmp }))
+const { fetchSp500Eps, fetchSp500Level, fetchCmp } = vi.hoisted(() => ({ fetchSp500Eps: vi.fn(), fetchSp500Level: vi.fn(), fetchCmp: vi.fn() }))
+vi.mock('@/lib/dqydj', async importOriginal => ({ ...(await importOriginal<typeof import('@/lib/dqydj')>()), fetchSp500Eps }))
+vi.mock('@/lib/market-data', async importOriginal => ({ ...(await importOriginal<typeof import('@/lib/market-data')>()), fetchSp500Level, fetchCmp }))
+vi.mock('@/lib/stock-master', () => ({ ensureStocks: vi.fn(async () => ({ VUAA: { yahooSymbol: 'VUAA.L' } })) }))
 
 import { POST } from './route'
 
@@ -98,7 +99,7 @@ describe('POST /api/bands/generate/[symbol] — gold ETF', () => {
 describe('POST /api/bands/generate/[symbol] — index recompute from a manual PE (refetch:false)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    fetchSp500Pe.mockRejectedValue(new Error('fetch failed'))
+    fetchSp500Eps.mockRejectedValue(new Error('fetch failed'))
     fetchCmp.mockRejectedValue(new Error('fetch failed'))
   })
 
@@ -107,13 +108,43 @@ describe('POST /api/bands/generate/[symbol] — index recompute from a manual PE
     const { upsert } = setup({ category: 'S&P 500 Index', kind: 'stock' }, { id: 'b1', eps: 5.775, index_pe: 23.9, cmp: 138, index_level: null, notes: '', pat_now: null, pat_3yr_ago: null, roce_3yr_avg: null, mcap: null })
     const res = await post('VUAA', { action: 'bands', refetch: false })
     expect(res.status).toBe(200)
-    expect(fetchSp500Pe).not.toHaveBeenCalled()
+    expect(fetchSp500Eps).not.toHaveBeenCalled()
+    expect(fetchSp500Level).not.toHaveBeenCalled()
     expect(fetchCmp).not.toHaveBeenCalled()
     expect(upsert).toHaveBeenCalledTimes(1)
     const saved = upsert.mock.calls[0][0] as Record<string, number>
     expect(saved.index_pe).toBe(23.9)
     expect(saved.cmp).toBe(138)
-    expect(saved.buy_low).toBeCloseTo(22 * (138 / 23.9), 6)
-    expect(saved.trim_price).toBeCloseTo(31 * (138 / 23.9), 6)
+    expect(saved.buy_low).toBeCloseTo(19 * (138 / 23.9), 6)
+    expect(saved.trim_price).toBeCloseTo(30 * (138 / 23.9), 6)
+  })
+})
+
+describe('POST /api/bands/generate/[symbol] — S&P 500 fetch', () => {
+  const alloc = { category: 'S&P 500 Index', kind: 'stock' }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fetchSp500Eps.mockResolvedValue(200)
+    fetchSp500Level.mockResolvedValue(5000)
+    fetchCmp.mockResolvedValue(100)
+  })
+
+  it('stores the level, the PE (level / earnings) and the CMP together', async () => {
+    const { upsert } = setup(alloc)
+    const res = await post('VUAA', { action: 'bands' })
+    expect(res.status).toBe(200)
+    expect(upsert.mock.calls[0][0]).toMatchObject({ index_level: 5000, index_pe: 25, cmp: 100, eps: 4 })
+  })
+
+  it.each([
+    ['no earnings', () => fetchSp500Eps.mockRejectedValue(new Error('DQYDJ earnings are stale'))],
+    ['no index level', () => fetchSp500Level.mockResolvedValue(null)],
+    ['a PE out of range', () => fetchSp500Level.mockResolvedValue(50_000)],
+  ])('%s writes nothing', async (_, breakFeed) => {
+    const { upsert } = setup(alloc)
+    breakFeed()
+    const res = await post('VUAA', { action: 'bands' })
+    expect(res.ok).toBe(false)
+    expect(upsert).not.toHaveBeenCalled()
   })
 })

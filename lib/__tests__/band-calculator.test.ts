@@ -823,13 +823,13 @@ describe('category registry', () => {
     }
   })
 
-  it('index categories are the two Nifty ETFs (NSE source) and the S&P 500 (multpl source)', () => {
+  it('index categories are the two Nifty ETFs (NSE source) and the S&P 500 (DQYDJ source)', () => {
     const idx = ALL_CATEGORIES.filter(isIndexCategory)
     expect(idx).toEqual(['Nifty 50 Index', 'Nifty Next 50 Index', 'S&P 500 Index'])
     expect(getIndexSource('Nifty 50 Index')).toBe('NIFTY 50')
     expect(getIndexSource('Nifty Next 50 Index')).toBe('NIFTY NEXT 50')
     expect(getIndexFeed('Nifty 50 Index')).toBe('nse')
-    expect(getIndexFeed('S&P 500 Index')).toBe('multpl')
+    expect(getIndexFeed('S&P 500 Index')).toBe('dqydj')
     expect(getIndexFeed('Hospitals')).toBeNull()
     expect(getIndexSource('Hospitals')).toBeNull()
     expect(isIndexCategory(null)).toBe(false)
@@ -853,10 +853,10 @@ describe('S&P 500 Index category', () => {
     expect(getIndexSource('S&P 500 Index')).toBeNull()
   })
 
-  it('bands at 22 / 25 / 25 / 28 / 31 x eps', () => {
+  it('bands at 19 / 21 / 21 / 27 / 30 x eps', () => {
     const r = calculateBands({ category: 'S&P 500 Index', eps: 10 })!
     expect(r.path).toBe('index')
-    expect([r.buyLow, r.buyHigh, r.midLow, r.midHigh, r.trimPrice]).toEqual([220, 250, 250, 280, 310])
+    expect([r.buyLow, r.buyHigh, r.midLow, r.midHigh, r.trimPrice]).toEqual([190, 210, 210, 270, 300])
   })
 
   it('caps buy levels at 3 tranches; other categories are uncapped', () => {

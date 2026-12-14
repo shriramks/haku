@@ -324,7 +324,7 @@ OUTPUT
 Section-B bands, with the overlay applied
 -------------------------------------------------------------------------------
 
-C) INDEX ETF BANDS (NIFTYBEES / JUNIORBEES / VUAA)   [v11 — CMP/PE method; JUNIORBEES thresholds recalibrated Oct 2026]
+C) INDEX ETF BANDS (NIFTYBEES / JUNIORBEES / VUAA)   [v11 — CMP/PE method; JUNIORBEES thresholds recalibrated Oct 2026, VUAA Dec 2026]
 
 ETFs track an index — no EPS, no PAT. Part B does not apply.
 Bands are the ETF rupee price at each target PE, read off the live unit price.
@@ -357,7 +357,7 @@ BASIS — PIN IT
   formula is fine but the thresholds need recalibrating. App enforces a range guard
   on the fetched PE (~8–40x) that fails loudly if it leaves the sane consolidated band.
 
-THRESHOLD CALIBRATION RULE (both ETFs)
+THRESHOLD CALIBRATION RULE (all three ETFs)
   Anchor on the consolidated-era (Apr 2021 onward) PE distribution of each index:
     midHigh = era median PE (median sits at the top of the mid zone)
     buyHigh = roughly the bottom decile (buy zone is rare, fires in real selloffs)
@@ -370,7 +370,7 @@ THRESHOLD CALIBRATION RULE (both ETFs)
 DATA PULL — ONCE PER SESSION
   Nifty 50 PE      : NSE allIndices (consolidated TTM)
   Next 50 PE       : NSE allIndices (consolidated TTM)
-  S&P 500 PE       : multpl.com trailing PE (monthly table)
+  S&P 500 PE       : index level (yahoo ^GSPC) / latest trailing EPS in DQYDJ's monthly table
   CMP (NIFTYBEES)  : exchange or yahoo
   CMP (JUNIORBEES) : exchange or yahoo
   Index level      : optional — context/display only, NOT in the formula
@@ -415,33 +415,44 @@ JUNIORBEES — NIFTY NEXT 50
     PE 23-26x : caution
     PE > 26x  : trim / pause
 
-VUAA — S&P 500   [added Nov 2026]
+VUAA — S&P 500   [added Nov 2026; source and thresholds changed Dec 2026]
   Same CMP/PE method, in the ETF's own currency (VUAA.L quotes in USD, not rupees).
-  PE source is multpl.com's S&P 500 trailing PE, not NSE.
 
-  one_PE_point = CMP / sp500_PE
-  buyLow  = 22 x one_PE_point
-  buyHigh = 25 x one_PE_point
-  midLow  = 25 x one_PE_point
-  midHigh = 28 x one_PE_point
-  trim    = 31 x one_PE_point
+  sp500_PE      = S&P 500 level (^GSPC) / latest trailing 12-month EPS (DQYDJ, Shiller's series)
+  one_PE_point  = CMP / sp500_PE
+  buyLow  = 19 x one_PE_point
+  buyHigh = 21 x one_PE_point
+  midLow  = 21 x one_PE_point
+  midHigh = 27 x one_PE_point
+  trim    = 30 x one_PE_point
 
   PE interpretation:
-    PE < 22x  : deep value
-    PE 22-25x : buy zone
-    PE 25-28x : mid zone
-    PE 28-31x : caution
-    PE > 31x  : trim / pause
+    PE < 19x  : deep value
+    PE 19-21x : buy zone
+    PE 21-27x : mid zone
+    PE 27-30x : caution
+    PE > 30x  : trim / pause
 
-  GUARDS (enforced in the app)
-    Range guard   : multpl PE outside 14-35x fails the fetch loudly (parse error or basis change).
-    Freshness     : a multpl reading more than 10 days old fails the fetch loudly.
+  CALIBRATION BASIS — the PE as the app reads it, not the table's own column
+    The table divides a past month by earnings published later (back-filled). The app only has the last
+    reported quarter, so while earnings rise its PE reads higher than the table's for the same month.
+    The thresholds are set on each month's average level / the last quarter-end EPS at least 2 months old
+    (an approximation of what was known then; it uses today's revised EPS).
+    Apr 2021 - Nov 2026: low 19.4, bottom decile 21.1, median 27.2, top decile 30.4 (29.7 from Apr 2022,
+    without the depressed 2020 earnings). Steps are uneven because the distribution is.
+    Exception to the rule above: trim did not fire at the Sep 2024 peak (28.7 on this basis).
+    Recalibrate on this basis, never on the table's Price/Earnings column. Do not mix in another source's
+    PE (issuer factsheets and quote sites read several points differently).
+
+  GUARDS (enforced in the app; a failure writes nothing and keeps the last bands)
+    Row check     : the latest row's Index Average / EPS must match its Price/Earnings within 1%.
+    Freshness     : the latest row's month must have started no more than 75 days ago.
+    Range guard   : a PE outside 14-35x fails (parse error or basis change).
+    Stored        : index level, PE and CMP from the same fetch.
+    Timing        : VUAA.L closes before the US session, so CMP and level can be hours apart.
     Slow-add sleeve: at most 3 buy levels. Tranche prices snap to 0.5 below 500 and 1 from 500
                     (INR keeps 5 / 10). Quantity is sized from the INR budget at the saved
                     USD->INR rate.
-
-  Calibration is a starting point, not yet checked against the S&P 500's own PE distribution; apply the
-  same annual review rule as above.
 
 WORKED EXAMPLE
   NIFTYBEES CMP=273 | nifty50_PE=20.8

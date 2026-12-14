@@ -286,3 +286,12 @@ export async function fetchNiftyLevel(): Promise<number | null> {
     return null
   }
 }
+
+/** S&P 500 level from Yahoo (`^GSPC`). Null on any failure. */
+export async function fetchSp500Level(): Promise<number | null> {
+  try {
+    return (await fetchFuturesMeta('^GSPC'))?.price ?? null
+  } catch {
+    return null
+  }
+}

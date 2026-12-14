@@ -6,7 +6,7 @@ const { ensureStocks, fetchWeeklyChart, fetchNiftyLevel, fetchGoldPrice } = vi.h
 vi.mock('../stock-master', () => ({ ensureStocks }))
 vi.mock('../market-data', () => ({ fetchWeeklyChart, fetchNiftyLevel, fetchGoldPrice, fetchCmp: vi.fn() }))
 vi.mock('../nse', () => ({ fetchNseIndex: vi.fn() }))
-vi.mock('../multpl', () => ({ fetchSp500Pe: vi.fn() }))
+vi.mock('../dqydj', () => ({ fetchSp500Eps: vi.fn(), sp500Pe: vi.fn() }))
 
 import { buildGoldBandsPayload, fetchGoldInputs } from '../band-generate'
 

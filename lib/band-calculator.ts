@@ -13,8 +13,8 @@ interface Mult { buyLow: number; buyHigh: number; midLow: number; midHigh: numbe
 interface IndexSpec {
   kind: 'index'
   multiples: Mult
-  /** Where the index PE comes from: an NSE index (level + PE) or multpl.com (S&P 500, PE only). */
-  indexSource: { feed: 'nse'; name: string } | { feed: 'multpl' }
+  /** Where the index PE comes from: an NSE index (level + PE) or DQYDJ's S&P 500 earnings (PE = index level / earnings). */
+  indexSource: { feed: 'nse'; name: string } | { feed: 'dqydj' }
   /** Cap on generated buy levels, for a sleeve that is added to slowly. */
   maxTranches?: number
 }
@@ -38,9 +38,9 @@ export const CATEGORY_SPEC: Record<StockCategory, CategorySpec> = {
     multiples: { buyLow: 18, buyHigh: 20, midLow: 20, midHigh: 22, trim: 24 } },
   'Nifty Next 50 Index': { kind: 'index', indexSource: { feed: 'nse', name: 'NIFTY NEXT 50' },
     multiples: { buyLow: 17, buyHigh: 20, midLow: 20, midHigh: 23, trim: 26 } },
-  // S&P 500 (VUAA): eps = cmp / multpl PE, in the ETF's own currency. A slow-add sleeve: 3 buy levels at most.
-  'S&P 500 Index':       { kind: 'index', indexSource: { feed: 'multpl' }, maxTranches: 3,
-    multiples: { buyLow: 22, buyHigh: 25, midLow: 25, midHigh: 28, trim: 31 } },
+  // S&P 500 (VUAA): eps = cmp / spot PE, in the ETF's own currency. A slow-add sleeve: 3 buy levels at most.
+  'S&P 500 Index':       { kind: 'index', indexSource: { feed: 'dqydj' }, maxTranches: 3,
+    multiples: { buyLow: 19, buyHigh: 21, midLow: 21, midHigh: 27, trim: 30 } },
   'Cap-Light Infra': { kind: 'stock', midpointPE: 31.5, roceThreshold: 22,
     multiples: { buyLow: 28, buyHigh: 35, midLow: 36, midHigh: 44, trim: 45 } },
   'Hospitals':       { kind: 'stock', midpointPE: 41.5, roceThreshold: 16, growthFloor: true, peGuardMax: 80,
@@ -70,7 +70,7 @@ export function getIndexSource(category: string | null | undefined): string | nu
 }
 
 /** Which feed supplies an index category's PE, else null. */
-export function getIndexFeed(category: string | null | undefined): 'nse' | 'multpl' | null {
+export function getIndexFeed(category: string | null | undefined): 'nse' | 'dqydj' | null {
   const spec = specOf(category)
   return spec?.kind === 'index' ? spec.indexSource.feed : null
 }

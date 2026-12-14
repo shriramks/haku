@@ -31,11 +31,11 @@ describe('ErrorAlert', () => {
     const share = vi.fn(async (_: { text: string }) => {})
     vi.stubGlobal('navigator', { share })
     render(<ErrorAlert />)
-    act(() => showAlert({ title: "Couldn't Regen Bands", message: 'multpl.com timed out.', symbol: 'VUAA' }, new Date('2026-12-14T09:00:00Z')))
+    act(() => showAlert({ title: "Couldn't Regen Bands", message: 'dqydj.com timed out.', symbol: 'VUAA' }, new Date('2026-12-14T09:00:00Z')))
     fireEvent.click(screen.getByText('Share'))
     await waitFor(() => expect(share).toHaveBeenCalled())
     expect(share.mock.calls[0][0].text).toBe(
-      "Couldn't Regen Bands\nmultpl.com timed out.\n\nTime: 2026-12-14T09:00:00.000Z\nScreen: /bands/VUAA\nSymbol: VUAA")
+      "Couldn't Regen Bands\ndqydj.com timed out.\n\nTime: 2026-12-14T09:00:00.000Z\nScreen: /bands/VUAA\nSymbol: VUAA")
   })
 
   it('copies where there is no share sheet', async () => {
@@ -98,6 +98,6 @@ describe('Financials Save on an index row', () => {
 describe('fetchSource', () => {
   it('names the feed and the cause when there is no answer', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }) }))
-    await expect(fetchSource('multpl.com', 'https://example.test')).rejects.toThrow("multpl.com couldn't be reached (ECONNREFUSED).")
+    await expect(fetchSource('dqydj.com', 'https://example.test')).rejects.toThrow("dqydj.com couldn't be reached (ECONNREFUSED).")
   })
 })
