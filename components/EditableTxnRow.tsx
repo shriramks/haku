@@ -135,6 +135,8 @@ interface StockEditState {
   kind: 'stock'
   /** The trade-date rate; null for an INR trade, which has none to edit. */
   qty: string; price: string; rate: string | null; date: string
+  /** Set once the rate field is typed in; until then a new date takes its own rate on save. */
+  typedRate?: string
   saving: boolean; confirming: boolean
 }
 interface MFEditState {
@@ -282,9 +284,11 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
     if (edit.kind === 'stock' && stock) {
       const qty   = parseFloat(edit.qty)
       const price = parseFloat(edit.price)
-      const rate  = edit.rate !== null ? parseFloat(edit.rate) : 1
-      const { error } = await updateStockTransaction(txn.id, { quantity: qty, price, trade_date: edit.date, fx_rate: rate })
-      if (!error) onSavedStock?.({ ...stock, quantity: qty, price, fx_rate: rate, trade_date: edit.date, amount: qty * price * rate })
+      const { error, fxRate } = await updateStockTransaction(txn.id, {
+        quantity: qty, price, trade_date: edit.date,
+        ...(edit.typedRate !== undefined && { fx_rate: parseFloat(edit.typedRate) }),
+      })
+      if (!error && fxRate) onSavedStock?.({ ...stock, quantity: qty, price, fx_rate: fxRate, trade_date: edit.date, amount: qty * price * fxRate })
       return error
 
     } else if (edit.kind === 'mf' && mf) {
@@ -319,10 +323,13 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
     else setActiveEdit(null)
   }
 
+  /** The rate field: what was typed, else the saved rate, else blank once the date it belonged to has changed. */
+  const rateText = (edit: StockEditState) => edit.typedRate ?? (edit.date === stock?.trade_date ? edit.rate ?? '' : '')
+
   // ── Computed amount preview while editing ──
   const editAmount = (() => {
     if (!activeEdit) return 0
-    if (activeEdit.kind === 'stock') return (parseFloat(activeEdit.qty) || 0) * (parseFloat(activeEdit.price) || 0) * (activeEdit.rate !== null ? parseFloat(activeEdit.rate) || 0 : 1)
+    if (activeEdit.kind === 'stock') return (parseFloat(activeEdit.qty) || 0) * (parseFloat(activeEdit.price) || 0) * (activeEdit.rate !== null ? parseFloat(rateText(activeEdit)) || 0 : 1)
     if (activeEdit.kind === 'mf')    return (parseFloat(activeEdit.units) || 0) * (parseFloat(activeEdit.nav) || 0)
     if (activeEdit.kind === 'sgb')   return (parseFloat(activeEdit.grams) || 0) * (parseFloat(activeEdit.price_per_gram) || 0)
     if (activeEdit.kind === 'ppf')   return parseFloat(activeEdit.amount) || 0
@@ -340,7 +347,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   const saveDisabled = !activeEdit || activeEdit.saving || (() => {
     const blank = (v: string) => !parseFloat(v)
     if (!activeEdit.date) return true
-    if (activeEdit.kind === 'stock') return blank(activeEdit.qty) || blank(activeEdit.price) || (activeEdit.rate !== null && blank(activeEdit.rate))
+    if (activeEdit.kind === 'stock') return blank(activeEdit.qty) || blank(activeEdit.price) || (activeEdit.typedRate !== undefined && blank(activeEdit.typedRate))
     if (activeEdit.kind === 'mf')    return blank(activeEdit.units) || blank(activeEdit.nav)
     if (activeEdit.kind === 'sgb')   return blank(activeEdit.grams) || blank(activeEdit.price_per_gram)
     return blank(activeEdit.amount)
@@ -399,8 +406,8 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
               </EditField>
               {activeEdit.rate !== null ? (
                 <EditField label="Rate to INR">
-                  <input type="number" inputMode="decimal" value={activeEdit.rate}
-                    onChange={e => setActiveEdit(prev => prev?.kind === 'stock' ? { ...prev, rate: e.target.value } : prev)}
+                  <input type="number" inputMode="decimal" value={rateText(activeEdit)} placeholder="From date"
+                    onChange={e => setActiveEdit(prev => prev?.kind === 'stock' ? { ...prev, typedRate: e.target.value } : prev)}
                     className="w-full px-3 py-2.5 rounded-xl text-body tabnum outline-none"
                     style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
                 </EditField>

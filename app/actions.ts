@@ -13,7 +13,7 @@ import { selectAll } from '@/lib/select-all'
 import { newTrades } from '@/lib/import-dedupe'
 import { validateChanges, type PlanChanges } from '@/lib/plan-save'
 import { ensureStocks, getStocks, type Stock } from '@/lib/stock-master'
-import { fetchYahooInstrument, yahooListingExists } from '@/lib/market-data'
+import { fetchYahooInstrument, fetchUsdInrOn, yahooListingExists } from '@/lib/market-data'
 import { isValidYahooSymbol } from '@/lib/instrument'
 import { isGoldEtfSymbol, PPF_SYMBOL, GOLD_SYMBOL } from '@/lib/sleeves'
 import { tradeFxRate } from '@/lib/trade-fx'
@@ -341,7 +341,7 @@ export interface StockTxnInput {
   quantity: number
   /** In the instrument's own currency. */
   price: number
-  /** INR per unit of the instrument's currency on trade_date. Ignored (stored as 1) for an INR instrument. */
+  /** INR per unit of the instrument's currency, only when typed; otherwise fetched for trade_date. Ignored (stored as 1) for an INR instrument. */
   fx_rate?: number
 }
 
@@ -361,10 +361,13 @@ function tradeFieldError(t: { trade_date: unknown; quantity: unknown; price: unk
   return null
 }
 
+/** A foreign trade saved without a typed rate, and Yahoo gave none: the caller asks for it. */
+const NO_RATE = { error: "The USD to INR rate couldn't be fetched", needsRate: true }
+
 /** Inserts a stock transaction. */
 export async function addStockTransaction(
   input: StockTxnInput
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; needsRate?: boolean }> {
   const userId = await getUserId()
   if (!userId) return { error: 'Not signed in' }
   if (!isValidStockSymbol(input.symbol)) return { error: 'Invalid symbol' }
@@ -375,8 +378,10 @@ export async function addStockTransaction(
   // The instrument master is kept in step with what is traded, so the price pull can resolve the symbol.
   const master = await ensureStocks([input.symbol], {}, userId)
   if (!master) return { error: 'Could not save the instrument' }
-  const fxRate = tradeFxRate(master[input.symbol], input.fx_rate)
-  if (fxRate === null) return { error: 'Enter the rate' }
+  const stock = master[input.symbol]
+  const typed = input.fx_rate !== undefined || stock?.currency !== 'USD'
+  const fxRate = tradeFxRate(stock, typed ? input.fx_rate : await fetchUsdInrOn(input.trade_date) ?? undefined)
+  if (fxRate === null) return typed ? { error: 'Enter the rate' } : NO_RATE
   const { error } = await svc.from('transactions').insert({
     symbol: input.symbol, exchange: master[input.symbol]?.exchange ?? 'NSE',
     trade_date: input.trade_date, trade_type: input.trade_type,
@@ -388,28 +393,33 @@ export async function addStockTransaction(
   return { error: null }
 }
 
-/** Updates qty/price/date of a stock transaction. */
+/** Updates qty/price/date of a stock transaction. A new date takes that date's rate unless one is typed. */
 export async function updateStockTransaction(
   id: string,
   patch: { quantity: number; price: number; trade_date: string; fx_rate?: number }
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; fxRate?: number }> {
   const userId = await getUserId()
   if (!userId) return { error: 'Not signed in' }
   const fieldError = tradeFieldError(patch)
   if (fieldError) return { error: fieldError }
   const svc = createSupabaseServiceClient()
   // The row's own instrument decides whether a rate applies (INR rows stay at 1).
-  const { data: row } = await svc.from('transactions').select('symbol').eq('id', id).eq('user_id', userId).single()
+  const { data: row } = await svc.from('transactions').select('symbol, trade_date, fx_rate').eq('id', id).eq('user_id', userId).single()
   if (!row) return { error: 'Transaction not found' }
-  const fxRate = tradeFxRate((await getStocks([row.symbol]))[row.symbol], patch.fx_rate)
-  if (fxRate === null) return { error: 'Enter the rate' }
+  const stock = (await getStocks([row.symbol]))[row.symbol]
+  let requested = patch.fx_rate
+  if (requested === undefined && stock?.currency === 'USD') {
+    requested = patch.trade_date === row.trade_date ? Number(row.fx_rate) : await fetchUsdInrOn(patch.trade_date) ?? undefined
+  }
+  const fxRate = tradeFxRate(stock, requested)
+  if (fxRate === null) return { error: patch.fx_rate === undefined ? `${NO_RATE.error}. Type the rate and save again` : 'Enter the rate' }
   const { error } = await svc.from('transactions')
     .update({ quantity: patch.quantity, price: patch.price, trade_date: patch.trade_date, fx_rate: fxRate })
     .eq('id', id)
     .eq('user_id', userId)
   if (error) return { error: error.message }
   expireTag('transactions')
-  return { error: null }
+  return { error: null, fxRate }
 }
 
 export async function deleteStockTransaction(id: string): Promise<{ error: string | null }> {

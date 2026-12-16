@@ -13,6 +13,14 @@ describe('parseYahooFxHistory', () => {
       { rate_date: '2026-10-06', rate: 83.2 },
     ])
   })
+  it('dates a summer bar, stamped 23:00 UTC the day before, by London time', () => {
+    const json = { chart: { result: [{
+      meta: { exchangeTimezoneName: 'Europe/London' },
+      timestamp: [Date.parse('2026-06-07T23:00:00Z') / 1000],
+      indicators: { quote: [{ close: [95] }] },
+    }] } }
+    expect(parseYahooFxHistory(json)).toEqual([{ rate_date: '2026-06-08', rate: 95 }])
+  })
   it('returns [] for a malformed response', () => {
     expect(parseYahooFxHistory({})).toEqual([])
   })

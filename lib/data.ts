@@ -32,7 +32,7 @@ import { inrPerUnit } from './trade-fx'
 //   getMFFunds / getMFTransactions / getSGBTransactions / getPPFTransactions / getPPFOverride /
 //     getEPFTransactions : 1 hour — all writes go through server actions in app/portfolio/actions.ts,
 //     which expireTag the table's tag
-//   getFxRateOn / getUsdInrRate : no cache on purpose (fx_rates is written by the Prices refresh route)
+//   getUsdInrRate : no cache on purpose (written by the Prices refresh route)
 //   getMFNavs / getStockPrices / getGoldPrice : no cache on purpose — a Prices-button refresh must show on the next render
 //   everything else : no cross-request cache — mutated client-side without server invalidation paths
 
@@ -521,21 +521,6 @@ export const getLatestSnapshots = cachedUserScoped(
     return data ?? []
   }
 )
-
-/**
- * The USD->INR rate in force on `date` from `fx_rates` (public market data, no user filter): that day's, else the
- * previous trading day's. Null when `date` precedes all known rates. Uncached.
- */
-export async function getFxRateOn(date: string): Promise<number | null> {
-  const data = must(await createSupabaseServiceClient()
-    .from('fx_rates')
-    .select('rate')
-    .eq('currency', 'USD')
-    .lte('rate_date', date)
-    .order('rate_date', { ascending: false })
-    .limit(1))
-  return data?.[0] ? Number(data[0].rate) : null
-}
 
 /** INR per unit of each symbol's quote currency (`inrPerUnit`), for the currency-correct P&L in `computeStockRows`. */
 export async function getInrPerUnit(symbols: string[]): Promise<Record<string, number | null>> {

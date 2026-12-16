@@ -341,8 +341,9 @@ section of their own — Portfolio sections are asset classes, region is a separ
   without a price). No ₹ symbol anywhere. Rows are ordered by symbol like every other stock.
 - **Totals:** the Stocks header, portfolio totals, 1D change, overall XIRR and the donut (as equity) all include them.
 - **Add / edit:** a US holding is planned first (Plan, below), then bought from the Stocks Add modal like any plan
-  stock — SPYL is a chip once it is in the plan. A non-INR instrument takes a price in its currency and a rate to INR, auto-filled from
-  the trade-date close and overridable (editable on an existing trade too). The master row is created on the first buy. In Transactions they are Stocks
+  stock — SPYL is a chip once it is in the plan. A non-INR instrument takes a price in its currency and the form totals in that currency. On Save the server
+  fetches the trade date's rate from Yahoo (else the trading day before; today's trade takes the current rate) and stores it on the trade. If none comes back, an alert says so and a rate field appears to type it.
+  On an existing trade the rate is editable; a changed date takes its own rate unless one is typed in the same edit. The master row is created on the first buy. In Transactions they are Stocks
   rows (INR amount, trade-date rate in the detail line) with inline edit / delete.
 - **Detail:** the same `/portfolio/stock/[symbol]` page as any stock; value is qty × price × today's rate and the price shows in USD.
 - **Scope:** portfolio-only — no bands, tranches or investability. Taxed in their own Foreign LTCG / Foreign STCG buckets on the Tax report (`docs/tax-rules.md`); excluded from harvesting.

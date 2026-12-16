@@ -41,7 +41,7 @@ import { createSupabaseServerClient } from '../supabase-server'
 import {
   getAllocations, getPlanRows, getTransactions, getGoldEtfTransactions, getTransactionsBySymbol,
   getTradeSymbols, getBuyBands, getBuyTranches, getMFNavs, getStockPrices,
-  getFiscalYears, getInvestabilityForSymbol, getFxRateOn,
+  getFiscalYears, getInvestabilityForSymbol,
 } from '../data'
 
 // Builds a chainable Supabase query mock that records eq() calls
@@ -409,25 +409,6 @@ describe('getFiscalYears carryover', () => {
     const years = await getFiscalYears()
     // deployed: 500k - 200k + 100k + 50k - 30k + 20k = 440k
     expect(years.map(y => y.carryover_inr)).toEqual([0, 560_000])
-  })
-})
-
-describe('getFxRateOn', () => {
-  function mockRates(rows: { rate: string }[]) {
-    const lte = vi.fn(() => ({ order: () => ({ limit: async () => ({ data: rows }) }) }))
-    vi.mocked(createSupabaseServiceClient).mockReturnValue({ from: () => ({ select: () => ({ eq: () => ({ lte }) }) }) } as never)
-    return lte
-  }
-
-  it('asks for the latest rate on or before the date, whatever the history length', async () => {
-    const lte = mockRates([{ rate: '83.1000' }])
-    expect(await getFxRateOn('2026-10-04')).toBe(83.1)
-    expect(lte).toHaveBeenCalledWith('rate_date', '2026-10-04')
-  })
-
-  it('is null before the first known rate', async () => {
-    mockRates([])
-    expect(await getFxRateOn('2000-01-01')).toBeNull()
   })
 })
 

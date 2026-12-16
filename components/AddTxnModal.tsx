@@ -12,7 +12,7 @@ import BottomSheet from '@/components/BottomSheet'
 import { SearchIcon, StockIcon, MFIcon, GoldIcon, PPFIcon, EPFIcon } from '@/components/icons'
 import { Button } from '@/components/Button'
 import { ChipGroup } from '@/components/ChipGroup'
-import { upsertMFund, addMFTransaction, addGoldTransaction, addPPFTransaction, addEPFTransaction, getUsdInrOnDate, searchAmfiSchemes, loadAddOptions } from '@/app/portfolio/actions'
+import { upsertMFund, addMFTransaction, addGoldTransaction, addPPFTransaction, addEPFTransaction, searchAmfiSchemes, loadAddOptions } from '@/app/portfolio/actions'
 import { MIN_QUERY_CHARS, searchTerms, schemeTypeLine, type MfSchemeResult } from '@/lib/mf-schemes'
 import { fundDisplayName } from '@/lib/fund-name'
 import { tradeChips } from '@/lib/trade-chips'
@@ -81,11 +81,10 @@ export default function AddTxnModal({
   const [qty, setQty]             = useState('')
   const [price, setPrice]         = useState('')
   const [allChips, setAllChips]   = useState(false)
-  // A symbol quoted in another currency uses the same form: the price is in that currency and a
-  // trade-date rate is added (the server stores it as `fx_rate`, so `amount` is INR).
+  // A symbol quoted in another currency uses the same form with the price in that currency. The server
+  // fetches the trade date's rate; the field appears only after it could not.
   const [fxRate, setFxRate]       = useState('')
-  const [fxEdited, setFxEdited]   = useState(false)
-  const [fxLoading, setFxLoading] = useState(false)
+  const [needsRate, setNeedsRate] = useState(false)
   const currency  = options?.currencies[symbol] ?? 'INR'
   const isForeign = currency !== 'INR'
 
@@ -127,31 +126,8 @@ export default function AddTxnModal({
     }
   }, [])
 
-  // ── Trade-date USD->INR rate: auto-filled until the user types their own ──
-  useEffect(() => {
-    if (!isForeign || fxEdited || !date) return
-    let stale = false
-    setFxLoading(true)
-    getUsdInrOnDate(date).then(r => {
-      if (stale) return
-      setFxRate(r ? String(parseFloat(r.toFixed(4))) : '')
-      setFxLoading(false)
-    }).catch(() => { if (!stale) { setFxRate(''); setFxLoading(false) } })
-    return () => { stale = true }
-  }, [isForeign, date, fxEdited])
-
-  useEffect(() => {
-    let stale = false
-    loadAddOptions()
-      .then(o => {
-        if (stale) return
-        setOptions(o)
-        // A preselected stock with no chip (looked at, never planned or held) would be picked invisibly.
-        setSymbol(s => (o.symbols.includes(s) ? s : ''))
-      })
-      .catch(() => { if (!stale) setOptionsFailed(true) })
-    return () => { stale = true }
-  }, [optionsTry])
+  // A rate typed for one stock or date says nothing about another.
+  useEffect(() => { setNeedsRate(false); setFxRate('') }, [symbol, date])
 
   // ── AMFI scheme search (debounced) — finds funds not yet held ──────────────
   useEffect(() => {
@@ -190,15 +166,17 @@ export default function AddTxnModal({
 
   // ── Derived amounts ────────────────────────────────────────────────────────
   const stockNative = (parseFloat(qty) || 0) * (parseFloat(price) || 0)
-  const stockAmount = isForeign ? stockNative * (parseFloat(fxRate) || 0) : stockNative
   const mfAmount    = (parseFloat(mfUnits) || 0) * (parseFloat(mfNav) || 0)
   const goldAmount  = (parseFloat(goldQty) || 0) * (parseFloat(goldPrice) || 0)
 
-  const heroAmount = assetType === 'stock' ? stockAmount
+  const heroAmount = assetType === 'stock' ? stockNative
     : assetType === 'mf'   ? mfAmount
     : assetType === 'gold' ? goldAmount
     : assetType === 'ppf'  ? (parseFloat(ppfAmount) || 0)
     :                        (parseFloat(epfAmount) || 0)
+
+  // A foreign trade's INR amount is known only once the server has its rate, so the form totals in its currency.
+  const heroText = assetType === 'stock' && isForeign ? formatUsd(heroAmount) : formatINRFull(heroAmount)
 
   const ppfColor  = PPF_TYPES.find(o => o.id === ppfType)!.color
   const heroColor = assetType === 'epf'  ? 'var(--accent)'
@@ -227,14 +205,20 @@ export default function AddTxnModal({
 
     if (assetType === 'stock') {
       const fx = parseFloat(fxRate)
-      if (!symbol || !qty || !price || (isForeign && !fx)) { setLoading(false); return }
-      const { error: txnErr } = await addStockTransaction({
+      if (!symbol || !qty || !price || (needsRate && !fx)) { setLoading(false); return }
+      const { error: txnErr, needsRate: noRate } = await addStockTransaction({
         symbol, exchange: 'NSE',   // the server takes the venue from the master
         trade_date: date, trade_type: txnType,
         quantity: parseFloat(qty), price: parseFloat(price),
-        ...(isForeign && { fx_rate: fx }),
+        ...(needsRate && { fx_rate: fx }),
       })
       if (txnErr === 'Not signed in') { onClose(); return }
+      if (noRate) {
+        setNeedsRate(true)
+        setLoading(false)
+        alertWriteFailure("Couldn't Save", `${txnErr}. Type the rate and tap ${txnType === 'buy' ? 'Buy' : 'Sell'} again.`, '', symbol)
+        return
+      }
       err = txnErr
 
     } else if (assetType === 'mf') {
@@ -326,13 +310,11 @@ export default function AddTxnModal({
           {heroAmount > 0 ? (
             <>
               <p className="tabnum font-bold" style={{ fontSize: 30, letterSpacing: -0.5, color: heroColor }}>
-                {formatINRFull(heroAmount)}
+                {heroText}
               </p>
               {assetType === 'stock' && (
                 <p className="text-subheadline tabnum mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {isForeign
-                    ? `${qty} × ${formatUsd(parseFloat(price) || 0)} = ${formatUsd(stockNative)}`
-                    : `${qty} × ${formatPriceFineNum(parseFloat(price) || 0)}`}
+                  {`${qty} × ${isForeign ? formatUsd(parseFloat(price) || 0) : formatPriceFineNum(parseFloat(price) || 0)}`}
                 </p>
               )}
               {assetType === 'mf' && (
@@ -359,7 +341,7 @@ export default function AddTxnModal({
         pinnedWhileTyping={
           <p className="tabnum font-bold text-title-2 text-center py-2 flex-shrink-0"
              style={{ color: heroAmount > 0 ? heroColor : 'var(--text-faint)' }}>
-            {heroAmount > 0 ? formatINRFull(heroAmount) : '—'}
+            {heroAmount > 0 ? heroText : '—'}
           </p>
         }>
           <form onSubmit={submit} className="px-4 space-y-3">
@@ -382,7 +364,7 @@ export default function AddTxnModal({
                       items={chips}
                       onMore={chips.length < options.symbols.length ? () => setAllChips(true) : undefined}
                       selected={symbol}
-                      onSelect={s => { setSymbol(s); setFxEdited(false) }}
+                      onSelect={setSymbol}
                       variant={txnType === 'buy' ? 'positive' : 'negative'}
                     />
                   ) : (
@@ -400,24 +382,18 @@ export default function AddTxnModal({
                   <TwoColCell label={isForeign ? `Price (${currency})` : 'Price'} value={price} onChange={setPrice} placeholder={isForeign ? '110.42' : '1250.50'} decimal right />
                 </div>
 
-                {isForeign && (
+                {needsRate && (
                   <div>
-                    <div className="flex items-baseline justify-between mb-1.5">
-                      <p className="label-field">{currency} to INR rate</p>
-                      {fxEdited && (
-                        <button type="button" onClick={() => setFxEdited(false)} className="tap-area text-subheadline text-accent">Reset to close on date</button>
-                      )}
-                    </div>
-                    <input type="number" inputMode="decimal" step="any" value={fxLoading && !fxEdited ? '' : fxRate}
-                      placeholder={fxLoading ? 'Fetching…' : 'Enter rate'}
-                      onChange={e => { setFxRate(e.target.value); setFxEdited(true) }}
+                    <p className="label-field mb-1.5">{currency} to INR rate</p>
+                    <input type="number" inputMode="decimal" step="any" value={fxRate} placeholder="Enter rate"
+                      onChange={e => setFxRate(e.target.value)}
                       className="w-full px-3 py-2.5 rounded-xl text-body tabnum outline-none"
                       style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }} />
                   </div>
                 )}
 
                 <Button type="submit" loading={loading}
-                  disabled={!options || !qty || !price || !symbol || (isForeign && !parseFloat(fxRate))} fullWidth
+                  disabled={!options || !qty || !price || !symbol || (needsRate && !parseFloat(fxRate))} fullWidth
                   style={{ background: done ? 'var(--border)' : (txnType === 'buy' ? 'var(--c-positive)' : 'var(--c-negative)') }}>
                   {done ? '✓ Added' : `${txnType === 'buy' ? 'Buy' : 'Sell'} ${symbol || '…'}`}
                 </Button>

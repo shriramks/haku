@@ -4,7 +4,7 @@ import { createSupabaseServiceClient } from '@/lib/supabase-service'
 import { getStockPrices } from '@/lib/data'
 import { syncMfNav } from '@/lib/mf-nav-sync'
 import { ensureStocks } from '@/lib/stock-master'
-import { fetchCmpBatch, fetchGoldPrice, fetchUsdInrHistory } from '@/lib/market-data'
+import { fetchCmpBatch, fetchGoldPrice, fetchUsdInrRecent } from '@/lib/market-data'
 import { USDINR_PRICE_KEY } from '@/lib/fx'
 import { selectAll } from '@/lib/select-all'
 import { heldSymbols, buildPriceUpdate, GOLD_PRICE_KEY } from '@/lib/stock-prices'
@@ -20,9 +20,8 @@ import { heldSymbols, buildPriceUpdate, GOLD_PRICE_KEY } from '@/lib/stock-price
 // One price path (#152, #153): every held symbol, whatever its currency, is looked up in the `stocks`
 // master, which supplies its Yahoo symbol, and is saved under its plain symbol. A symbol with no master
 // row (and no confirmed NSE listing to create one from) is reported as failed, never guessed. When any
-// held symbol is quoted in USD, today's USD->INR goes under USDINR_PRICE_KEY and the daily USD->INR
-// history is upserted into fx_rates — a full backfill the first time or when a trade predates it, else
-// just the last month.
+// held symbol is quoted in USD, today's USD->INR goes under USDINR_PRICE_KEY. A trade's own rate is fetched
+// when it is saved (app/actions.ts).
 export async function POST() {
   const supabase = await createSupabaseServerClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -34,7 +33,6 @@ export async function POST() {
     { data: txns, error: txnError },
     { data: goldTxns, error: goldTxnError },
     { data: mfFundRows, error: mfFundError },
-    { data: fxFirst, error: fxError },
   ] = await Promise.all([
     selectAll((from, to) => service
       .from('transactions')
@@ -52,17 +50,10 @@ export async function POST() {
       .select('id')
       .eq('user_id', user.id)
       .limit(1),
-    service
-      .from('fx_rates')
-      .select('rate_date')
-      .eq('currency', 'USD')
-      .order('rate_date', { ascending: true })
-      .limit(1),
   ])
   if (txnError) return NextResponse.json({ error: txnError.message }, { status: 500 })
   if (goldTxnError) return NextResponse.json({ error: goldTxnError.message }, { status: 500 })
   if (mfFundError) return NextResponse.json({ error: mfFundError.message }, { status: 500 })
-  if (fxError) return NextResponse.json({ error: fxError.message }, { status: 500 })
 
   const heldStocks = heldSymbols(txns ?? [])
   const holdsGold = (goldTxns ?? []).length > 0
@@ -75,11 +66,6 @@ export async function POST() {
   const usSymbols = symbols.filter(s => instruments[s]?.currency === 'USD')
   const holdsUs = usSymbols.length > 0
   const usSet = new Set(usSymbols)
-  const firstTrade = (txns ?? [])
-    .filter(t => usSet.has(t.symbol as string))
-    .reduce<string | undefined>((min, t) => (!min || (t.trade_date as string) < min ? t.trade_date as string : min), undefined)
-  const firstFx = fxFirst?.[0]?.rate_date as string | undefined
-  const fxRange = !firstFx || (firstTrade && firstTrade < firstFx) ? 'max' : '1mo'
 
   // The AMFI sync runs alongside the Yahoo fetches so it adds no serial latency, and is awaited
   // here so the client's router.refresh() after this response reads the new NAVs.
@@ -87,7 +73,7 @@ export async function POST() {
     getStockPrices(symbols),
     targets.length > 0 ? fetchCmpBatch(targets) : Promise.resolve({ prices: {}, prevClose: {} }),
     holdsGold ? fetchGoldPrice() : Promise.resolve(null),
-    holdsUs ? fetchUsdInrHistory(fxRange) : Promise.resolve([]),
+    holdsUs ? fetchUsdInrRecent() : Promise.resolve([]),
     holdsMf ? syncMfNav(service).catch(err => console.error('MF NAV sync failed', err)) : Promise.resolve(),
   ])
 
@@ -109,13 +95,6 @@ export async function POST() {
   if (latestFx) {
     upserts.push({ symbol: USDINR_PRICE_KEY, cmp: latestFx.rate, prev_close: prevFx?.rate ?? null, fetched_at: fetchedAt })
   }
-  if (fxHistory.length > 0) {
-    const { error } = await service
-      .from('fx_rates')
-      .upsert(fxHistory.map(r => ({ currency: 'USD', ...r })), { onConflict: 'currency,rate_date' })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-
   if (upserts.length > 0) {
     const { error } = await service.from('stock_prices').upsert(upserts, { onConflict: 'symbol' })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })

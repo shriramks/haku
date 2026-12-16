@@ -192,11 +192,10 @@ export async function fetchGoldPrice(): Promise<GoldQuote | null> {
   }
 }
 
-/** Daily USD->INR closes (Yahoo `USDINR=X`) over `range` (e.g. '1mo', '5y'). [] on any failure. */
-export async function fetchUsdInrHistory(range: string): Promise<FxRate[]> {
+async function fetchUsdInrChart(query: string): Promise<FxRate[]> {
   try {
     const res = await fetch(
-      `https://query1.finance.yahoo.com/v8/finance/chart/USDINR=X?range=${range}&interval=1d`,
+      `https://query1.finance.yahoo.com/v8/finance/chart/USDINR=X?${query}&interval=1d`,
       yahooInit(),
     )
     if (!res.ok) return []
@@ -204,6 +203,23 @@ export async function fetchUsdInrHistory(range: string): Promise<FxRate[]> {
   } catch {
     return []
   }
+}
+
+/** The last month's daily USD->INR closes: the latest two are today's rate and the prior close. [] on any failure. */
+export function fetchUsdInrRecent(): Promise<FxRate[]> {
+  return fetchUsdInrChart('range=1mo')
+}
+
+/**
+ * The USD->INR rate of `date` (YYYY-MM-DD), else of the trading day before it; for today, the rate right now.
+ * Asks Yahoo for just the days around the date: a long `range` comes back as monthly points. Null on any failure.
+ */
+export async function fetchUsdInrOn(date: string): Promise<number | null> {
+  const at = Date.parse(`${date}T00:00:00Z`) / 1000
+  if (!Number.isFinite(at)) return null
+  const day = 86_400
+  const rates = await fetchUsdInrChart(`period1=${at - 10 * day}&period2=${at + 2 * day}`)
+  return rates.filter(r => r.rate_date <= date).at(-1)?.rate ?? null
 }
 
 export interface WeeklyClose {

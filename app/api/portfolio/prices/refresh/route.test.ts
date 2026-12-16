@@ -6,14 +6,14 @@ const getStockPrices = vi.fn()
 const fetchCmpBatch = vi.fn()
 const fetchGoldPrice = vi.fn()
 const ensureStocks = vi.fn()
-const fetchUsdInrHistory = vi.fn()
+const fetchUsdInrRecent = vi.fn()
 const syncMfNav = vi.fn()
 
 vi.mock('@/lib/supabase-server', () => ({ createSupabaseServerClient }))
 vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient }))
 vi.mock('@/lib/data', () => ({ getStockPrices }))
 vi.mock('@/lib/stock-master', () => ({ ensureStocks }))
-vi.mock('@/lib/market-data', () => ({ fetchCmpBatch, fetchGoldPrice, fetchUsdInrHistory }))
+vi.mock('@/lib/market-data', () => ({ fetchCmpBatch, fetchGoldPrice, fetchUsdInrRecent }))
 vi.mock('@/lib/mf-nav-sync', () => ({ syncMfNav }))
 
 import { GOLD_PRICE_KEY } from '@/lib/stock-prices'
@@ -30,7 +30,6 @@ function setup({
   goldError = null as { message: string } | null,
   mfFundRows = [] as { id: string }[],
   mfFundError = null as { message: string } | null,
-  firstFxDate = null as string | null,
 } = {}) {
   createSupabaseServerClient.mockResolvedValue({
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user } }) },
@@ -46,11 +45,8 @@ function setup({
   const mfLimit = vi.fn().mockResolvedValue({ data: mfFundError ? null : mfFundRows, error: mfFundError })
   const mfEq = vi.fn(() => ({ limit: mfLimit }))
   const mfSelect = vi.fn(() => ({ eq: mfEq }))
-  const firstRow = (key: string, v: string | null) =>
-    vi.fn(() => ({ eq: vi.fn(() => ({ order: vi.fn(() => ({ limit: vi.fn().mockResolvedValue({ data: v ? [{ [key]: v }] : [], error: null }) })) })) }))
   const service = {
     from: vi.fn((table: string) => {
-      if (table === 'fx_rates') return { select: firstRow('rate_date', firstFxDate), upsert }
       if (table === 'transactions') return { select }
       if (table === 'sgb_transactions') return { select: goldSelect }
       if (table === 'mf_funds') return { select: mfSelect }
@@ -78,7 +74,7 @@ describe('POST /api/portfolio/prices/refresh', () => {
     ensureStocks.mockImplementation(async (symbols: string[]) => Object.fromEntries(symbols.map(s => [s, {
       symbol: s, yahooSymbol: s === 'VUAA' ? 'VUAA.L' : `${s}.NS`, currency: s === 'VUAA' ? 'USD' : 'INR',
     }])))
-    fetchUsdInrHistory.mockResolvedValue([])
+    fetchUsdInrRecent.mockResolvedValue([])
   })
 
   it('returns 401 and touches nothing when signed out', async () => {
@@ -312,10 +308,10 @@ describe('POST /api/portfolio/prices/refresh', () => {
     })
   })
 
-  it('USD holdings: priced through the same batch under the plain symbol, USD->INR to stock_prices, FX history to fx_rates, and backfills when fx_rates is empty', async () => {
+  it('USD holdings: priced through the same batch under the plain symbol, USD->INR to stock_prices, with the prior close', async () => {
     const { upsert } = setup({ txns: [buy('VUAA')] })
     fetchCmpBatch.mockResolvedValue({ prices: { VUAA: 110 }, prevClose: { VUAA: 109 } })
-    fetchUsdInrHistory.mockResolvedValue([
+    fetchUsdInrRecent.mockResolvedValue([
       { rate_date: '2026-10-07', rate: 83.0 },
       { rate_date: '2026-10-08', rate: 83.5 },
     ])
@@ -323,12 +319,6 @@ describe('POST /api/portfolio/prices/refresh', () => {
     const body = await (await post()).json()
 
     expect(fetchCmpBatch).toHaveBeenCalledWith([{ symbol: 'VUAA', yahooSymbol: 'VUAA.L' }])
-    expect(fetchUsdInrHistory).toHaveBeenCalledWith('max')
-    const fxCall = upsert.mock.calls.find(([, o]) => o.onConflict === 'currency,rate_date')!
-    expect(fxCall[0]).toEqual([
-      { currency: 'USD', rate_date: '2026-10-07', rate: 83.0 },
-      { currency: 'USD', rate_date: '2026-10-08', rate: 83.5 },
-    ])
     const priceCall = upsert.mock.calls.find(([, o]) => o.onConflict === 'symbol')!
     expect(priceCall[0]).toEqual([
       expect.objectContaining({ symbol: 'VUAA', cmp: 110, prev_close: 109 }),
@@ -338,25 +328,11 @@ describe('POST /api/portfolio/prices/refresh', () => {
     expect(body.stocks).toEqual({ requested: 0, updated: 0, moved: 0, failed: [] })
   })
 
-  it('USD holdings: refreshes only the last month once fx_rates already covers the first trade', async () => {
-    setup({ txns: [{ ...buy('VUAA'), trade_date: '2026-03-01' }], firstFxDate: '2026-01-02' })
-    fetchCmpBatch.mockResolvedValue({ prices: {}, prevClose: {} })
-    await post()
-    expect(fetchUsdInrHistory).toHaveBeenCalledWith('1mo')
-  })
-
-  it('USD holdings: a buy older than fx_rates triggers the full backfill', async () => {
-    setup({ txns: [{ ...buy('VUAA'), trade_date: '2025-12-01' }], firstFxDate: '2026-01-02' })
-    fetchCmpBatch.mockResolvedValue({ prices: {}, prevClose: {} })
-    await post()
-    expect(fetchUsdInrHistory).toHaveBeenCalledWith('max')
-  })
-
   it('an INR-only portfolio never fetches FX', async () => {
     setup({ txns: [buy('TCS')] })
     fetchCmpBatch.mockResolvedValue({ prices: { TCS: 4000 }, prevClose: {} })
     const body = await (await post()).json()
-    expect(fetchUsdInrHistory).not.toHaveBeenCalled()
+    expect(fetchUsdInrRecent).not.toHaveBeenCalled()
     expect(body.us).toEqual({ requested: 0, updated: 0, fx: 'skipped' })
   })
 
@@ -375,7 +351,7 @@ describe('POST /api/portfolio/prices/refresh', () => {
   it('USD holdings: reports a failed quote and a failed FX fetch so the client can show Retry', async () => {
     setup({ txns: [buy('VUAA')] })
     fetchCmpBatch.mockResolvedValue({ prices: {}, prevClose: {} })
-    fetchUsdInrHistory.mockResolvedValue([])
+    fetchUsdInrRecent.mockResolvedValue([])
     const body = await (await post()).json()
     expect(body.us).toEqual({ requested: 1, updated: 0, fx: 'failed' })
   })

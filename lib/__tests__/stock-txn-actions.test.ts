@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { revalidateTag, createSupabaseServiceClient, getUserId, ensureStocks, getStocks } = vi.hoisted(() => ({
+const { revalidateTag, createSupabaseServiceClient, getUserId, ensureStocks, getStocks, fetchUsdInrOn } = vi.hoisted(() => ({
+  fetchUsdInrOn: vi.fn(),
   revalidateTag: vi.fn(),
   createSupabaseServiceClient: vi.fn(),
   getUserId: vi.fn(),
@@ -8,6 +9,7 @@ const { revalidateTag, createSupabaseServiceClient, getUserId, ensureStocks, get
   getStocks: vi.fn(),
 }))
 
+vi.mock('@/lib/market-data', () => ({ fetchUsdInrOn }))
 vi.mock('next/cache', () => ({ revalidateTag, revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient }))
 vi.mock('@/lib/data', () => ({ getUserId, getPlanAllocations: vi.fn(), getTransactions: vi.fn(), getLatestSnapshot: vi.fn() }))
@@ -23,13 +25,13 @@ function setup(rowSymbol = 'VUAA', stored: object[] = [], readError: { message: 
   const insert = vi.fn().mockResolvedValue({ error: null })
   const updateEq2 = vi.fn().mockResolvedValue({ error: null })
   const update = vi.fn((_patch: Record<string, unknown>) => ({ eq: () => ({ eq: updateEq2 }) }))
-  const single = vi.fn().mockResolvedValue({ data: { symbol: rowSymbol } })
+  const single = vi.fn().mockResolvedValue({ data: { symbol: rowSymbol, trade_date: '2026-10-09', fx_rate: '104.4700' } })
   // The import's read of stored trades: one page of `stored`, then an empty one.
   const range = vi.fn(async (from: number) => ({ data: stored.slice(from), error: readError }))
   const dated: Record<string, unknown> = {}
   for (const m of ['eq', 'in', 'gte', 'lte', 'order']) dated[m] = () => dated
   dated.range = range
-  const select = vi.fn((columns: string) => columns === 'symbol'
+  const select = vi.fn((columns: string) => columns === 'symbol, trade_date, fx_rate'
     ? { eq: () => ({ eq: () => ({ single }) }) }
     : dated)
   createSupabaseServiceClient.mockReturnValue({ from: vi.fn(() => ({ insert, update, select })) })
@@ -58,12 +60,19 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     expect(revalidateTag).toHaveBeenCalledWith('transactions', { expire: 0 })
   })
 
-  it('add: a USD trade without a rate is rejected and writes nothing', async () => {
+  it('add: a USD trade without a typed rate takes the trade date rate', async () => {
     const { insert } = setup()
-    const res = await addStockTransaction({ ...trade, symbol: 'VUAA' })
-    expect(res.error).toBe('Enter the rate')
+    fetchUsdInrOn.mockResolvedValue(95.5)
+    expect((await addStockTransaction({ ...trade, symbol: 'VUAA' })).error).toBeNull()
+    expect(fetchUsdInrOn).toHaveBeenCalledWith('2026-10-09')
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ fx_rate: 95.5 }))
+  })
+
+  it('add: with no rate to be had, asks for one and writes nothing', async () => {
+    const { insert } = setup()
+    fetchUsdInrOn.mockResolvedValue(null)
+    expect(await addStockTransaction({ ...trade, symbol: 'VUAA' })).toMatchObject({ needsRate: true })
     expect(insert).not.toHaveBeenCalled()
-    expect(revalidateTag).not.toHaveBeenCalled()
   })
 
   it('add: an INR trade is stored at rate 1 even if the caller sent one', async () => {
@@ -92,10 +101,26 @@ describe('stock transaction writes carry the trade-date rate (#153)', () => {
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ fx_rate: 1 }))
   })
 
-  it('update: a USD edit without a rate is rejected', async () => {
-    const { update } = setup('VUAA')
-    const res = await updateStockTransaction('t1', { quantity: 10, price: 100, trade_date: '2026-10-09' })
-    expect(res.error).toBe('Enter the rate')
+  const edit = { quantity: 10, price: 100 }
+
+  it('update: the same date keeps the saved rate without fetching', async () => {
+    const { update } = setup()
+    await updateStockTransaction('t1', { ...edit, trade_date: '2026-10-09' })
+    expect(fetchUsdInrOn).not.toHaveBeenCalled()
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ fx_rate: 104.47 }))
+  })
+
+  it('update: a new date takes that date rate and returns it', async () => {
+    const { update } = setup()
+    fetchUsdInrOn.mockResolvedValue(95.5)
+    expect(await updateStockTransaction('t1', { ...edit, trade_date: '2026-10-01' })).toEqual({ error: null, fxRate: 95.5 })
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ fx_rate: 95.5 }))
+  })
+
+  it('update: a new date with no rate to be had writes nothing', async () => {
+    const { update } = setup()
+    fetchUsdInrOn.mockResolvedValue(null)
+    expect((await updateStockTransaction('t1', { ...edit, trade_date: '2026-10-01' })).error).toMatch('Type the rate')
     expect(update).not.toHaveBeenCalled()
   })
 
