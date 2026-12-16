@@ -337,7 +337,7 @@ section of their own — Portfolio sections are asset classes, region is a separ
 - **Currency:** INR is the base everywhere. Cost is fixed at each trade's USD->INR rate (`amount` = quantity × price × `fx_rate`); value =
   qty × latest USD price × today's rate; P&L is one total INR gain (price + currency together); XIRR runs on the INR
   cash flows. With no price or no rate yet, the row has no value and counts at cost, like an MF without a NAV.
-- **Row:** the standard HoldingRow, named by the master's name, plus one muted line under it — `$110.42 · 62 units` (or just `62 units`
+- **Row:** the standard HoldingRow, named by its symbol like every stock, plus one muted line under it — `$110.42 · 62 units` (or just `62 units`
   without a price). No ₹ symbol anywhere. Rows are ordered by symbol like every other stock.
 - **Totals:** the Stocks header, portfolio totals, 1D change, overall XIRR and the donut (as equity) all include them.
 - **Add / edit:** a US holding is planned first (Plan, below), then bought from the Stocks Add modal like any plan

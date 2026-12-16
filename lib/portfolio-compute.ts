@@ -35,10 +35,9 @@ export interface UsdInrRate {
 export interface InstrumentInfo {
   currency: string
   region: 'india' | 'us'
-  name: string
 }
 
-const INR_INSTRUMENT: InstrumentInfo = { currency: 'INR', region: 'india', name: '' }
+const INR_INSTRUMENT: InstrumentInfo = { currency: 'INR', region: 'india' }
 
 /** A saved MF NAV row (`getMFNavs`), keyed by scheme code in the input. */
 export interface MFNavRow { nav: number; prevNav: number | null; navDate: string }
@@ -287,7 +286,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     const r = returnMetric(h.xirr, h.gain, h.invested)
     const foreign = h.instrument.currency !== 'INR'
     return {
-      key: h.symbol, name: foreign ? h.instrument.name || h.symbol : h.symbol,
+      key: h.symbol, name: h.symbol,
       href: `/portfolio/stock/${encodeURIComponent(h.symbol)}`,
       value: h.currentValue, pnl: h.gain, retPct: r.pct, retLabel: r.label,
       dayPct: h.gain1dPct, day: { amount: h.gain1d, pct: h.gain1dPct },
@@ -332,7 +331,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       mfHoldings, totalCurrent,
       { value: indiaStockHoldings.reduce((v, h) => v + (h.currentValue ?? h.invested), 0), txns: indiaStockTxns },
       foreignHoldings.map((h): DirectHoldingInput => ({
-        holding: { symbol: h.symbol, name: h.instrument.name, region: h.instrument.region },
+        holding: { symbol: h.symbol, region: h.instrument.region },
         transactions: equityStockTxns.filter(t => t.symbol === h.symbol),
         currentValue: h.currentValue, invested: h.invested,
       })),

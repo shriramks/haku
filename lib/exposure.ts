@@ -55,7 +55,7 @@ type TxnFlow = Pick<Transaction, 'trade_date' | 'trade_type' | 'amount'>
 
 /** A held stock outside the NSE book, as computeRegionExposure needs it. Amounts are INR. */
 export interface DirectHoldingInput {
-  holding: { symbol: string; name: string; region: Region }
+  holding: { symbol: string; region: Region }
   transactions: TxnFlow[]
   currentValue: number | null
   invested: number
@@ -119,7 +119,7 @@ export function computeRegionExposure(
       }),
     ...directUs.map(h => {
       const value = h.currentValue ?? h.invested
-      return { key: h.holding.symbol, href: `/portfolio/stock/${encodeURIComponent(h.holding.symbol)}`, name: h.holding.name || h.holding.symbol, value,
+      return { key: h.holding.symbol, href: `/portfolio/stock/${encodeURIComponent(h.holding.symbol)}`, name: h.holding.symbol, value,
         pctOfTotal: pctOfTotal(value), xirr: flowsXirr(value, directFlows([h])) }
     }),
   ].sort((a, b) => b.value - a.value)

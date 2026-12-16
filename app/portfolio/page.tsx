@@ -79,7 +79,7 @@ export default async function PortfolioPage() {
     sgbTransactions, goldPrice: goldPrice?.cmp ?? null, prevGoldPrice: goldPrice?.prevClose ?? null,
     ppfTransactions, ppfOverride, epfTransactions,
     // A held symbol with no master row is an INR / India stock, the same default the price pull skips.
-    instruments: Object.fromEntries(Object.values(stocks).map(s => [s.symbol, { currency: s.currency, region: s.region, name: s.name }])),
+    instruments: Object.fromEntries(Object.values(stocks).map(s => [s.symbol, { currency: s.currency, region: s.region }])),
     usdInr: usdInr ? { rate: usdInr.cmp, prevRate: usdInr.prevClose } : null,
   })
 

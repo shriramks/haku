@@ -366,7 +366,7 @@ describe('buildPortfolio — summary', () => {
 
 // VUAA: 10 units bought at $100 when USD->INR was 80 → cost 80,000 (the trade's INR `amount`).
 // Now $120 at 85 → 102,000. It is an ordinary stock transaction whose instrument is USD.
-const vuaaInstrument = { currency: 'USD', region: 'us' as const, name: 'Vanguard S&P 500 UCITS ETF' }
+const vuaaInstrument = { currency: 'USD', region: 'us' as const }
 const usBuy = (trade_date: string, quantity: number, price: number, fx_rate: number): StockTxn =>
   ({ symbol: 'VUAA', trade_date, trade_type: 'buy', quantity, amount: quantity * price * fx_rate })
 const usPrices = { VUAA: { cmp: 120, prevClose: 118, fetchedAt: '2026-09-25T10:00:00Z' } }
@@ -388,7 +388,7 @@ describe('buildPortfolio — non-INR instruments on the stock path (#153)', () =
     const d = build(usInput)
     expect(d.stocks.rows).toHaveLength(1)
     expect(d.stocks.rows[0]).toMatchObject({
-      key: 'VUAA', name: 'Vanguard S&P 500 UCITS ETF', href: '/portfolio/stock/VUAA',
+      key: 'VUAA', name: 'VUAA', href: '/portfolio/stock/VUAA',
       value: 102_000, pnl: 22_000, native: '$120.00 · 10 units', retLabel: 'XIRR',
     })
     expect(d.stocks.rows[0].day?.amount).toBeCloseTo(10 * (120 * 85 - 118 * 84))
@@ -396,7 +396,7 @@ describe('buildPortfolio — non-INR instruments on the stock path (#153)', () =
 
   it('the Stocks header and every total include it alongside Indian stocks', () => {
     const d = build(both)
-    expect(d.stocks.rows.map(r => r.name)).toEqual(['AAA', 'BBB', 'CCC', 'Vanguard S&P 500 UCITS ETF'])  // by symbol, VUAA last
+    expect(d.stocks.rows.map(r => r.name)).toEqual(['AAA', 'BBB', 'CCC', 'VUAA'])  // by symbol, VUAA last
     expect(d.stocks.invested).toBeCloseTo(2200 + 80_000)
     expect(d.stocks.currentValue).toBeCloseTo(2350 + 102_000)
     expect(d.summary.totalInvested).toBeCloseTo(2200 + 80_000)

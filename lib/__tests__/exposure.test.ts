@@ -140,7 +140,7 @@ describe('computeRegionExposure', () => {
 
   describe('non-NSE stocks', () => {
     const direct = (id: string, region: 'us' | 'india', value: number | null, invested: number) => ({
-      holding: { symbol: id.toUpperCase(), name: `${id} ETF`, region },
+      holding: { symbol: id.toUpperCase(), region },
       transactions: [{ trade_date: '2025-01-01', trade_type: 'buy' as const, amount: invested }],
       currentValue: value, invested,
     })
@@ -169,7 +169,7 @@ describe('computeRegionExposure', () => {
       const r = computeRegionExposure([us], 1000, undefined, [direct('vuaa', 'us', null, 700)])
       expect(r.usValue).toBe(1000)
       expect(r.usHoldings.map(h => h.key)).toEqual(['VUAA', us.fund.id])
-      expect(r.usHoldings[0]).toMatchObject({ href: '/portfolio/stock/VUAA', name: 'vuaa ETF', value: 700 })
+      expect(r.usHoldings[0]).toMatchObject({ href: '/portfolio/stock/VUAA', name: 'VUAA', value: 700 })
       expect(r.usHoldings[1].href).toBe(`/portfolio/mf/${us.fund.id}`)
     })
   })
