@@ -276,7 +276,7 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 ### ScopeControl (Portfolio: `components/ScopeControl.tsx`, #249)
 - Sits under the summary. A 6px full-round bar (`--bg-tertiary` track, 2px gap) shows the scope's composition; under it a 44px row: the **scope menu** at the left, the bar's **legend** at the right.
 - **Menu:** `body` accent text + `ChevronDownIcon`, label `All`, `Equity`, `Debt`, `Gold`, or `Equity · US` / `Equity · India` — the Sort menu's look. It opens an anchored popover (260px, same shadow and radius as the Sort menu), "Show", one 44px row per scope with its amount (`Num`, `subheadline`, `--text-2`); the selected row is accent and semibold; India and US are indented 34px under Equity. Not drawn when there is nothing to pick.
-- **Legend:** per part a 7px dot, the label (`subheadline`, `--text-2`) and the whole percent (semibold, `--text-primary`), tabnum, one line.
+- **Legend:** ends 24px in from the right padding, on the right edge of the section rows' XIRR column (the chevron column and grid gap lie beyond it), not on the bar's end; per part a 7px dot, the label (`subheadline`, `--text-2`) and the whole percent (semibold, `--text-primary`), tabnum, one line.
 - **Colours:** All uses `--c-equity` / `--c-debt` / `--c-gold`; Equity uses the region tokens `--c-region-in` / `--c-region-us` (same blue as `--bar-fill`); Debt and Gold use their class colour stepped down in opacity (1, 0.6, 0.35) part by part. At India or US the unchosen part is dimmed to 0.25 in the bar and the legend.
 - The summary above it is three columns of two figures (Current Value · Gain / Invested · XIRR p.a. / 1D Gain · 1D %); there is no pie and no separate region control.
 

@@ -29,6 +29,10 @@ export function offeredScopes(scopes: Partial<Record<ScopeKey, ScopeData>>): Sco
   return present.filter(k => (k === 'all' ? true : k === 'india' || k === 'us' ? true : !oneClass))
 }
 
+// The section rows end their XIRR column 24px short of the edge (the chevron column, 1rem, plus the 8px grid gap:
+// SECTION_HEADER_COLS in app/portfolio/PortfolioClient.tsx). The legend ends on the same line, so it sits over the figures it describes.
+const SECTION_FIGURE_INSET = 24
+
 export default function ScopeControl({ scopes, scope, onScope }: {
   scopes: Partial<Record<ScopeKey, ScopeData>>
   scope: ScopeKey
@@ -62,7 +66,7 @@ export default function ScopeControl({ scopes, scope, onScope }: {
         ) : <span />}
 
         {data.bar.length > 0 && (
-          <div className="flex items-center gap-2.5 text-subheadline tabnum whitespace-nowrap" style={{ color: 'var(--text-2)' }}>
+          <div className="flex items-center gap-2.5 text-subheadline tabnum whitespace-nowrap" style={{ color: 'var(--text-2)', paddingRight: SECTION_FIGURE_INSET }}>
             {data.bar.map(p => (
               <span key={p.key} className="flex items-center">
                 <span className="rounded-full inline-block mr-1"
