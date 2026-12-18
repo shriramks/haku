@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { fyLabel, monthYear, formatDate, formatDateFull } from '@/lib/formatter'
+import { fyLabel, monthYear, formatDate, monthYY } from '@/lib/formatter'
 import { TxnRow, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
 import { Num } from '@/components/Num'
 import { HoldingRow } from '@/components/HoldingRow'
@@ -308,11 +308,11 @@ function EstimateRow({ estimate }: { estimate: InterestEstimate | null }) {
     <div className="flex items-center px-4 py-3 gap-3">
       <p className="flex-1 min-w-0 text-body tabnum truncate" style={{ color: 'var(--text-2)', fontStyle: 'italic' }}>
         Estimated interest
-        <span className="text-subheadline" style={{ fontStyle: 'normal' }}> · since {formatDateFull(estimate.since)}</span>
+        <span className="text-subheadline" style={{ fontStyle: 'normal' }}> · since {monthYY(estimate.since)}</span>
       </p>
       <div className="flex items-center gap-2 flex-shrink-0">
         <p className="font-bold tabnum text-headline" style={{ color: 'var(--text-2)' }}><Num amount={estimate.amount} signed /></p>
-        <span style={{ width: 44 }} />
+        <div className="w-[44px] h-[44px] flex-shrink-0" />
       </div>
     </div>
   )

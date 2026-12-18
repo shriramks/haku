@@ -113,11 +113,9 @@ export function formatDate(isoDate: string): string {
     : base + " '" + String(d.getFullYear()).slice(2)
 }
 
-/** 31-Mar-2026 */
-export function formatDateFull(isoDate: string): string {
-  const d = new Date(isoDate + 'T00:00:00')
-  const month = d.toLocaleDateString('en-IN', { month: 'short' })
-  return `${String(d.getDate()).padStart(2, '0')}-${month}-${d.getFullYear()}`
+/** "2026-03-31" → "Mar-26" */
+export function monthYY(isoDate: string): string {
+  return `${MONTH_ABBR[parseInt(isoDate.slice(5, 7), 10) - 1]}-${isoDate.slice(2, 4)}`
 }
 
 /** Strip trailing zeros after a fixed-precision format: 1.50 → "1.5", 1.00 → "1" */

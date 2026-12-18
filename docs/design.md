@@ -271,7 +271,7 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 - The 1D slot shows the holding's own date instead of "1D" when its price is older than the rest's (same tag style, no colour). A Gold batch row has a 1D like any other (`—` with no previous close) and carries `meta` (grams · maturity) as a muted line under it, in the `native` style (#250).
 - The XIRR line reads **Return** when XIRR is unavailable, so the two never look alike.
 - Rows carry no class or region marker: the scope (`cls` / `region` on the row, not drawn) decides which rows a section lists, and the scope bar carries `--c-equity` / `--c-debt` / `--c-gold`.
-- PPF and EPF are transaction lists, not holdings; they do not use HoldingRow. Above the rows an open list may show one **Estimated interest · since 31-Mar-2026** row (#253): the interest-row style (italic `body` label at `--text-2`, date in `subheadline`), the amount bold `headline` at `--text-2` with `+`, and a 44px blank where the pencil would be, since it is a figure and not a ledger row.
+- PPF and EPF are transaction lists, not holdings; they do not use HoldingRow. Above the rows an open list may show one **Estimated interest · since Mar-26** row (#253): the interest-row style (italic `body` label at `--text-2`, date in `subheadline`), the amount bold `headline` at `--text-2` with `+`, and a 44×44 blank where the pencil sits (the same box as a ledger row, so the amounts line up), since it is a figure and not a ledger row.
 
 ### ScopeControl (Portfolio: `components/ScopeControl.tsx`, #249)
 - Sits under the summary. A 6px full-round bar (`--bg-tertiary` track, 2px gap) shows the scope's composition; under it a 44px row: the **scope menu** at the left, the bar's **legend** at the right.
