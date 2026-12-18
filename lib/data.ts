@@ -7,7 +7,7 @@ import { createSupabaseServiceClient } from './supabase-service'
 import { verifiedUserId } from './verified-user'
 import { GOLD_PRICE_KEY, heldSymbols, type StockPriceInfo } from './stock-prices'
 import type { FiscalYear, StockAllocation, Transaction, FYTxn, BuyBand, BuyTranche, Investability, DividendTransaction, BuyBandSnapshot } from './types'
-import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, PPFBalanceOverride, EPFTransaction } from './portfolio-types'
+import type { MFund, MFTransaction, SGBTransaction, PPFTransaction, EPFTransaction } from './portfolio-types'
 import { USDINR_PRICE_KEY } from './fx'
 import { selectAll } from './select-all'
 import { must } from './must'
@@ -29,7 +29,7 @@ import { inrPerUnit } from './trade-fx'
 //   getBuyTranches  : 2 min    — on-demand revalidated via expireTag('buy_tranches') on generate
 //   getTransactions / getTransactionsBySymbol : 1 hour — all writes go through
 //     server actions in app/actions.ts which expireTag('transactions')
-//   getMFFunds / getMFTransactions / getSGBTransactions / getPPFTransactions / getPPFOverride /
+//   getMFFunds / getMFTransactions / getSGBTransactions / getPPFTransactions /
 //     getEPFTransactions : 1 hour — all writes go through server actions in app/portfolio/actions.ts,
 //     which expireTag the table's tag
 //   getUsdInrRate : no cache on purpose (written by the Prices refresh route)
@@ -415,19 +415,6 @@ export const getPPFTransactions = cachedUserScoped(
       .order('id')
       .range(from, to)))
     return data as PPFTransaction[]
-  }
-)
-
-export const getPPFOverride = cachedUserScoped(
-  { key: ['ppf_balance_override'], tags: ['ppf_balance_override'], revalidate: 3600 },
-  null,
-  async (userId: string): Promise<PPFBalanceOverride | null> => {
-    const data = must(await createSupabaseServiceClient()
-      .from('ppf_balance_override')
-      .select('id, balance, as_of_date')
-      .eq('user_id', userId)
-      .limit(1))
-    return (data?.[0] ?? null) as PPFBalanceOverride | null
   }
 )
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { vi } from 'vitest'
 import { buildPortfolio, type PortfolioInput, type StockTxn } from '../portfolio-compute'
 import type {
-  EPFTransaction, MFTransaction, MFund, PPFBalanceOverride, PPFTransaction, SGBTransaction,
+  EPFTransaction, MFTransaction, MFund, PPFTransaction, SGBTransaction,
 } from '../portfolio-types'
 
 // XIRR reads the clock; pin it so results are repeatable.
@@ -31,8 +31,10 @@ const epf = (trade_date: string, trade_type: EPFTransaction['trade_type'], amoun
 
 const EMPTY: PortfolioInput = {
   stockTxns: [], bandCmps: {}, stockPrices: {}, mfFunds: [], mfTransactions: [], mfNavs: {},
-  sgbTransactions: [], goldPrice: null, prevGoldPrice: null, ppfTransactions: [], ppfOverride: null,
+  sgbTransactions: [], goldPrice: null, prevGoldPrice: null, ppfTransactions: [],
   epfTransactions: [],
+  // The day of the ledgers' interest rows below, so the estimate (#253) is nil unless a test moves it.
+  asOf: new Date('2025-03-31T06:00:00Z'),
   instruments: {}, usdInr: null,
 }
 
@@ -278,10 +280,30 @@ describe('buildPortfolio — PPF and EPF', () => {
     expect(Number.isFinite(sec(d, 'all', 'ppf')!.gainPct as number)).toBe(true)
   })
 
-  it('PPF: a balance override replaces the computed balance', () => {
-    const override: PPFBalanceOverride = { id: 'o', balance: 120000, as_of_date: '2026-09-01' }
-    const d = build({ ppfTransactions: ppfTxns, ppfOverride: override })
-    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(120000)
+  it('PPF: interest earned since the latest interest row joins the value, not the ledger', () => {
+    const d = build({ ppfTransactions: ppfTxns, asOf: new Date('2025-09-30T06:00:00Z') })
+    // 57000 at the 31 Mar row, plus the 5 Apr deposit of 50000 (179 days, from its own date, to 30 Sep), at 7.1%
+    const est = 57000 * 0.071 * 183 / 365 + 50000 * 0.071 * 179 / 365
+    expect(d.estimates.ppf!.since).toBe('2025-03-31')
+    expect(d.estimates.ppf!.amount).toBeGreaterThan(0)
+    expect(sec(d, 'all', 'ppf')!.invested).toBeCloseTo(100000)
+    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(107000 + est, 6)
+    expect(d.estimates.ppf!.amount).toBeCloseTo(est, 6)
+  })
+
+  it('EPF: the estimate joins the value and the portfolio XIRR', () => {
+    const asOf = new Date('2025-09-30T06:00:00Z')
+    const without = build({ epfTransactions: epfTxns })
+    const d = build({ epfTransactions: epfTxns, asOf })
+    expect(d.estimates.epf!.amount).toBeGreaterThan(0)
+    expect(sec(d, 'all', 'epf')!.currentValue).toBeCloseTo(20500 + d.estimates.epf!.amount)
+    expect(sec(d, 'all', 'epf')!.gainPct as number).toBeGreaterThan(sec(without, 'all', 'epf')!.gainPct as number)
+  })
+
+  it('a ledger with no interest row has no estimate', () => {
+    const d = build({ ppfTransactions: [ppf('2024-04-05', 'deposit', 50000)], asOf: new Date('2026-09-30T06:00:00Z') })
+    expect(d.estimates.ppf).toBeNull()
+    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(50000)
   })
 
   it('EPF: invested is deposits only, balance is every credit, the figure is the XIRR', () => {

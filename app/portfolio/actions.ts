@@ -183,22 +183,6 @@ export async function addEPFTransaction(
   return { ok: true }
 }
 
-export async function setPPFBalanceOverride(balance: number, asOfDate: string) {
-  const userId = await getUserId()
-  if (!userId) return { error: 'Not authenticated' }
-
-  const sb = await createSupabaseServerClient()
-  const { error } = await sb
-    .from('ppf_balance_override')
-    .upsert({ user_id: userId, balance, as_of_date: asOfDate, updated_at: new Date().toISOString() },
-             { onConflict: 'user_id' })
-
-  if (error) return { error: error.message }
-  expireTag('ppf_balance_override')
-  revalidatePath('/portfolio')
-  return { ok: true }
-}
-
 // ── Edit and delete ───────────────────────────────────────────────────────────
 // `amount` is a generated column on mf_transactions and sgb_transactions: it is never written.
 

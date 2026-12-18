@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { getUserId, getTransactions, getGoldEtfTransactions, getBuyBands, getFiscalYears, getPlanAllocations, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getGoldPrice, getSGBTransactions, getPPFTransactions, getPPFOverride, getEPFTransactions, getUsdInrRate } from '@/lib/data'
+import { getUserId, getTransactions, getGoldEtfTransactions, getBuyBands, getFiscalYears, getPlanAllocations, getMFFunds, getMFTransactions, getMFNavs, getStockPrices, getGoldPrice, getSGBTransactions, getPPFTransactions, getEPFTransactions, getUsdInrRate } from '@/lib/data'
 import { stockAllocations, isGoldEtfSymbol } from '@/lib/sleeves'
 import { getStocks } from '@/lib/stock-master'
 import { getCurrentFY } from '@/lib/fy-utils'
@@ -28,7 +28,6 @@ export default async function PortfolioPage() {
     mfTransactions,
     sgbTransactions,
     ppfTransactions,
-    ppfOverride,
     epfTransactions,
   ] = await Promise.all([
     getFiscalYears(),
@@ -39,7 +38,6 @@ export default async function PortfolioPage() {
     getMFTransactions(),
     getSGBTransactions(),
     getPPFTransactions(),
-    getPPFOverride(),
     getEPFTransactions(),
   ])
 
@@ -77,7 +75,7 @@ export default async function PortfolioPage() {
   const data = buildPortfolio({
     stockTxns, bandCmps, stockPrices, mfFunds, mfTransactions, mfNavs: mfNavInfo,
     sgbTransactions, goldPrice: goldPrice?.cmp ?? null, prevGoldPrice: goldPrice?.prevClose ?? null, goldFetchedAt: goldPrice?.fetchedAt ?? null,
-    ppfTransactions, ppfOverride, epfTransactions,
+    ppfTransactions, epfTransactions,
     // A held symbol with no master row is an INR / India stock, the same default the price pull skips.
     instruments: Object.fromEntries(Object.values(stocks).map(s => [s.symbol, { currency: s.currency, region: s.region }])),
     usdInr: usdInr ? { rate: usdInr.cmp, prevRate: usdInr.prevClose } : null,

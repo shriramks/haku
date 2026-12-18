@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { fyLabel, monthYear, formatDate } from '@/lib/formatter'
+import { fyLabel, monthYear, formatDate, formatDateFull } from '@/lib/formatter'
 import { TxnRow, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
 import { Num } from '@/components/Num'
 import { HoldingRow } from '@/components/HoldingRow'
@@ -15,6 +15,7 @@ import UserMenu from '@/components/UserMenu'
 import type { PortfolioData } from '@/lib/portfolio-compute'
 import { inScope, SECTION_ORDER, type ScopeKey, type SectionKey } from '@/lib/portfolio-scope'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
+import type { InterestEstimate } from '@/lib/interest-estimate'
 
 // Holdings, totals and XIRR arrive finished in `data` (lib/portfolio-compute.ts, built in page.tsx —
 // progress log #125), one set per scope (#249). The client keeps only what is interactive: the scope,
@@ -189,8 +190,8 @@ export default function PortfolioClient({
                 <>
                   {holding && rows.map(r => <HoldingRow key={r.key} row={r} onClick={() => router.push(r.href)} />)}
                   {holding && rows.length === 0 && <EmptyState>{EMPTY_TEXT[holding]}</EmptyState>}
-                  {k === 'ppf' && <PPFRow transactions={ppfTxns} />}
-                  {k === 'epf' && <EPFRow transactions={epfTxns} />}
+                  {k === 'ppf' && <PPFRow transactions={ppfTxns} estimate={data.estimates.ppf} />}
+                  {k === 'epf' && <EPFRow transactions={epfTxns} estimate={data.estimates.epf} />}
                 </>
               )}
             </React.Fragment>
@@ -300,7 +301,24 @@ function SectionHeader({ id, label, invested, gainPct, currentValue, open, onTog
 
 // The % column is 78px: at 17px bold it overflows 62px even at +48.2%; 78 also holds an XIRR above 100% (#130).
 const SECTION_HEADER_COLS = 'minmax(0,1fr) 58px 78px 78px 1rem'
-function PPFRow({ transactions }: { transactions: PPFTransaction[] }) {
+// The interest a ledger has earned since its latest interest row (#253): a figure, not a ledger row, so no pencil.
+function EstimateRow({ estimate }: { estimate: InterestEstimate | null }) {
+  if (!estimate) return null
+  return (
+    <div className="flex items-center px-4 py-3 gap-3">
+      <p className="flex-1 min-w-0 text-body tabnum truncate" style={{ color: 'var(--text-2)', fontStyle: 'italic' }}>
+        Estimated interest
+        <span className="text-subheadline" style={{ fontStyle: 'normal' }}> · since {formatDateFull(estimate.since)}</span>
+      </p>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        <p className="font-bold tabnum text-headline" style={{ color: 'var(--text-2)' }}><Num amount={estimate.amount} signed /></p>
+        <span style={{ width: 44 }} />
+      </div>
+    </div>
+  )
+}
+
+function PPFRow({ transactions, estimate }: { transactions: PPFTransaction[]; estimate: InterestEstimate | null }) {
   const rows = [...transactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date))
 
   if (rows.length === 0) {
@@ -309,6 +327,7 @@ function PPFRow({ transactions }: { transactions: PPFTransaction[] }) {
 
   return (
     <>
+      <EstimateRow estimate={estimate} />
       {rows.map(t => (
         <TxnRow key={t.id}
           txn={ppfToDisplayTxn(t)}
@@ -319,7 +338,7 @@ function PPFRow({ transactions }: { transactions: PPFTransaction[] }) {
   )
 }
 
-function EPFRow({ transactions }: { transactions: EPFTransaction[] }) {
+function EPFRow({ transactions, estimate }: { transactions: EPFTransaction[]; estimate: InterestEstimate | null }) {
   const rows = [...transactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date))
 
   if (rows.length === 0) {
@@ -328,6 +347,7 @@ function EPFRow({ transactions }: { transactions: EPFTransaction[] }) {
 
   return (
     <>
+      <EstimateRow estimate={estimate} />
       {rows.map(t => {
         const isInterest = t.trade_type === 'interest'
         return (

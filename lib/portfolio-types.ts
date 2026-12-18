@@ -56,14 +56,6 @@ export interface EPFTransaction {
   created_at?: string
 }
 
-export interface PPFBalanceOverride {
-  id: string
-  user_id?: string
-  balance: number
-  as_of_date: string
-  updated_at?: string
-}
-
 // ── Derived/UI types ─────────────────────────────────────────────────────────
 
 export interface MFHolding {
@@ -103,8 +95,7 @@ export interface PPFSummary {
   transactions: PPFTransaction[]
   totalDeposited: number
   computedBalance: number
-  currentBalance: number   // override if set, else computed
-  override: PPFBalanceOverride | null
+  currentBalance: number
   xirr: number | null
 }
 

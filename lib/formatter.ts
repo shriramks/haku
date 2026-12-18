@@ -113,6 +113,13 @@ export function formatDate(isoDate: string): string {
     : base + " '" + String(d.getFullYear()).slice(2)
 }
 
+/** 31-Mar-2026 */
+export function formatDateFull(isoDate: string): string {
+  const d = new Date(isoDate + 'T00:00:00')
+  const month = d.toLocaleDateString('en-IN', { month: 'short' })
+  return `${String(d.getDate()).padStart(2, '0')}-${month}-${d.getFullYear()}`
+}
+
 /** Strip trailing zeros after a fixed-precision format: 1.50 → "1.5", 1.00 → "1" */
 export function trimZero(n: number, dp = 1): string {
   const s = n.toFixed(dp)

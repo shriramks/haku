@@ -66,7 +66,7 @@ describe('xirr solver', () => {
 })
 
 // ── computePPFBalance ─────────────────────────────────────────────────────────
-// A plain sum of stored rows — interest is never estimated.
+// A plain sum of stored rows; the estimate since the latest interest row is added elsewhere (interest-estimate.ts).
 
 describe('computePPFBalance', () => {
   const ppfInterest = (date: string, amount: number) => ({ trade_date: date, trade_type: 'interest' as const, amount })

@@ -14,9 +14,10 @@ import { fundDisplayName } from './fund-name'
 import { mfRegion } from './exposure'
 import { computeScopes, type ScopeData, type ScopeKey, type ScopeUnit } from './portfolio-scope'
 import { computeEPFBalance, computePPFBalance, stockXirr } from './xirr'
+import { EPF_RATES, PPF_RATES, estimateInterest, type InterestEstimate } from './interest-estimate'
 import type { HoldingRowData } from '@/components/HoldingRow'
 import type {
-  EPFTransaction, MFHolding, MFTransaction, MFund, PPFBalanceOverride, PPFTransaction, SGBTransaction,
+  EPFTransaction, MFHolding, MFTransaction, MFund, PPFTransaction, SGBTransaction,
 } from './portfolio-types'
 import type { Transaction } from './types'
 
@@ -56,8 +57,9 @@ export interface PortfolioInput {
   /** When the gold price was saved (ISO timestamp); drives the date tag on a gold row when it lags the stocks. */
   goldFetchedAt?: string | null
   ppfTransactions: PPFTransaction[]
-  ppfOverride: PPFBalanceOverride | null
   epfTransactions: EPFTransaction[]
+  /** Today; the PPF/EPF interest estimate runs up to it. Defaults to now. */
+  asOf?: Date
   /** Master rows by symbol (#153). `stockTxns` amounts are INR at the trade-date rate; prices are in the instrument's currency. */
   instruments: Record<string, InstrumentInfo>
   /** Today's USD->INR rate; null until the first Prices tap (USD values then fall back to cost). */
@@ -75,6 +77,8 @@ export interface PortfolioData {
    * (GOLDCASE) is a Stocks row but tagged Gold. PPF and EPF are ledgers the client holds itself.
    */
   rows: { stocks: HoldingRowData[]; mf: HoldingRowData[]; gold: HoldingRowData[] }
+  /** Interest earned since each ledger's latest interest row, not yet entered (#253); null when there is none. */
+  estimates: { ppf: InterestEstimate | null; epf: InterestEstimate | null }
 }
 
 // ── Per-asset helpers ─────────────────────────────────────────────────────────
@@ -155,7 +159,7 @@ function computeMFHoldings(
 export function buildPortfolio(input: PortfolioInput): PortfolioData {
   const {
     stockTxns, bandCmps, stockPrices, mfFunds, mfTransactions, mfNavs,
-    sgbTransactions, goldPrice, prevGoldPrice, ppfTransactions, ppfOverride, epfTransactions,
+    sgbTransactions, goldPrice, prevGoldPrice, ppfTransactions, epfTransactions,
     instruments, usdInr,
   } = input
 
@@ -217,9 +221,17 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     })
   }
 
-  // PPF / EPF — ledgers: invested is deposits only, value the balance (PPF includes credited interest).
-  const ppfBalance = ppfOverride?.balance ?? computePPFBalance(ppfTransactions)
-  const epfBalance = computeEPFBalance(epfTransactions)
+  // PPF / EPF — ledgers: invested is deposits only, value the ledger balance (credited interest included) plus the
+  // interest estimated since the latest interest row (#253). The estimate is a figure, never a stored row.
+  const today = istDay(new Date(input.asOf ?? Date.now()).toISOString()) ?? ''
+  const ppfEstimate = estimateInterest(ppfTransactions.map(t => ({
+    trade_date: t.trade_date, delta: t.trade_type === 'withdrawal' ? -t.amount : t.amount, interest: t.trade_type === 'interest',
+  })), PPF_RATES, today)
+  const epfEstimate = estimateInterest(epfTransactions.map(t => ({
+    trade_date: t.trade_date, delta: t.amount, interest: t.trade_type === 'interest',
+  })), EPF_RATES, today)
+  const ppfBalance = computePPFBalance(ppfTransactions) + (ppfEstimate?.amount ?? 0)
+  const epfBalance = computeEPFBalance(epfTransactions) + (epfEstimate?.amount ?? 0)
   units.push({
     section: 'ppf', part: 'ppf', cls: 'debt', region: null,
     invested: ppfTransactions.filter(t => t.trade_type === 'deposit').reduce((s, t) => s + t.amount, 0),
@@ -297,5 +309,6 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   return {
     scopes: computeScopes(units),
     rows: { stocks: allHoldings.map(stockRowOf), mf: mfRows, gold: goldRows },
+    estimates: { ppf: ppfEstimate, epf: epfEstimate },
   }
 }

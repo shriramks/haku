@@ -327,7 +327,6 @@ describe('data.ts — cached fetcher specs', () => {
     { key: ['fiscal_years', 'no_stored_carryover', 'no_deploy_capital'], revalidate: 3600, tags: ['fiscal_years'] },
     { key: ['mf_funds'], revalidate: 3600, tags: ['mf_funds'] },
     { key: ['mf_transactions'], revalidate: 3600, tags: ['mf_transactions'] },
-    { key: ['ppf_balance_override'], revalidate: 3600, tags: ['ppf_balance_override'] },
     { key: ['ppf_transactions'], revalidate: 3600, tags: ['ppf_transactions'] },
     { key: ['sgb_transactions'], revalidate: 3600, tags: ['sgb_transactions'] },
     { key: ['transactions', 'by_trade_date'], revalidate: 3600, tags: ['transactions'] },
