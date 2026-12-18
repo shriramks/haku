@@ -76,7 +76,7 @@ export default async function PortfolioPage() {
   // Holdings, totals and XIRR are computed here, not on the phone — the client gets finished rows.
   const data = buildPortfolio({
     stockTxns, bandCmps, stockPrices, mfFunds, mfTransactions, mfNavs: mfNavInfo,
-    sgbTransactions, goldPrice: goldPrice?.cmp ?? null, prevGoldPrice: goldPrice?.prevClose ?? null,
+    sgbTransactions, goldPrice: goldPrice?.cmp ?? null, prevGoldPrice: goldPrice?.prevClose ?? null, goldFetchedAt: goldPrice?.fetchedAt ?? null,
     ppfTransactions, ppfOverride, epfTransactions,
     // A held symbol with no master row is an INR / India stock, the same default the price pull skips.
     instruments: Object.fromEntries(Object.values(stocks).map(s => [s.symbol, { currency: s.currency, region: s.region }])),

@@ -11,9 +11,9 @@ export interface HoldingRowData extends SortableHolding, ScopeTag {
   key: string
   href: string
   retLabel: 'XIRR' | 'Return'
-  /** 1D move. Omitted for holdings with no daily figure (Gold) — `meta` fills the slot instead. */
+  /** 1D move; amount null shows "—". */
   day?: { amount: number | null; pct: number | null }
-  /** Replaces the 1D line, e.g. Gold's "20g · Mar 2028". */
+  /** Muted line under the 1D line, e.g. Gold's "20g · Mar 2028". */
   meta?: string
   // `cls` and `region` (ScopeTag) are what the Portfolio scope filters rows by; they are not drawn on the row.
   /** Native-currency line under the name, e.g. "$110.42 · 62 units" (direct USD holdings only). */
@@ -42,22 +42,19 @@ export function HoldingRow({ row, onClick }: { row: HoldingRowData; onClick: () 
           {row.name}
         </p>
         <p className="text-body tabnum mt-0.5 whitespace-nowrap">
-          {row.meta !== undefined ? (
-            <span style={{ color: 'var(--text-2)' }}>{row.meta}</span>
+          <Tag>{row.staleDate ?? '1D'}</Tag>
+          {row.day && row.day.amount !== null ? (
+            <span style={{ color: getGainColor(row.day.amount) }}>
+              <Num amount={row.day.amount} signed />
+              <span className="ml-2"><Num pct={row.day.pct} signed /></span>
+            </span>
           ) : (
-            <>
-              <Tag>{row.staleDate ?? '1D'}</Tag>
-              {row.day && row.day.amount !== null ? (
-                <span style={{ color: getGainColor(row.day.amount) }}>
-                  <Num amount={row.day.amount} signed />
-                  <span className="ml-2"><Num pct={row.day.pct} signed /></span>
-                </span>
-              ) : (
-                <span style={{ color: 'var(--text-2)' }}>—</span>
-              )}
-            </>
+            <span style={{ color: 'var(--text-2)' }}>—</span>
           )}
         </p>
+        {row.meta !== undefined && (
+          <p className="text-subheadline tabnum mt-0.5" style={{ color: 'var(--text-2)' }}>{row.meta}</p>
+        )}
         {row.native && (
           <p className="text-subheadline tabnum mt-0.5" style={{ color: 'var(--text-2)' }}>{row.native}</p>
         )}

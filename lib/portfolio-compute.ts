@@ -53,6 +53,8 @@ export interface PortfolioInput {
   /** INR per gram; null until the first Prices tap. */
   goldPrice: number | null
   prevGoldPrice: number | null
+  /** When the gold price was saved (ISO timestamp); drives the date tag on a gold row when it lags the stocks. */
+  goldFetchedAt?: string | null
   ppfTransactions: PPFTransaction[]
   ppfOverride: PPFBalanceOverride | null
   epfTransactions: EPFTransaction[]
@@ -274,14 +276,21 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       staleDate: mfLag[h.fund.scheme_code] ? shortDate(mfLag[h.fund.scheme_code]) : undefined,
     }
   })
-  // Gold rows have no 1D figure (`meta` fills that slot) and keep their batch order — no sort control.
+  // Gold rows keep their batch order — no sort control. 1D is grams x the gold price's day move, the
+  // same figure the Gold total sums; with no previous close it is "—" and counts 0.
+  const goldDay = input.goldFetchedAt ? istDay(input.goldFetchedAt) : null
+  const newestStockDay = Object.values(stockDays).reduce<string | null>((a, b) => (a === null || b > a ? b : a), null)
+  const goldStale = goldDay && newestStockDay && goldDay < newestStockDay ? shortDate(goldDay) : undefined
   const goldRows: HoldingRowData[] = sgbBatches.map(b => {
     const r = returnMetric(b.xirr, b.gain, b.invested)
+    const prevValue = goldPrice !== null && prevGoldPrice !== null ? b.grams * prevGoldPrice : null
+    const gain1d = prevValue !== null && b.currentValue !== null ? b.currentValue - prevValue : null
+    const gain1dPct = gain1d !== null && prevValue ? gain1d / prevValue * 100 : null
     return {
       key: b.key, name: goldDisplayName(b), href: `/portfolio/gold/${encodeURIComponent(b.key)}`,
       cls: 'gold', region: null,
       value: b.currentValue, pnl: b.gain, retPct: r.pct, retLabel: r.label,
-      dayPct: null, meta: goldMeta(b),
+      dayPct: gain1dPct, day: { amount: gain1d, pct: gain1dPct }, meta: goldMeta(b), staleDate: goldStale,
     }
   })
 

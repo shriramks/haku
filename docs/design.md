@@ -268,7 +268,7 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 ```
 - Tags (`1D`, `P&L`, `XIRR`) are `subheadline` (12px) at `--text-2`; the figures beside them are `body` (13px), coloured by sign, and always carry +/− (`Num signed`).
 - A direct USD holding (#131) adds one more line under the name: `native` — `$110.42 · 62 units` (`subheadline`, `--text-2`, tabnum); all other figures are INR via `Num`. Other rows leave it out.
-- The 1D slot shows the holding's own date instead of "1D" when its price is older than the rest's (same tag style, no colour), or `meta` (Gold: grams · maturity) when the holding has no daily figure.
+- The 1D slot shows the holding's own date instead of "1D" when its price is older than the rest's (same tag style, no colour). A Gold batch row has a 1D like any other (`—` with no previous close) and carries `meta` (grams · maturity) as a muted line under it, in the `native` style (#250).
 - The XIRR line reads **Return** when XIRR is unavailable, so the two never look alike.
 - Rows carry no class or region marker: the scope (`cls` / `region` on the row, not drawn) decides which rows a section lists, and the scope bar carries `--c-equity` / `--c-debt` / `--c-gold`.
 - PPF and EPF are transaction lists, not holdings; they do not use HoldingRow.

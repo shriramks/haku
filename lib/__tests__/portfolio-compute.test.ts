@@ -178,18 +178,32 @@ describe('buildPortfolio — mutual funds', () => {
 })
 
 describe('buildPortfolio — gold', () => {
-  it('a batch row with meta in place of the 1D figure, and the amount invested in the header', () => {
+  it('a batch row with its own 1D, meta under it, and the amount invested in the header', () => {
     const d = build(goldInput)
     expect(d.rows.gold).toHaveLength(1)
     const r = d.rows.gold[0]
     expect(r.name).toBe('SGB Jan 2024')
     expect(r.meta).toBe('10g · Jan 2032')
-    expect(r.day).toBeUndefined()
+    expect(r.day!.amount).toBeCloseTo(1000)   // 10g x (7000 - 6900)
+    expect(r.day!.pct).toBeCloseTo(1000 / 69000 * 100)
+    expect(sum(d, 'gold').totalGain1d).toBeCloseTo(r.day!.amount!)
     expect(r.value).toBeCloseTo(70000)
     expect(r.pnl).toBeCloseTo(10000)
     expect(r).toMatchObject({ cls: 'gold', region: null })
     expect(sec(d, 'gold', 'gold')!.invested).toBeCloseTo(60000)
     expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(70000)
+  })
+
+  it('no previous close: the row shows no 1D and the total adds 0', () => {
+    const d = build(goldInput, { prevGoldPrice: null })
+    expect(d.rows.gold[0].day).toEqual({ amount: null, pct: null })
+    expect(sum(d, 'gold').totalGain1d).toBe(0)
+  })
+
+  it('a gold price older than the stocks\' puts its date on the row', () => {
+    const stock = { stockTxns: [buyStock('AAA', '2026-01-10', 1, 10)], stockPrices: { AAA: { cmp: 12, prevClose: 11, fetchedAt: '2026-09-25T10:00:00Z' } } }
+    expect(build(goldInput, stock, { goldFetchedAt: '2026-09-24T10:00:00Z' }).rows.gold[0].staleDate).toBe('24 Sep')
+    expect(build(goldInput, stock, { goldFetchedAt: '2026-09-25T10:00:00Z' }).rows.gold[0].staleDate).toBeUndefined()
   })
 
   it('before the first Prices tap (no gold price) the row has no value and the batch counts at cost', () => {
