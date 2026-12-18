@@ -55,7 +55,7 @@ export default function ScopeControl({ scopes, scope, onScope }: {
         {offered.length > 1 ? (
           <button onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
                   className="flex items-center gap-1 text-body whitespace-nowrap"
-                  style={{ minHeight: 44, color: 'var(--accent)' }}>
+                  style={{ minHeight: 44, minWidth: 44, color: 'var(--accent)' }}>
             {label}
             <ChevronDownIcon className="w-[15px] h-[15px]" />
           </button>
