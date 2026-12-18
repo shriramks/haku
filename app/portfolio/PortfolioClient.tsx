@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { fyLabel, monthYear, formatDate, monthYYAfter } from '@/lib/formatter'
-import { TxnRow, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
+import { TxnRow, AMOUNT_COL, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
 import { Num } from '@/components/Num'
 import { HoldingRow } from '@/components/HoldingRow'
 import ScopeControl from '@/components/ScopeControl'
@@ -311,7 +311,7 @@ function EstimateRow({ estimate }: { estimate: InterestEstimate | null }) {
         <span className="text-subheadline" style={{ fontStyle: 'normal' }}> · {monthYYAfter(estimate.since)} to now</span>
       </p>
       <div className="flex items-center gap-2 flex-shrink-0">
-        <p className="font-bold tabnum text-headline" style={{ color: 'var(--text-2)' }}><Num amount={estimate.amount} signed /></p>
+        <p className="font-bold tabnum text-headline" style={{ color: 'var(--text-2)', width: AMOUNT_COL }}><Num amount={estimate.amount} signed align /></p>
         <div className="w-[44px] h-[44px] flex-shrink-0" />
       </div>
     </div>
@@ -332,6 +332,7 @@ function PPFRow({ transactions, estimate }: { transactions: PPFTransaction[]; es
         <TxnRow key={t.id}
           txn={ppfToDisplayTxn(t)}
           showAssetTag={false}
+          alignAmount
         />
       ))}
     </>
@@ -354,6 +355,7 @@ function EPFRow({ transactions, estimate }: { transactions: EPFTransaction[]; es
           <TxnRow key={t.id}
             txn={epfToDisplayTxn(t)}
             showAssetTag={false}
+            alignAmount
             compactLabel={{
               text: isInterest ? `Interest ${fyLabel(t.trade_date)}` : monthYear(t.wage_month ?? t.trade_date),
               faint: formatDate(t.trade_date),

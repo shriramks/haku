@@ -220,7 +220,10 @@ function EditActions({ confirming, saveDisabled, saving, onStartDelete, onKeep, 
 
 // ── TxnRow ────────────────────────────────────────────────────────────────────
 
-export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock, onSavedMF, onSavedSGB, onSavedPPF, onSavedEPF }: {
+/** Width of the amount column when `alignAmount` is on: holds "+6.19 L" at headline size. */
+export const AMOUNT_COL = 88
+
+export function TxnRow({ txn, showAssetTag, compactLabel, alignAmount, onDelete, onSavedStock, onSavedMF, onSavedSGB, onSavedPPF, onSavedEPF }: {
   txn: DisplayTxn
   showAssetTag: boolean
   // Overrides the resting-state name/date/detail block with a single plain line —
@@ -229,6 +232,8 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
   // month is the main thing worth reading at rest). `faint` trails the text in a
   // fainter, smaller style — the date the amount was added.
   compactLabel?: { text: string; faint?: string; italic?: boolean }
+  // Draws the amount in the unit-slot column (`Num align`) so a list of K / L / plain figures lines up: Portfolio's PPF/EPF lists.
+  alignAmount?: boolean
   // Only for a list that holds rows fetched on the client (Transactions). A list drawn from the server render
   // needs none: the write's server action re-renders it.
   onDelete?: (id: string, asset: AssetType) => void
@@ -377,7 +382,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
             </span>
           </div>
           <span className="font-bold tabnum text-body flex-shrink-0" style={{ color: 'var(--text-2)' }}>
-            <Num amount={signedEditAmount || txn.signedAmount} signed={editDirection !== 'neutral'} />
+            <Num amount={signedEditAmount || txn.signedAmount} signed />
           </span>
         </div>
 
@@ -596,8 +601,8 @@ export function TxnRow({ txn, showAssetTag, compactLabel, onDelete, onSavedStock
       </div>
 
       <div className="flex items-center gap-2 flex-shrink-0">
-        <p className={`font-bold tabnum text-headline ${amtColour}`} style={amtStyle}>
-          <Num amount={txn.signedAmount} signed={txn.direction !== 'neutral'} />
+        <p className={`font-bold tabnum text-headline ${amtColour}`} style={{ ...amtStyle, ...(alignAmount && { width: AMOUNT_COL }) }}>
+          <Num amount={txn.signedAmount} signed align={alignAmount} />
         </p>
         {canEdit ? (
           <button onClick={openEdit}
