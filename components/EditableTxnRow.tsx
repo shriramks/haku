@@ -221,7 +221,7 @@ function EditActions({ confirming, saveDisabled, saving, onStartDelete, onKeep, 
 // ── TxnRow ────────────────────────────────────────────────────────────────────
 
 /** Width of the amount column when `alignAmount` is on: holds "+6.19 L" at headline size. */
-export const AMOUNT_COL = 88
+export const AMOUNT_COL = 96
 
 export function TxnRow({ txn, showAssetTag, compactLabel, alignAmount, onDelete, onSavedStock, onSavedMF, onSavedSGB, onSavedPPF, onSavedEPF }: {
   txn: DisplayTxn
@@ -602,7 +602,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, alignAmount, onDelete,
 
       <div className="flex items-center gap-2 flex-shrink-0">
         <p className={`font-bold tabnum text-headline ${amtColour}`} style={{ ...amtStyle, ...(alignAmount && { width: AMOUNT_COL }) }}>
-          <Num amount={txn.signedAmount} signed align={alignAmount} />
+          <Num amount={txn.signedAmount} signed align={alignAmount} signCol={alignAmount} />
         </p>
         {canEdit ? (
           <button onClick={openEdit}
