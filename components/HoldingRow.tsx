@@ -1,12 +1,13 @@
 import { Num } from '@/components/Num'
 import { getGainColor } from '@/lib/formatter'
 import type { SortableHolding } from '@/lib/holdings-sort'
+import type { ScopeTag } from '@/lib/portfolio-scope'
 
 /**
  * One holding on the Portfolio screen — Stocks, MF and Gold all use it (progress log #121.a).
  * Everything a row shows is precomputed by the caller; this component only lays it out.
  */
-export interface HoldingRowData extends SortableHolding {
+export interface HoldingRowData extends SortableHolding, ScopeTag {
   key: string
   href: string
   retLabel: 'XIRR' | 'Return'
@@ -14,8 +15,7 @@ export interface HoldingRowData extends SortableHolding {
   day?: { amount: number | null; pct: number | null }
   /** Replaces the 1D line, e.g. Gold's "20g · Mar 2028". */
   meta?: string
-  /** MF only — what the Equity / Debt filter pills match on. Not drawn on the row. */
-  assetClass?: 'equity' | 'debt'
+  // `cls` and `region` (ScopeTag) are what the Portfolio scope filters rows by; they are not drawn on the row.
   /** Native-currency line under the name, e.g. "$110.42 · 62 units" (direct USD holdings only). */
   native?: string
   /** Shown in place of the "1D" label when this holding's price is older than the rest's (#121.b). */

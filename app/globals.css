@@ -47,9 +47,6 @@
   --band-wait-alt:  #D6EDE5;
   --band-wait-text: #3A8A5A;
   --band-wait-label: #5EAA80;
-  /* Labels drawn on a pie slice */
-  --pie-label-on-light: rgba(0,0,0,0.68);
-  --pie-label-on-dark:  rgba(255,255,255,0.90);
   --safe-top:     env(safe-area-inset-top,    0px);
   --safe-bottom:  env(safe-area-inset-bottom, 0px);
   --nav-h:        64px;

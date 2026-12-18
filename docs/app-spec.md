@@ -299,41 +299,29 @@ removes its rows, buy levels and advance tax paid, and later years' carryover is
 
 ---
 
-### Portfolio: mix sheet (tap the allocation pie)
+### Portfolio: scope (#249)
 
-The Portfolio screen's pie is asset class (equity / debt / gold). Tapping it opens one sheet, "Portfolio Mix", with two lenses on the same money, chosen by a control at the top; it always opens on Asset class.
+Portfolio sections are **instruments** (Stocks, MF, Gold, PPF, EPF); asset class and region are not sections but a **scope**: one control under the summary that decides what the whole screen adds up. Nothing on the screen is outside the scope.
 
-**Asset class lens.** Equity / Debt / Gold, each split by kind of holding, with amount and share of the **whole portfolio**:
-- Equity → Stock/ETF (India and US direct holdings, as the Stocks section), Mutual Fund (`mfAssetClass` equity).
-- Debt → Liquid Fund, Arbitrage Fund, Other Debt (together the `mfAssetClass` debt funds), PPF, EPF. `debtFundKind`: Arbitrage is what `mfTaxClass` taxes as equity (`docs/tax-rules.md`); Liquid is liquid and overnight funds by AMFI category (by name when none was saved); every other debt fund is Other Debt.
-- Gold → SGB, Stock/ETF (the listed gold ETF), Physical.
-- These row names are for this sheet only; the Portfolio section headings keep theirs.
-- **Invariants:** a class's % is the pie's whole percent (eq + debt + gold = 100); a class's row %s are whole numbers that add up to it (largest-remainder rounding); a class's amount is the sum of its rows and the rows opening one section add up to its header. A row under 1% reads `<1%`; a row with no value is hidden, and so is a class with none. Values count at cost where a price / NAV is missing, as in the pie.
-- **Tap a row:** the sheet closes and the section holding it opens (never toggles shut) and scrolls under the header. The fund rows also set the MF Equity / Debt pill (ignored while only one class of fund is held). `lib/class-breakdown.ts`, called from `buildPortfolio` (`PortfolioData.classes`).
+**The control.** A bar and, under it, a menu at the left (`All ▾`) with the bar's legend at the right. The menu offers **All · Equity · India · US · Debt · Gold**; India and US are nested (indented) under Equity and are offered only while a US holding exists (a lone India scope would be Equity again). Each row shows its amount. With one class held, All and that class are the same page, so the class scopes are not offered; with nothing left to pick, no menu is drawn. The scope is screen state only (not stored, not in the URL); one that has emptied (the last US holding sold) falls back to All.
 
-**Region lens.** The same money cut by region: India vs US, as a stacked bar with share of total and amount.
+**What follows the scope:** the summary figures (Current Value, Gain, Invested, XIRR, 1D Gain, 1D %), the bar, each section header, and each section's rows. A section with nothing in the scope is not drawn; with no holdings at all the screen says "No holdings yet."
 
-- **Listed gold ETF (#197).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) but is Gold everywhere it is summed: a row in the Portfolio Gold section valued units × CMP (never per gram), part of the Gold class and the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of Stocks, Dividends and the Equity pie. Gold section XIRR runs over SGB and ETF flows together; the Gold header's first figure is the amount invested across both (batch rows keep their grams).
+**Classes and region** (`lib/portfolio-scope.ts`). Equity = stocks (incl. USD holdings) and equity-class funds (`mfAssetClass`); Debt = debt-class funds (arbitrage is Debt here, as in the plan), PPF and EPF; Gold = SGB, physical gold and the listed gold ETF. Region exists for Equity only: a stock's is the `region` of its `stocks` master row (never inferred from its name); a fund is US when its scheme name contains the whole word "US" (or "U.S."), "S&P" (any spacing / `&amp;` / "S and P" / "SnP") or "Nasdaq" (`mfRegion`, `lib/exposure.ts`), else India. A US-named debt fund is Debt with no region. Debt and Gold have none.
+
+**The bar** shows what the scope is made of, one level down: All → Equity / Debt / Gold; Equity → India / US (India and US keep this bar, the chosen part at full strength and the other dimmed); Debt → MF / PPF / EPF; Gold → SGB / GOLDCASE / Physical (a part appears when held). Percents are whole numbers adding to 100 (largest remainder). A scope with fewer than two parts has no bar or legend.
+
+**Invariants** (pinned in `lib/__tests__/portfolio-scope.test.ts`): Equity + Debt + Gold = All; India + US = Equity; for every figure that adds (value, invested, 1D). A section's header is the sum of the holdings in it within the scope. A missing price or NAV counts at cost, as everywhere on this screen. `buildPortfolio` computes every scope on the server (`PortfolioData.scopes`) and ships the rows once, each tagged with its class and region (`PortfolioData.rows`); the client only filters them.
+
+**Section headers** read Invested · Value · XIRR (a column-label line sits above the first header). Every header is an XIRR over the cash flows of the holdings in it within the scope, "—" when there is none or gold has no price yet. Sold-out funds and gold batches keep their cash flows in the XIRR. The sort control is an icon in the open header of a section with two or more rows.
+
+- **Listed gold ETF (#197, #249).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) and is a row in the **Stocks** section (valued units × CMP, never per gram), so the Stocks header counts it. It is **Gold** everywhere a class is summed: the Gold scope, the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of the Equity scope and Dividends. In the Gold scope it sits under the Stocks header, with the SGB batches under Gold (batch rows keep their grams).
 - **Gold batches and sales.** An SGB batch is a purchase month; physical gold batches by name. A sale has no batch of its own: it uses up purchases oldest first (physical: the same name first, then the oldest), and each batch's grams, invested value and XIRR count only its share. The sale is listed in full on every batch page it drew from. A sold-out batch is not listed; its sales stay in the Transactions Log.
-- **Region rule:** Indian stocks, gold / SGB, PPF and EPF are India. A stock's region is the `region` of its `stocks` master row (`india`, or `us` for SPYL) — never inferred from its name. A mutual fund is US when its scheme name
-  contains the whole word "US" (or "U.S."), "S&P" (any spacing / `&amp;` / "S and P" / "SnP"), or
-  "Nasdaq" — `mfRegion` in `lib/exposure.ts`. Everything else is India. Overseas funds that carry none
-  of those words (global, China, emerging) count as India until a keyword is added.
-- **Invariant:** India + US = total current value = the pie's total. A US fund with no NAV counts at cost,
-  exactly as in the pie.
-- **Equity by region** (below the bar): India / US, each with value, share of equity and one XIRR over that region's
-  stocks and equity-class MFs together. Equity = stocks + direct holdings + equity-class MFs (`mfAssetClass`), so the
-  two sum to the pie's equity value. XIRR is `stockXirr` over the group's transactions; "—" when the group has no
-  value or no transactions. An empty group is hidden. A debt-class fund inferred US counts in the India / US bar but
-  not here.
-- **US funds & ETFs** (below Equity by region): one row per US-region MF of any class and per US-region stock — name, value, share of
-  total portfolio, XIRR — largest first; row links to its detail page (`/portfolio/mf/[id]` or `/portfolio/stock/[symbol]`). Values sum to the bar's US
-  amount. Hidden when there are none.
 
 ### Portfolio: USD instruments (#131, unified in #153)
 
 A USD stock / ETF (e.g. SPYL via IBKR) is an ordinary stock: its trades are `transactions` rows with a trade-date `fx_rate`, and its currency and region come from the `stocks` master. It is **equity**, so it is a row in the **Stocks** section, not a
-section of their own — Portfolio sections are asset classes, region is a separate lens (the region sheet).
+section of their own — Portfolio sections are instruments; region is part of the scope (India / US under Equity).
 - **Currency:** INR is the base everywhere. Cost is fixed at each trade's USD->INR rate (`amount` = quantity × price × `fx_rate`); value =
   qty × latest USD price × today's rate; P&L is one total INR gain (price + currency together); XIRR runs on the INR
   cash flows. With no price or no rate yet, the row has no value and counts at cost, like an MF without a NAV.

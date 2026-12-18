@@ -1,26 +1,24 @@
 'use client'
 
-import { pieLabelPlacement } from '@/lib/pie-label'
-import React, { useState, useMemo, useEffect, useTransition } from 'react'
+import React, { useState, useEffect, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { fyLabel, monthYear, formatDate } from '@/lib/formatter'
 import { TxnRow, ppfToDisplayTxn, epfToDisplayTxn } from '@/components/EditableTxnRow'
 import { Num } from '@/components/Num'
 import { HoldingRow } from '@/components/HoldingRow'
-import HoldingsToolbar, { type ToolbarPill } from '@/components/HoldingsToolbar'
+import ScopeControl from '@/components/ScopeControl'
+import SortControl from '@/components/SortControl'
 import { DEFAULT_SORT, nextSort, sortHoldings, type SortState } from '@/lib/holdings-sort'
 import { CheckIcon, ChevronRightIcon, RefreshIcon } from '@/components/icons'
 import EmptyState from '@/components/EmptyState'
 import UserMenu from '@/components/UserMenu'
-import MixSheet from '@/components/MixSheet'
-import type { MixTarget } from '@/lib/class-breakdown'
 import type { PortfolioData } from '@/lib/portfolio-compute'
-import type { RegionExposure } from '@/lib/exposure'
+import { inScope, SECTION_ORDER, type ScopeKey, type SectionKey } from '@/lib/portfolio-scope'
 import type { PPFTransaction, EPFTransaction } from '@/lib/portfolio-types'
 
 // Holdings, totals and XIRR arrive finished in `data` (lib/portfolio-compute.ts, built in page.tsx —
-// progress log #125). The client keeps only what is interactive: sort, filter, open sections, the
-// Prices button, and the PPF/EPF lists, which it edits in place.
+// progress log #125), one set per scope (#249). The client keeps only what is interactive: the scope,
+// sort, open sections, the Prices button, and the PPF/EPF lists, which it edits in place.
 interface Props {
   data: PortfolioData
   pricesStale: boolean                   // server-computed: newest saved stock/gold price predates the last market close
@@ -28,21 +26,28 @@ interface Props {
   epfTransactions: EPFTransaction[]
 }
 
+const SECTION_LABEL: Record<SectionKey, string> = { stocks: 'Stocks', mf: 'MF', gold: 'Gold', ppf: 'PPF', epf: 'EPF' }
+const EMPTY_TEXT: Record<'stocks' | 'mf' | 'gold', string> = {
+  stocks: 'No stock holdings yet.', mf: 'No mutual fund holdings yet.', gold: 'No gold holdings yet.',
+}
+type HoldingSection = 'stocks' | 'mf' | 'gold'
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function PortfolioClient({
   data, pricesStale, ppfTransactions: ppfTxns, epfTransactions: epfTxns,
 }: Props) {
   const router = useRouter()
-  const { summary, region, classes, stocks, mf, gold, ppf, epf } = data
+  // The scope is screen state only: not persisted, not in the URL. A scope that has since emptied (the last US
+  // holding sold) falls back to All rather than showing nothing.
+  const [scopeKey, setScopeKey] = useState<ScopeKey>('all')
+  const scope = data.scopes[scopeKey] ?? data.scopes.all!
+  const { summary } = scope
   const [openSections, setOpenSections] = useState(new Set<string>())
-  const [mixOpen, setMixOpen] = useState(false)
-  // Section a row of the mix sheet asked for; scrolled to once it has rendered open, then cleared.
-  const [jumpTo, setJumpTo] = useState<MixTarget['section'] | null>(null)
-  // Sort is per section and not persisted; the MF filter is one class or none.
-  const [stockSort, setStockSort] = useState<SortState>(DEFAULT_SORT)
-  const [mfSort, setMfSort] = useState<SortState>(DEFAULT_SORT)
-  const [mfFilter, setMfFilter] = useState<'equity' | 'debt' | null>(null)
+  // Sort is per section and not persisted.
+  const [sorts, setSorts] = useState<Record<HoldingSection, SortState>>({
+    stocks: DEFAULT_SORT, mf: DEFAULT_SORT, gold: DEFAULT_SORT,
+  })
   const [posting, setPosting] = useState(false)
   const [refreshPending, startRefresh] = useTransition()
   const refreshing = posting || refreshPending
@@ -50,19 +55,17 @@ export default function PortfolioClient({
   // failed, or the request did) sticks as "Retry" until the next tap.
   const [refreshResult, setRefreshResult] = useState<'idle' | 'updated' | 'partial'>('idle')
 
-  // Equity/Debt pills only when both classes are held (one class has nothing to filter against).
-  // A filter left over from before a class was sold out is ignored rather than showing an empty list.
-  const mfHasBothClasses = mf.rows.some(r => r.assetClass === 'equity') && mf.rows.some(r => r.assetClass === 'debt')
-  const mfPills: ToolbarPill[] = [
-    { key: 'equity', label: 'Equity', pct: mf.eqPct },
-    { key: 'debt',   label: 'Debt',   pct: 100 - mf.eqPct },
-  ]
-  const activeMfFilter = mfHasBothClasses ? mfFilter : null
-  const visibleStockRows = useMemo(() => sortHoldings(stocks.rows, stockSort), [stocks.rows, stockSort])
-  const visibleMfRows = useMemo(
-    () => sortHoldings(activeMfFilter ? mf.rows.filter(r => r.assetClass === activeMfFilter) : mf.rows, mfSort),
-    [mf.rows, activeMfFilter, mfSort],
-  )
+  function toggleSection(id: string) {
+    setOpenSections(prev => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+
+  // The rows a section lists in this scope, in its sort order.
+  const rowsOf = (k: HoldingSection) => sortHoldings(data.rows[k].filter(r => inScope(scope.key, r)), sorts[k])
+  const sectionKeys = SECTION_ORDER.filter(k => scope.sections[k])
 
   // Fetch + save the latest prices server-side, then re-render so the page reads them back.
   // A failed POST still re-renders (harmlessly, with whatever is saved) — the transition
@@ -102,29 +105,6 @@ export default function PortfolioClient({
     : pricesStale ? 'stale' : 'fresh'
   const pricesLabel = { updating: 'Updating…', updated: 'Updated', retry: 'Retry', stale: 'Prices', fresh: 'Prices' }[pricesButton]
 
-  // A row in the mix sheet: close the sheet, open that section (never toggle it shut), set the MF pill if the
-  // row is a fund class, and scroll the section header into view.
-  function openFromMix(t: MixTarget) {
-    setMixOpen(false)
-    setOpenSections(prev => new Set(prev).add(t.section))
-    if (t.mfClass) setMfFilter(t.mfClass)
-    setJumpTo(t.section)
-  }
-
-  useEffect(() => {
-    if (!jumpTo) return
-    document.getElementById(`sec-${jumpTo}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setJumpTo(null)
-  }, [jumpTo])
-
-  function toggleSection(id: string) {
-    setOpenSections(prev => {
-      const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
-      return next
-    })
-  }
-
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)' }}>
       {/* Header */}
@@ -154,132 +134,68 @@ export default function PortfolioClient({
         </div>
       </div>
 
-      {/* Summary: 3-col grid — no justify-between stretch */}
+      {/* Summary: what the scope's holdings add up to */}
       <div className="grid px-4"
-           style={{ gridTemplateColumns: '1fr 1fr auto', gap: '0', paddingTop: 12, paddingBottom: 20 }}>
+           style={{ gridTemplateColumns: '1fr 1fr 1fr', gap: '0 8px', paddingTop: 12, paddingBottom: 16 }}>
         <div className="flex flex-col gap-3.5">
           <SCell label="Current Value" amount={summary.totalCurrent} />
           <SCell label="Gain" amount={summary.totalGain} signed />
-          <SCell label="1D Gain" amount={summary.totalGain1d} signed />
         </div>
-        <div className="flex flex-col gap-3.5 pl-4" style={{ marginLeft: 8 }}>
+        <div className="flex flex-col gap-3.5">
           <SCell label="Invested" amount={summary.totalInvested} />
           <SCell label="XIRR p.a." pct={summary.xirr !== null ? summary.xirr * 100 : null} signed />
+        </div>
+        <div className="flex flex-col gap-3.5">
+          <SCell label="1D Gain" amount={summary.totalGain1d} signed />
           <SCell label="1D %" pct={summary.dayPct} signed />
         </div>
-        <button onClick={() => setMixOpen(true)} aria-label="Portfolio Mix"
-                className="flex flex-col items-stretch justify-center min-w-[44px] min-h-[44px]" style={{ width: 128 }}>
-          <FilledPieChart equity={summary.eqPct} debt={summary.debtPct} gold={summary.goldPct} />
-          <RegionMiniBar region={region} />
-        </button>
       </div>
+
+      <ScopeControl scopes={data.scopes} scope={scope.key} onScope={setScopeKey} />
 
       {/* Scrollable sections */}
       <div style={{ paddingBottom: 'calc(env(safe-area-inset-bottom,0px) + 88px)' }}>
 
-        {/* EQUITY */}
-        <SectionHeader
-          id="equity" label="Stocks"
-          invested={stocks.invested !== null ? <Num amount={stocks.invested} align /> : null}
-          gainPct={stocks.gainPct}
-          currentValue={stocks.currentValue}
-          open={openSections.has('equity')}
-          onToggle={() => toggleSection('equity')}
-        />
-        {openSections.has('equity') && (
-          <>
-            {visibleStockRows.length > 0 && (
-              <>
-                {stocks.rows.length >= 2 && (
-                  <HoldingsToolbar sort={stockSort} onSort={k => setStockSort(cur => nextSort(cur, k))} />
-                )}
-                {visibleStockRows.map(r => (
-                  <HoldingRow key={r.key} row={r} onClick={() => router.push(r.href)} />
-                ))}
-              </>
-            )}
-            {stocks.rows.length === 0 && (
-              <EmptyState>No stock holdings yet.</EmptyState>
-            )}
-          </>
+        {sectionKeys.length === 0 && <EmptyState>No holdings yet.</EmptyState>}
+
+        {sectionKeys.length > 0 && (
+          <div className="grid items-baseline gap-x-2 px-4 text-subheadline"
+               style={{ gridTemplateColumns: SECTION_HEADER_COLS, color: 'var(--text-2)', paddingTop: 8 }}>
+            <span />
+            <span className="text-right">Invested</span>
+            <span className="text-right">Value</span>
+            <span className="text-right">XIRR</span>
+            <span />
+          </div>
         )}
 
-        {/* MUTUAL FUNDS */}
-        <SectionHeader
-          id="mf" label="MF"
-          invested={mf.invested !== null ? <Num amount={mf.invested} align /> : null}
-          gainPct={mf.gainPct}
-          currentValue={mf.currentValue}
-          open={openSections.has('mf')}
-          onToggle={() => toggleSection('mf')}
-        />
-        {openSections.has('mf') && (
-          <>
-            {mf.rows.length > 0 && (
-              <>
-                {(mfHasBothClasses || mf.rows.length >= 2) && (
-                  <HoldingsToolbar
-                    sort={mfSort} onSort={k => setMfSort(cur => nextSort(cur, k))}
-                    pills={mfHasBothClasses ? mfPills : undefined}
-                    activePill={activeMfFilter}
-                    onPill={k => setMfFilter(cur => (cur === k ? null : k as 'equity' | 'debt'))} />
-                )}
-                {visibleMfRows.map(r => (
-                  <HoldingRow key={r.key} row={r} onClick={() => router.push(r.href)} />
-                ))}
-              </>
-            )}
-            {mf.rows.length === 0 && (
-              <EmptyState>No mutual fund holdings yet.</EmptyState>
-            )}
-          </>
-        )}
-
-        {/* Gold */}
-        <SectionHeader
-          id="sgb" label="Gold"
-          invested={gold.invested !== null ? <Num amount={gold.invested} align /> : null}
-          gainPct={gold.gainPct}
-          currentValue={gold.currentValue}
-          open={openSections.has('sgb')}
-          onToggle={() => toggleSection('sgb')}
-        />
-        {openSections.has('sgb') && (
-          <>
-            {gold.rows.map(r => (
-              <HoldingRow key={r.key} row={r} onClick={() => router.push(r.href)} />
-            ))}
-            {gold.rows.length === 0 && (
-              <EmptyState>No gold holdings yet.</EmptyState>
-            )}
-          </>
-        )}
-
-        {/* PPF */}
-        <SectionHeader
-          id="ppf" label="PPF"
-          invested={ppf.invested !== null ? <Num amount={ppf.invested} align /> : null}
-          gainPct={ppf.gainPct}
-          currentValue={ppf.currentValue}
-          open={openSections.has('ppf')}
-          onToggle={() => toggleSection('ppf')}
-        />
-        {openSections.has('ppf') && (
-          <PPFRow transactions={ppfTxns} />
-        )}
-
-        {/* EPF */}
-        <SectionHeader
-          id="epf" label="EPF"
-          invested={epf.invested !== null ? <Num amount={epf.invested} align /> : null}
-          gainPct={epf.gainPct}
-          currentValue={epf.currentValue}
-          open={openSections.has('epf')}
-          onToggle={() => toggleSection('epf')}
-        />
-        {openSections.has('epf') && (
-          <EPFRow transactions={epfTxns} />
-        )}
+        {sectionKeys.map(k => {
+          const header = scope.sections[k]!
+          const rows = k === 'ppf' || k === 'epf' ? [] : rowsOf(k)
+          const holding = k === 'stocks' || k === 'mf' || k === 'gold' ? k : null
+          return (
+            <React.Fragment key={k}>
+              <SectionHeader
+                id={k} label={SECTION_LABEL[k]}
+                invested={header.invested !== null ? <Num amount={header.invested} align /> : null}
+                gainPct={header.gainPct}
+                currentValue={header.currentValue}
+                open={openSections.has(k)}
+                onToggle={() => toggleSection(k)}
+                sort={openSections.has(k) && holding && rows.length >= 2
+                  ? <SortControl sort={sorts[holding]} onSort={key => setSorts(cur => ({ ...cur, [holding]: nextSort(cur[holding], key) }))} />
+                  : null} />
+              {openSections.has(k) && (
+                <>
+                  {holding && rows.map(r => <HoldingRow key={r.key} row={r} onClick={() => router.push(r.href)} />)}
+                  {holding && rows.length === 0 && <EmptyState>{EMPTY_TEXT[holding]}</EmptyState>}
+                  {k === 'ppf' && <PPFRow transactions={ppfTxns} />}
+                  {k === 'epf' && <EPFRow transactions={epfTxns} />}
+                </>
+              )}
+            </React.Fragment>
+          )
+        })}
 
         {/* Reports */}
         <div className="px-4" style={{ paddingTop: 16, paddingBottom: 8 }}>
@@ -318,7 +234,6 @@ export default function PortfolioClient({
 
       </div>
 
-      {mixOpen && <MixSheet classes={classes} region={region} onPick={openFromMix} onClose={() => setMixOpen(false)} />}
     </div>
   )
 }
@@ -347,117 +262,39 @@ function SCell({ label, amount, pct, signed }: {
   )
 }
 
-// Region split under the pie: India / US bar + two whole percents that always add to 100 (US rounded, India the rest).
-function RegionMiniBar({ region }: { region: RegionExposure }) {
-  if (region.indiaPct + region.usPct === 0) return null
-  const us = Math.round(region.usPct)
-  const india = 100 - us
-  return (
-    <div style={{ paddingTop: 8 }}>
-      <div className="flex overflow-hidden rounded-full" style={{ height: 6, gap: 2, background: 'var(--bg-tertiary)' }}>
-        {region.indiaPct > 0 && <div style={{ width: `${region.indiaPct}%`, background: 'var(--c-region-in)' }} />}
-        {region.usPct > 0 && <div style={{ width: `${region.usPct}%`, background: 'var(--c-region-us)' }} />}
-      </div>
-      <div className="flex justify-between text-subheadline tabnum" style={{ color: 'var(--text-2)', paddingTop: 4 }}>
-        <span>India {india}%</span>
-        <span>US {us}%</span>
-      </div>
-    </div>
-  )
-}
-
-function FilledPieChart({ equity, debt, gold }: { equity: number; debt: number; gold: number }) {
-  const cx = 48, cy = 48, r = 44
-  const total = equity + debt + gold
-
-  function arcPath(startPct: number, pct: number): string {
-    if (pct <= 0) return ''
-    const startAngle = (startPct / 100) * 360 - 90
-    if (pct >= 99.5) {
-      const sx = (cx + r * Math.cos(startAngle * Math.PI / 180)).toFixed(2)
-      const sy = (cy + r * Math.sin(startAngle * Math.PI / 180)).toFixed(2)
-      const mx = (cx + r * Math.cos((startAngle + 180) * Math.PI / 180)).toFixed(2)
-      const my = (cy + r * Math.sin((startAngle + 180) * Math.PI / 180)).toFixed(2)
-      return `M ${cx} ${cy} L ${sx} ${sy} A ${r} ${r} 0 1 1 ${mx} ${my} A ${r} ${r} 0 1 1 ${sx} ${sy} Z`
-    }
-    const endAngle = ((startPct + pct) / 100) * 360 - 90
-    const sx = (cx + r * Math.cos(startAngle * Math.PI / 180)).toFixed(2)
-    const sy = (cy + r * Math.sin(startAngle * Math.PI / 180)).toFixed(2)
-    const ex = (cx + r * Math.cos(endAngle   * Math.PI / 180)).toFixed(2)
-    const ey = (cy + r * Math.sin(endAngle   * Math.PI / 180)).toFixed(2)
-    return `M ${cx} ${cy} L ${sx} ${sy} A ${r} ${r} 0 ${pct > 50 ? 1 : 0} 1 ${ex} ${ey} Z`
-  }
-
-  let offset = 0
-  const slices = [
-    { pct: equity, color: 'var(--c-equity)', darkLabel: false },
-    { pct: debt,   color: 'var(--c-debt)',   darkLabel: false },
-    { pct: gold,   color: 'var(--c-gold)',   darkLabel: true  },
-  ].map((s, i) => {
-    const d        = arcPath(offset, s.pct)
-    // The label is drawn only where its whole text fits inside this slice (lib/pie-label.ts).
-    const label = pieLabelPlacement({ cx, cy, r }, offset, s.pct, `${Math.round(s.pct)}%`)
-    offset += s.pct
-    return { ...s, d, label, key: i }
-  })
-
-  return (
-    <div className="flex-shrink-0 flex items-center">
-      <svg width="128" height="128" viewBox="0 0 96 96">
-        {total === 0
-          ? <circle cx={cx} cy={cy} r={r} fill="var(--bg-tertiary)" />
-          : slices.map(s => s.d
-              ? <path key={s.key} d={s.d} fill={s.color} stroke="var(--bg-primary)" strokeWidth="1.5" />
-              : null)
-        }
-        {total > 0 && slices.map(s => s.label && (
-          <text
-            key={`lbl-${s.key}`}
-            x={s.label.x.toFixed(2)}
-            y={s.label.y.toFixed(2)}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize={s.label.fontSize}
-            fontWeight="700"
-            fill={s.darkLabel ? 'var(--pie-label-on-light)' : 'var(--pie-label-on-dark)'}
-            style={{ fontFamily: 'system-ui, -apple-system' }}
-          >
-            {Math.round(s.pct)}%
-          </text>
-        ))}
-      </svg>
-    </div>
-  )
-}
-
-function SectionHeader({ id, label, invested, gainPct, currentValue, open, onToggle }: {
+// The header is one overlay button (the whole row toggles) with the optional sort control above it, so the two
+// are siblings, not nested buttons.
+function SectionHeader({ id, label, invested, gainPct, currentValue, open, onToggle, sort }: {
   id: string; label: string; invested: React.ReactNode
   gainPct: number | null; currentValue: number | null
   open: boolean; onToggle: () => void
+  sort: React.ReactNode
 }) {
   const positive = gainPct !== null && gainPct >= 0
 
   return (
-    <button id={`sec-${id}`} onClick={onToggle}
-            className="grid w-full items-baseline gap-x-2 px-4 list-row"
-            style={{ background: 'var(--section-tint)', gridTemplateColumns: SECTION_HEADER_COLS, scrollMarginTop: 72 }}>
-      <span className="text-headline font-bold truncate text-left" style={{ color: 'var(--text-primary)' }}>{label}</span>
-      <span className="text-headline tabnum" style={{ color: 'var(--text-2)' }}>{invested}</span>
-      <span className="text-headline font-semibold tabnum"
-            style={{ color: currentValue !== null ? 'var(--text-2)' : 'var(--text-2)' }}>
+    <div id={`sec-${id}`} className="relative grid w-full items-baseline gap-x-2 px-4 list-row"
+         style={{ background: 'var(--section-tint)', gridTemplateColumns: SECTION_HEADER_COLS }}>
+      <button onClick={onToggle} aria-expanded={open} aria-label={label} className="absolute inset-0 w-full tap-row" />
+      <span className="flex items-center min-w-0 pointer-events-none">
+        <span className="text-headline font-bold truncate text-left" style={{ color: 'var(--text-primary)' }}>{label}</span>
+        {sort && <span className="pointer-events-auto relative z-10 ml-1 -my-3">{sort}</span>}
+      </span>
+      <span className="text-headline tabnum pointer-events-none" style={{ color: 'var(--text-2)' }}>{invested}</span>
+      <span className="text-headline font-semibold tabnum pointer-events-none" style={{ color: 'var(--text-2)' }}>
         <Num amount={currentValue} align />
       </span>
       {gainPct !== null ? (
-        <span className={`text-headline font-bold tabnum ${positive ? 'text-positive' : 'text-negative'}`}>
+        <span className={`text-headline font-bold tabnum pointer-events-none ${positive ? 'text-positive' : 'text-negative'}`}>
           <Num pct={gainPct} signed align />
         </span>
       ) : (
         <span />
       )}
       <ChevronRightIcon
-        className={`w-4 h-4 transition-transform duration-150 justify-self-end self-center ${open ? 'rotate-90' : ''}`}
+        className={`w-4 h-4 transition-transform duration-150 justify-self-end self-center pointer-events-none ${open ? 'rotate-90' : ''}`}
         style={{ color: 'var(--text-muted)' }} />
-    </button>
+    </div>
   )
 }
 

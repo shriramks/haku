@@ -239,9 +239,12 @@ Padding: px-4
 
 ### Portfolio section header (`SectionHeader` in `app/portfolio/PortfolioClient.tsx`)
 ```
-label (headline, bold)   invested (headline)   value (headline, semibold, text-2)   gain % (headline, bold, by sign)   chevron
+label (headline, bold) [sort]   invested (headline)   value (headline, semibold, text-2)   XIRR (headline, bold, by sign)   chevron
 Grid: minmax(0,1fr) 58px 78px 78px 1rem, gap-x-2. Padding: px-4, min height 52. The whole header taps.
 ```
+- A column-label line (`subheadline`, `--text-2`, right-aligned over the figures: Invested · Value · XIRR) sits once above the first header, on the same grid.
+- The header is one overlay button (`aria-expanded`) with the optional sort control above it as a sibling, never nested buttons.
+- **Sort** (`components/SortControl.tsx`): an icon (`SortIcon`, accent, 44px target) right after the label, drawn only when the section is open and has two or more rows. It opens an anchored menu (Value · P&L · XIRR · 1D % · Name); picking the selected option flips direction. State is per section and not persisted; rows with no value for the chosen key sink to the bottom.
 - All four columns are `headline` (15px) — matches the primary-row size used everywhere else (Allocation, Bands). Bold/semibold weight and colour (not size) distinguish it from the HoldingRows it heads.
 - The % column is 78px: sized for the old 17px headline overflowing at +48.2 % (now 15px, so this has more headroom than strictly needed, but still holds an XIRR above 100 %).
 
@@ -267,22 +270,15 @@ Padding: px-4 + `.list-row-dense` (`globals.css`: 12px top/bottom, min height 64
 - A direct USD holding (#131) adds one more line under the name: `native` — `$110.42 · 62 units` (`subheadline`, `--text-2`, tabnum); all other figures are INR via `Num`. Other rows leave it out.
 - The 1D slot shows the holding's own date instead of "1D" when its price is older than the rest's (same tag style, no colour), or `meta` (Gold: grams · maturity) when the holding has no daily figure.
 - The XIRR line reads **Return** when XIRR is unavailable, so the two never look alike.
-- MF rows carry no class marker: the Equity/Debt pills filter on `assetClass`, and the donut (not the rows) carries `--c-equity` / `--c-debt`.
+- Rows carry no class or region marker: the scope (`cls` / `region` on the row, not drawn) decides which rows a section lists, and the scope bar carries `--c-equity` / `--c-debt` / `--c-gold`.
 - PPF and EPF are transaction lists, not holdings; they do not use HoldingRow.
 
-### HoldingsToolbar (`components/HoldingsToolbar.tsx`)
-- Sits under a Portfolio section header (Stocks, MF): filter pills on the left, sort control on the right.
-- Pills: 36px, full-round, label and share only (no colour dot), accent tint when active, `bg-tertiary` when not — the same chips as the Transactions filter. Shown only when the filter has something to filter (MF with both Equity and Debt).
-- Sort: `body` accent text + direction arrow, 44px tap target, opens an anchored menu (Value · P&L · XIRR · 1D % · Name). Picking the selected option flips direction. State is per section and not persisted; rows with no value for the chosen key sink to the bottom.
-
-### MixSheet (`components/MixSheet.tsx`)
-- **Pie labels** (`lib/pie-label.ts`): a slice's whole-number % is drawn only where its whole text box lies inside its own wedge and the circle — tried at 9 down to 6 viewBox units and from the preferred radius outward, never spilling over a neighbour. A slice with no spot (a sliver) has no label.
-- Opened by tapping the Portfolio allocation pie; titled "Portfolio Mix". Under the header sits a full-width two-way control, **Asset class | Region** (the Type / Market segmented control, `aria-pressed`), 20px above the lens; the sheet always opens on Asset class. The body scrolls inside the sheet. The pie, a 6px India / US mini bar under it (same width, region tokens) and one line "India 91%  US 9%" (subheadline, `--text-2`, normal weight, whole percents that add to 100 — US rounded, India the rest) are one 44px+ button; the bar + line are the tap affordance, with no separate hint text. A `BottomSheet` with `SheetHeader` (Done on the right).
-- **Asset class lens** (`components/ClassLens.tsx`): a 12px stacked bar (`--c-equity` / `--c-debt` / `--c-gold`, 2px gap), then one group per class, 20px apart. Every row is one 3-column grid (`1fr 78px 44px`, 8px gap, min 44px) so figures line up: name · amount (`Num align`) · whole percent. A class header is dot + name (`headline` bold), amount (`headline`, `--text-2`), % (`headline` bold) — the pie's own percent. Its rows sit 16px in: name (`headline`), amount (`body`, `--text-2`), % of the whole portfolio (`headline` semibold; `<1%` when it rounds to 0), so a class's rows add up to its header. Rows are kinds of holding (Equity: Stock/ETF, Mutual Fund. Debt: Liquid Fund, Arbitrage Fund, Other Debt, PPF, EPF. Gold: SGB, Stock/ETF, Physical) and tap — no caret — closing the sheet and opening the section that holds them; fund rows also set the MF pill. A class with one row has no sub-rows: its header is the tap target. Empty rows and classes are hidden. Math: `lib/class-breakdown.ts`.
-- **Region lens** (`components/RegionLens.tsx`): the content below.
-- Body: a 12px full-round stacked bar (India `--c-region-in`, US `--c-region-us`, 2px gap, `--bg-tertiary` track), then a two-item legend — dot, share (headline, semibold, tabnum) + label (body), amount (subheadline, `--text-2`) under it; India left, US right. Amounts via `Num`, no ₹.
-- Below Equity by region, a "US funds & ETFs" section reuses the same row layout (name + "N% of portfolio" left, amount + XIRR right); each row is a `Link` (`href` from the data: MF page or US holding page), min 44px tall.
-- Region colours are their own tokens because the pie already uses `--c-equity` / `--c-debt` / `--c-gold`. `--c-region-in` is the same blue as `--bar-fill`.
+### ScopeControl (Portfolio: `components/ScopeControl.tsx`, #249)
+- Sits under the summary. A 6px full-round bar (`--bg-tertiary` track, 2px gap) shows the scope's composition; under it a 44px row: the **scope menu** at the left, the bar's **legend** at the right.
+- **Menu:** `body` accent text + `ChevronDownIcon`, label `All`, `Equity`, `Debt`, `Gold`, or `Equity · US` / `Equity · India` — the Sort menu's look. It opens an anchored popover (260px, same shadow and radius as the Sort menu), "Show", one 44px row per scope with its amount (`Num`, `subheadline`, `--text-2`); the selected row is accent and semibold; India and US are indented 34px under Equity. Not drawn when there is nothing to pick.
+- **Legend:** per part a 7px dot, the label (`subheadline`, `--text-2`) and the whole percent (semibold, `--text-primary`), tabnum, one line.
+- **Colours:** All uses `--c-equity` / `--c-debt` / `--c-gold`; Equity uses the region tokens `--c-region-in` / `--c-region-us` (same blue as `--bar-fill`); Debt and Gold use their class colour stepped down in opacity (1, 0.6, 0.35) part by part. At India or US the unchosen part is dimmed to 0.25 in the bar and the legend.
+- The summary above it is three columns of two figures (Current Value · Gain / Invested · XIRR p.a. / 1D Gain · 1D %); there is no pie and no separate region control.
 
 ### Alert (`components/ErrorAlert.tsx`, `lib/error-alert.ts`)
 How a failure is shown: never as inline red text. An iOS-style alert, mounted once in the root layout above every sheet; code calls `showAlert` (`alertWriteFailure` for a write). Applies to every screen; `lib/__tests__/no-inline-errors.test.ts` fails on inline error text.

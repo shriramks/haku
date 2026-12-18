@@ -71,12 +71,16 @@ const goldInput: Partial<PortfolioInput> = {
 
 const build = (...parts: Partial<PortfolioInput>[]) => buildPortfolio(Object.assign({}, EMPTY, ...parts))
 
+const sec = (d: ReturnType<typeof build>, scope: 'all' | 'equity' | 'india' | 'us' | 'debt' | 'gold', k: 'stocks' | 'mf' | 'gold' | 'ppf' | 'epf') =>
+  d.scopes[scope]?.sections[k]
+const sum = (d: ReturnType<typeof build>, scope: 'all' | 'equity' | 'india' | 'us' | 'debt' | 'gold') => d.scopes[scope]!.summary
+
 describe('buildPortfolio — stocks', () => {
   const d = build(stockInput)
 
   it('one row per open position, sorted by symbol, with the saved price applied', () => {
-    expect(d.stocks.rows.map(r => r.name)).toEqual(['AAA', 'BBB', 'CCC'])
-    const aaa = d.stocks.rows[0]
+    expect(d.rows.stocks.map(r => r.name)).toEqual(['AAA', 'BBB', 'CCC'])
+    const aaa = d.rows.stocks[0]
     expect(aaa.value).toBeCloseTo(1200)
     expect(aaa.pnl).toBeCloseTo(200)
     expect(aaa.day?.amount).toBeCloseTo(20)               // 10 × (120 − 118)
@@ -84,29 +88,34 @@ describe('buildPortfolio — stocks', () => {
     expect(aaa.dayPct).toBeCloseTo((120 / 118 - 1) * 100)
     expect(aaa.href).toBe('/portfolio/stock/AAA')
     expect(aaa.retLabel).toBe('XIRR')
+    expect(aaa).toMatchObject({ cls: 'equity', region: 'india' })
   })
 
   it('a position with no price shows empty figures but counts at cost in the header', () => {
-    const ccc = d.stocks.rows[2]
+    const ccc = d.rows.stocks[2]
     expect(ccc.value).toBeNull()
     expect(ccc.pnl).toBeNull()
     expect(ccc.day?.amount).toBeNull()
     expect(ccc.retLabel).toBe('Return')
     expect(ccc.retPct).toBeNull()
     // 1200 + 950 + 200 (CCC at cost)
-    expect(d.stocks.currentValue).toBeCloseTo(2350)
-    expect(d.stocks.invested).toBeCloseTo(1000 + 1000 + 200)
-    expect(d.stocks.gainPct).toBeCloseTo((2350 - 2200) / 2200 * 100)
+    expect(sec(d, 'all', 'stocks')!.currentValue).toBeCloseTo(2350)
+    expect(sec(d, 'all', 'stocks')!.invested).toBeCloseTo(1000 + 1000 + 200)
+  })
+
+  it('the header figure is an XIRR over the stocks’ own cash flows', () => {
+    expect(sec(d, 'all', 'stocks')!.gainPct).not.toBeNull()
+    expect(sec(d, 'all', 'stocks')!.gainPct).toBeGreaterThan(0)
   })
 
   it('the band snapshot is used only when there is no saved price', () => {
     const withBand = build(stockInput, { bandCmps: { CCC: 60, AAA: 999 } })
-    expect(withBand.stocks.rows[0].value).toBeCloseTo(1200)   // AAA: saved price wins over the snapshot
-    expect(withBand.stocks.rows[2].value).toBeCloseTo(240)    // CCC: 4 × 60
+    expect(withBand.rows.stocks[0].value).toBeCloseTo(1200)   // AAA: saved price wins over the snapshot
+    expect(withBand.rows.stocks[2].value).toBeCloseTo(240)    // CCC: 4 × 60
   })
 
   it('a holding priced a day behind the rest carries its own date', () => {
-    expect(d.stocks.rows.map(r => r.staleDate)).toEqual([undefined, '24 Sep', undefined])
+    expect(d.rows.stocks.map(r => r.staleDate)).toEqual([undefined, '24 Sep', undefined])
   })
 
   it('exited positions are not rows', () => {
@@ -116,10 +125,8 @@ describe('buildPortfolio — stocks', () => {
         { symbol: 'AAA', trade_date: '2025-06-10', trade_type: 'sell', quantity: 10, amount: 1500 },
       ],
     })
-    expect(sold.stocks.rows).toEqual([])
-    expect(sold.stocks.invested).toBeNull()
-    expect(sold.stocks.currentValue).toBeNull()
-    expect(sold.stocks.gainPct).toBeNull()
+    expect(sold.rows.stocks).toEqual([])
+    expect(sec(sold, 'all', 'stocks')).toBeUndefined()
   })
 })
 
@@ -128,131 +135,121 @@ describe('buildPortfolio — mutual funds', () => {
 
   it('rows are sorted by name and carry class, value and per-row NAV date', () => {
     // Names go through fundDisplayName, so the fixtures' trailing "Fund" is not shown.
-    expect(d.mf.rows.map(r => r.name)).toEqual(['Alpha Flexi Cap', 'Beta Liquid'])
-    expect(d.mf.rows.map(r => r.assetClass)).toEqual(['equity', 'debt'])
-    expect(d.mf.rows[0].value).toBeCloseTo(6000)
-    expect(d.mf.rows[0].day?.amount).toBeCloseTo(100)     // 100 units × (60 − 59)
-    expect(d.mf.rows[0].href).toBe('/portfolio/mf/f1')
-    expect(d.mf.rows.map(r => r.staleDate)).toEqual([undefined, '24 Sep'])
+    expect(d.rows.mf.map(r => r.name)).toEqual(['Alpha Flexi Cap', 'Beta Liquid'])
+    expect(d.rows.mf.map(r => r.cls)).toEqual(['equity', 'debt'])
+    expect(d.rows.mf.map(r => r.region)).toEqual(['india', null])
+    expect(d.rows.mf[0].value).toBeCloseTo(6000)
+    expect(d.rows.mf[0].day?.amount).toBeCloseTo(100)     // 100 units × (60 − 59)
+    expect(d.rows.mf[0].href).toBe('/portfolio/mf/f1')
+    expect(d.rows.mf.map(r => r.staleDate)).toEqual([undefined, '24 Sep'])
   })
 
-  it('header sums value and cost; eqPct is equity’s share of MF value', () => {
-    expect(d.mf.currentValue).toBeCloseTo(6000 + 10100)
-    expect(d.mf.invested).toBeCloseTo(5000 + 10000)
-    expect(d.mf.eqPct).toBe(Math.round(6000 / 16100 * 100))
+  it('the MF header follows the scope: all funds, equity funds, or debt funds', () => {
+    expect(sec(d, 'all', 'mf')!.currentValue).toBeCloseTo(6000 + 10100)
+    expect(sec(d, 'all', 'mf')!.invested).toBeCloseTo(5000 + 10000)
+    expect(sec(d, 'equity', 'mf')!.currentValue).toBeCloseTo(6000)
+    expect(sec(d, 'debt', 'mf')!.currentValue).toBeCloseTo(10100)
+    expect(sec(d, 'debt', 'mf')!.invested).toBeCloseTo(10000)
   })
 
   it('a fund with no saved NAV has no value but counts at cost', () => {
     const noNav = build(mfInput, { mfNavs: { '100': { nav: 60, prevNav: 59, navDate: '2026-09-25' } } })
-    expect(noNav.mf.rows[1].value).toBeNull()
-    expect(noNav.mf.currentValue).toBeCloseTo(6000 + 10000)
+    expect(noNav.rows.mf[1].value).toBeNull()
+    expect(sec(noNav, 'all', 'mf')!.currentValue).toBeCloseTo(6000 + 10000)
   })
 
   it('a fund with no transactions is not a row', () => {
     const extra = build(mfInput, {
       mfFunds: [...(mfInput.mfFunds as MFund[]), fund('f3', '300', 'Gamma Fund', 'Equity')],
     })
-    expect(extra.mf.rows).toHaveLength(2)
+    expect(extra.rows.mf).toHaveLength(2)
+  })
+
+  it('a fund sold out has no row, but its cash flows stay in the XIRR', () => {
+    const sold: MFTransaction = { ...mfBuy('f3', '2025-06-05', 10, 70), trade_type: 'sell' }
+    const withExit = build(mfInput, {
+      mfFunds: [...(mfInput.mfFunds as MFund[]), fund('f3', '300', 'Gamma Fund', 'Equity Scheme - Flexi Cap')],
+      mfTransactions: [...(mfInput.mfTransactions as MFTransaction[]), mfBuy('f3', '2025-01-05', 10, 50), sold],
+    })
+    expect(withExit.rows.mf).toHaveLength(2)
+    expect(sec(withExit, 'all', 'mf')!.currentValue).toBeCloseTo(6000 + 10100)
+    expect(sec(withExit, 'all', 'mf')!.gainPct).not.toBe(sec(d, 'all', 'mf')!.gainPct)
   })
 })
 
 describe('buildPortfolio — gold', () => {
   it('a batch row with meta in place of the 1D figure, and the amount invested in the header', () => {
     const d = build(goldInput)
-    expect(d.gold.rows).toHaveLength(1)
-    const r = d.gold.rows[0]
+    expect(d.rows.gold).toHaveLength(1)
+    const r = d.rows.gold[0]
     expect(r.name).toBe('SGB Jan 2024')
     expect(r.meta).toBe('10g · Jan 2032')
     expect(r.day).toBeUndefined()
     expect(r.value).toBeCloseTo(70000)
     expect(r.pnl).toBeCloseTo(10000)
-    expect(d.gold.invested).toBeCloseTo(60000)
-    expect(d.gold.currentValue).toBeCloseTo(70000)
+    expect(r).toMatchObject({ cls: 'gold', region: null })
+    expect(sec(d, 'gold', 'gold')!.invested).toBeCloseTo(60000)
+    expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(70000)
   })
 
   it('before the first Prices tap (no gold price) the row has no value and the batch counts at cost', () => {
     const d = build(goldInput, { goldPrice: null, prevGoldPrice: null })
-    expect(d.gold.rows[0].value).toBeNull()
-    expect(d.gold.currentValue).toBeCloseTo(60000)
-    expect(d.gold.gainPct).toBeNull()
+    expect(d.rows.gold[0].value).toBeNull()
+    expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(60000)
+    expect(sec(d, 'gold', 'gold')!.gainPct).toBeNull()
+  })
+
+  it('physical gold is Gold too, and a bar part of its own', () => {
+    const physical: SGBTransaction = { ...sgbBuy('2024-02-10', 2, 6000), id: 'phys', gold_type: 'physical', name: 'Coin', maturity_date: null }
+    const d = build(goldInput, { sgbTransactions: [...goldInput.sgbTransactions!, physical] })
+    expect(d.scopes.gold!.bar.map(p => p.key)).toEqual(['sgb', 'physical'])
+    expect(sum(d, 'gold').totalCurrent).toBeCloseTo(70000 + 14000)
   })
 })
 
 describe('buildPortfolio — listed gold ETF (GOLDCASE)', () => {
-  // GOLDCASE 100 units @ 10 → 1000 cost, 1200 now (CMP 12, prev 11.5). It arrives with the stocks but counts as Gold.
+  // GOLDCASE 100 units @ 10 → 1000 cost, 1200 now (CMP 12, prev 11.5). A Stocks row, but Gold in every scope.
   const etf: Partial<PortfolioInput> = {
     stockTxns: [buyStock('GOLDCASE', '2026-01-10', 100, 10)],
     stockPrices: { GOLDCASE: { cmp: 12, prevClose: 11.5, fetchedAt: '2026-09-25T10:00:00Z' } },
   }
 
-  it('is a Gold row valued units x CMP, never a stock row and never per gram', () => {
+  it('is a Stocks row tagged Gold, valued units x CMP, never per gram', () => {
     const d = build(etf, goldInput)
-    expect(d.stocks.rows).toHaveLength(0)
-    expect(d.stocks.currentValue).toBeNull()
-    expect(d.gold.rows.map(r => r.name)).toEqual(['SGB Jan 2024', 'GOLDCASE'])
-    const row = d.gold.rows.find(r => r.key === 'GOLDCASE')!
+    expect(d.rows.stocks.map(r => r.name)).toEqual(['GOLDCASE'])
+    const row = d.rows.stocks[0]
+    expect(row).toMatchObject({ cls: 'gold', region: null, href: '/portfolio/stock/GOLDCASE' })
     expect(row.value).toBeCloseTo(1200)
-    expect(row.href).toBe('/portfolio/stock/GOLDCASE')
-    expect(d.gold.currentValue).toBeCloseTo(70000 + 1200)
+    expect(d.rows.gold.map(r => r.name)).toEqual(['SGB Jan 2024'])
   })
 
-  it('counts once in the totals, the Gold class and the Equity pie', () => {
+  it('counts once: in the Stocks header and All, and in Gold but never in Equity', () => {
     const mixed: Partial<PortfolioInput> = {
       stockTxns: [...stockInput.stockTxns!, ...etf.stockTxns!],
       stockPrices: { ...stockPrices, ...etf.stockPrices },
     }
     const d = build(mixed, goldInput)
-    // stocks: AAA 1200 + BBB 950 + CCC at cost 200; gold: SGB 70000 + GOLDCASE 1200
-    expect(d.summary.totalCurrent).toBeCloseTo(2350 + 70000 + 1200)
-    expect(d.summary.totalInvested).toBeCloseTo(2200 + 60000 + 1000)
-    expect(d.gold.invested).toBeCloseTo(61000)
-    expect(d.classes.find(c => c.key === 'gold')!.value).toBeCloseTo(71200)
-    expect(d.classes.find(c => c.key === 'equity')!.value).toBeCloseTo(2350)
-    expect(d.stocks.currentValue).toBeCloseTo(2350)
+    // stocks: AAA 1200 + BBB 950 + CCC at cost 200 + GOLDCASE 1200; gold: SGB 70000
+    expect(sum(d, 'all').totalCurrent).toBeCloseTo(2350 + 1200 + 70000)
+    expect(sum(d, 'all').totalInvested).toBeCloseTo(2200 + 1000 + 60000)
+    expect(sec(d, 'all', 'stocks')!.currentValue).toBeCloseTo(2350 + 1200)
+    expect(sec(d, 'equity', 'stocks')!.currentValue).toBeCloseTo(2350)
+    expect(sec(d, 'gold', 'stocks')!.currentValue).toBeCloseTo(1200)
+    expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(70000)
+    expect(sum(d, 'gold').totalCurrent).toBeCloseTo(71200)
+    expect(d.scopes.gold!.bar.map(p => p.key)).toEqual(['sgb', 'goldcase'])
   })
 
-  it('works with no SGB and no per-gram price; the Gold section XIRR needs only the ETF flows', () => {
+  it('works with no SGB and no per-gram price; Gold XIRR needs only the ETF flows', () => {
     const d = build(etf)
-    expect(d.gold.currentValue).toBeCloseTo(1200)
-    expect(d.gold.invested).toBeCloseTo(1000)
-    expect(d.gold.gainPct).not.toBeNull()
-    expect(d.classes.map(c => c.key)).toEqual(['gold'])
+    expect(sum(d, 'gold').totalCurrent).toBeCloseTo(1200)
+    expect(sum(d, 'gold').totalInvested).toBeCloseTo(1000)
+    expect(sum(d, 'gold').xirr).not.toBeNull()
+    expect(Object.keys(d.scopes).sort()).toEqual(['all', 'gold'])
   })
 
   it('its 1D move joins the portfolio 1D gain', () => {
-    expect(build(etf).summary.totalGain1d).toBeCloseTo(100 * 0.5)
-  })
-})
-
-describe('buildPortfolio — class breakdown', () => {
-  const d = build(stockInput, mfInput, goldInput, { ppfTransactions: [ppf('2024-04-05', 'deposit', 50000)] })
-
-  it('class percents are the pie’s, and each class’s rows add up to it', () => {
-    expect(d.classes.map(c => c.pct)).toEqual([d.summary.eqPct, d.summary.debtPct, d.summary.goldPct])
-    for (const c of d.classes) expect(c.rows.reduce((s, r) => s + r.pct, 0)).toBe(c.pct)
-  })
-
-  it('values match the section headers they open', () => {
-    const row = (k: string) => d.classes.flatMap(c => c.rows).find(r => r.key === k)!
-    expect(row('stocks').value).toBeCloseTo(d.stocks.currentValue!)
-    expect(row('sgb').value).toBeCloseTo(d.gold.currentValue!)
-    expect(row('ppf').value).toBeCloseTo(d.ppf.currentValue!)
-    expect(row('equity-mf').value + row('liquid-mf').value).toBeCloseTo(d.mf.currentValue!)
-  })
-
-  it('splits gold into SGB, the listed ETF and physical, adding up to the Gold header', () => {
-    const physical: SGBTransaction = { ...sgbBuy('2024-02-10', 2, 6000), id: 'phys', gold_type: 'physical', name: 'Coin', maturity_date: null }
-    const split = build(goldInput, {
-      sgbTransactions: [...goldInput.sgbTransactions!, physical],
-      stockTxns: [buyStock('GOLDCASE', '2025-01-10', 100, 10)],
-    })
-    const gold = split.classes.find(c => c.key === 'gold')!
-    expect(gold.rows.map(r => [r.key, r.value])).toEqual([['sgb', 70000], ['gold-etf', 1000], ['physical-gold', 14000]])
-    expect(gold.value).toBeCloseTo(split.gold.currentValue!)
-  })
-
-  it('is empty for an empty portfolio', () => {
-    expect(build().classes).toEqual([])
+    expect(sum(build(etf), 'all').totalGain1d).toBeCloseTo(100 * 0.5)
   })
 })
 
@@ -260,103 +257,114 @@ describe('buildPortfolio — PPF and EPF', () => {
   const ppfTxns = [ppf('2024-04-05', 'deposit', 50000), ppf('2025-04-05', 'deposit', 50000), ppf('2025-03-31', 'interest', 7000)]
   const epfTxns = [epf('2025-04-01', 'deposit', 10000), epf('2025-05-01', 'deposit', 10000), epf('2025-03-31', 'interest', 500)]
 
-  it('PPF: invested is deposits only, balance includes interest, gain is a plain %', () => {
+  it('PPF: invested is deposits only, balance includes interest, the figure is an XIRR', () => {
     const d = build({ ppfTransactions: ppfTxns })
-    expect(d.ppf.invested).toBeCloseTo(100000)
-    expect(d.ppf.currentValue).toBeCloseTo(107000)
-    expect(d.ppf.gainPct).toBeCloseTo(7)
+    expect(sec(d, 'all', 'ppf')!.invested).toBeCloseTo(100000)
+    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(107000)
+    expect(Number.isFinite(sec(d, 'all', 'ppf')!.gainPct as number)).toBe(true)
   })
 
   it('PPF: a balance override replaces the computed balance', () => {
     const override: PPFBalanceOverride = { id: 'o', balance: 120000, as_of_date: '2026-09-01' }
     const d = build({ ppfTransactions: ppfTxns, ppfOverride: override })
-    expect(d.ppf.currentValue).toBeCloseTo(120000)
-    expect(d.ppf.gainPct).toBeCloseTo(20)
+    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(120000)
   })
 
-  it('EPF: invested is deposits only, balance is every credit, gain is the XIRR', () => {
+  it('EPF: invested is deposits only, balance is every credit, the figure is the XIRR', () => {
     const d = build({ epfTransactions: epfTxns })
-    expect(d.epf.invested).toBeCloseTo(20000)
-    expect(d.epf.currentValue).toBeCloseTo(20500)
-    expect(d.epf.gainPct).not.toBeNull()
-    expect(Number.isFinite(d.epf.gainPct as number)).toBe(true)
+    expect(sec(d, 'all', 'epf')!.invested).toBeCloseTo(20000)
+    expect(sec(d, 'all', 'epf')!.currentValue).toBeCloseTo(20500)
+    expect(Number.isFinite(sec(d, 'all', 'epf')!.gainPct as number)).toBe(true)
   })
 
-  it('empty PPF / EPF draw nothing', () => {
-    const d = build()
-    expect(d.ppf).toEqual({ invested: null, gainPct: null, currentValue: null })
-    expect(d.epf).toEqual({ invested: null, gainPct: null, currentValue: null })
+  it('both are Debt; with none held, neither section nor the Debt scope exists', () => {
+    const d = build({ ppfTransactions: ppfTxns, epfTransactions: epfTxns })
+    expect(Object.keys(d.scopes.debt!.sections).sort()).toEqual(['epf', 'ppf'])
+    expect(d.scopes.debt!.bar.map(p => p.key)).toEqual(['ppf', 'epf'])
+    const none = build()
+    expect(sec(none, 'all', 'ppf')).toBeUndefined()
+    expect(none.scopes.debt).toBeUndefined()
   })
 })
 
-describe('buildPortfolio — summary', () => {
+describe('buildPortfolio — scopes', () => {
   const all: Partial<PortfolioInput>[] = [
     stockInput, mfInput, goldInput,
     { ppfTransactions: [ppf('2024-04-05', 'deposit', 50000)], epfTransactions: [epf('2025-04-01', 'deposit', 10000)] },
   ]
   const d = build(...all)
 
-  it('totals are the sum of the sections (no-price holdings at cost) and gain is current − invested', () => {
+  it('All totals are the sum of the sections (no-price holdings at cost); gain is current − invested', () => {
     const current = 2350 + 16100 + 70000 + 50000 + 10000
     const invested = 2200 + 15000 + 60000 + 50000 + 10000
-    expect(d.summary.totalCurrent).toBeCloseTo(current)
-    expect(d.summary.totalInvested).toBeCloseTo(invested)
-    expect(d.summary.totalGain).toBeCloseTo(current - invested)
+    expect(sum(d, 'all').totalCurrent).toBeCloseTo(current)
+    expect(sum(d, 'all').totalInvested).toBeCloseTo(invested)
+    expect(sum(d, 'all').totalGain).toBeCloseTo(current - invested)
+  })
+
+  it('Equity + Debt + Gold = All', () => {
+    for (const f of ['totalCurrent', 'totalInvested', 'totalGain1d'] as const) {
+      expect(sum(d, 'equity')[f] + sum(d, 'debt')[f] + sum(d, 'gold')[f]).toBeCloseTo(sum(d, 'all')[f])
+    }
+    // equity = stocks + equity MF; debt = debt MF + PPF + EPF; gold = SGB
+    expect(sum(d, 'equity').totalCurrent).toBeCloseTo(2350 + 6000)
+    expect(sum(d, 'debt').totalCurrent).toBeCloseTo(10100 + 50000 + 10000)
+    expect(sum(d, 'gold').totalCurrent).toBeCloseTo(70000)
   })
 
   it('1D gain rolls in stocks + MF + gold; 1D % is against yesterday’s total', () => {
     // stocks: AAA +20, BBB 5 × (190 − 195) = −25, CCC none; MF: +100 and 10 × 1 = +10; gold: 10 × 100 = +1000
     const gain1d = 20 - 25 + 110 + 1000
-    expect(d.summary.totalGain1d).toBeCloseTo(gain1d)
-    expect(d.summary.dayPct).toBeCloseTo(gain1d / (d.summary.totalCurrent - gain1d) * 100)
-  })
-
-  it('allocation percentages always add up to 100', () => {
-    const { eqPct, debtPct, goldPct } = d.summary
-    expect(eqPct + debtPct + goldPct).toBe(100)
-    // equity = stocks + equity MF; debt = debt MF + PPF + EPF; gold = the rest
-    const total = d.summary.totalCurrent
-    expect(eqPct).toBe(Math.round((2350 + 6000) / total * 100))
-    expect(debtPct).toBe(Math.round((10100 + 50000 + 10000) / total * 100))
+    expect(sum(d, 'all').totalGain1d).toBeCloseTo(gain1d)
+    expect(sum(d, 'all').dayPct).toBeCloseTo(gain1d / (sum(d, 'all').totalCurrent - gain1d) * 100)
   })
 
   it('overall XIRR is computed when everything is priced', () => {
-    expect(d.summary.xirr).not.toBeNull()
-    expect(Number.isFinite(d.summary.xirr as number)).toBe(true)
+    expect(Number.isFinite(sum(d, 'all').xirr as number)).toBe(true)
   })
 
-  it('overall XIRR waits for the gold price when gold is held', () => {
+  it('XIRR waits for the gold price when gold is held — in All and Gold, not in Equity', () => {
     const noGold = build(...all, { goldPrice: null, prevGoldPrice: null })
-    expect(noGold.summary.xirr).toBeNull()
+    expect(sum(noGold, 'all').xirr).toBeNull()
+    expect(sum(noGold, 'gold').xirr).toBeNull()
+    expect(sum(noGold, 'equity').xirr).not.toBeNull()
   })
 
   it('overall XIRR ignores a missing gold price when no gold is held', () => {
-    const noGoldHeld = build(stockInput, mfInput)
-    expect(noGoldHeld.summary.xirr).not.toBeNull()
+    expect(sum(build(stockInput, mfInput), 'all').xirr).not.toBeNull()
   })
 
-  it('an empty portfolio is all zero / null', () => {
+  it('an empty portfolio has only the All scope, all zero / null', () => {
     const e = build()
-    expect(e.summary).toMatchObject({
+    expect(Object.keys(e.scopes)).toEqual(['all'])
+    expect(e.scopes.all!.summary).toMatchObject({
       totalCurrent: 0, totalInvested: 0, totalGain: 0, totalGain1d: 0, dayPct: null, xirr: null,
     })
-    expect(e.stocks.rows).toEqual([])
-    expect(e.mf.rows).toEqual([])
-    expect(e.gold.rows).toEqual([])
+    expect(e.scopes.all!.sections).toEqual({})
+    expect(e.rows).toEqual({ stocks: [], mf: [], gold: [] })
   })
 
-  it('region split: India + US equals the pie total; a US-named fund moves its value to US', () => {
+  it('a US-named equity fund makes the US scope; India + US = Equity', () => {
     const usFund = build(stockInput, {
       mfFunds: [fund('f9', '900', 'Edelweiss US Technology Equity FoF', 'Equity Scheme - Other')],
       mfTransactions: [mfBuy('f9', '2025-01-05', 100, 50)],
       mfNavs: { '900': { nav: 60, prevNav: 59, navDate: '2026-09-25' } },
     })
-    expect(usFund.region.usValue).toBeCloseTo(6000)
-    expect(usFund.region.indiaValue + usFund.region.usValue).toBeCloseTo(usFund.summary.totalCurrent)
-    expect(usFund.region.indiaPct + usFund.region.usPct).toBeCloseTo(100)
-    expect(usFund.region.equity.find(g => g.key === 'us')!.value).toBeCloseTo(6000)   // the US fund
-    expect(d.region.usValue).toBe(0)                               // no US-named fund in the default mix
-    expect(d.region.indiaValue).toBeCloseTo(d.summary.totalCurrent)
+    expect(sum(usFund, 'us').totalCurrent).toBeCloseTo(6000)
+    expect(sum(usFund, 'india').totalCurrent + sum(usFund, 'us').totalCurrent).toBeCloseTo(sum(usFund, 'equity').totalCurrent)
+    expect(usFund.rows.mf[0]).toMatchObject({ cls: 'equity', region: 'us' })
+    expect(d.scopes.us).toBeUndefined()                            // nothing US in the default mix
+    expect(d.scopes.india).toBeUndefined()
+  })
+
+  it('a US-named debt fund is Debt with no region, so it never enters the US scope', () => {
+    const usDebt = build({
+      mfFunds: [fund('f8', '800', 'Some US Treasury Debt FoF', 'Debt Scheme - Gilt Fund')],
+      mfTransactions: [mfBuy('f8', '2025-01-05', 10, 100)],
+      mfNavs: { '800': { nav: 100, prevNav: 100, navDate: '2026-09-25' } },
+    })
+    expect(usDebt.rows.mf[0]).toMatchObject({ cls: 'debt', region: null })
+    expect(usDebt.scopes.us).toBeUndefined()
   })
 
   it('output is plain data — it survives a JSON round-trip unchanged (it crosses the RSC boundary)', () => {
@@ -386,60 +394,60 @@ const both = {
 describe('buildPortfolio — non-INR instruments on the stock path (#153)', () => {
   it('is a row in Stocks with INR figures, the native line and its own href', () => {
     const d = build(usInput)
-    expect(d.stocks.rows).toHaveLength(1)
-    expect(d.stocks.rows[0]).toMatchObject({
+    expect(d.rows.stocks).toHaveLength(1)
+    expect(d.rows.stocks[0]).toMatchObject({
       key: 'VUAA', name: 'VUAA', href: '/portfolio/stock/VUAA',
       value: 102_000, pnl: 22_000, native: '$120.00 · 10 units', retLabel: 'XIRR',
+      cls: 'equity', region: 'us',
     })
-    expect(d.stocks.rows[0].day?.amount).toBeCloseTo(10 * (120 * 85 - 118 * 84))
+    expect(d.rows.stocks[0].day?.amount).toBeCloseTo(10 * (120 * 85 - 118 * 84))
   })
 
   it('the Stocks header and every total include it alongside Indian stocks', () => {
     const d = build(both)
-    expect(d.stocks.rows.map(r => r.name)).toEqual(['AAA', 'BBB', 'CCC', 'VUAA'])  // by symbol, VUAA last
-    expect(d.stocks.invested).toBeCloseTo(2200 + 80_000)
-    expect(d.stocks.currentValue).toBeCloseTo(2350 + 102_000)
-    expect(d.summary.totalInvested).toBeCloseTo(2200 + 80_000)
-    expect(d.summary.totalCurrent).toBeCloseTo(2350 + 102_000)
-    expect(d.summary.totalGain1d).toBeCloseTo(20 - 25 + 2880)   // AAA + BBB + VUAA
-    expect(d.summary.eqPct).toBe(100)
+    expect(d.rows.stocks.map(r => r.name)).toEqual(['AAA', 'BBB', 'CCC', 'VUAA'])  // by symbol, VUAA last
+    expect(sec(d, 'all', 'stocks')!.invested).toBeCloseTo(2200 + 80_000)
+    expect(sec(d, 'all', 'stocks')!.currentValue).toBeCloseTo(2350 + 102_000)
+    expect(sum(d, 'all').totalInvested).toBeCloseTo(2200 + 80_000)
+    expect(sum(d, 'all').totalCurrent).toBeCloseTo(2350 + 102_000)
+    expect(sum(d, 'all').totalGain1d).toBeCloseTo(20 - 25 + 2880)   // AAA + BBB + VUAA
   })
 
-  it('counts as US in the region split without breaking India + US = total', () => {
+  it('is the US scope, and India + US = Equity', () => {
     const d = build(both)
-    expect(d.region.usValue).toBeCloseTo(102_000)
-    expect(d.region.indiaValue + d.region.usValue).toBeCloseTo(d.summary.totalCurrent)
-    expect(d.region.equity.find(g => g.key === 'us')?.value).toBeCloseTo(102_000)
-    expect(d.region.usHoldings.map(h => h.href)).toEqual(['/portfolio/stock/VUAA'])
+    expect(sum(d, 'us').totalCurrent).toBeCloseTo(102_000)
+    expect(sum(d, 'india').totalCurrent).toBeCloseTo(2350)
+    expect(sum(d, 'india').totalCurrent + sum(d, 'us').totalCurrent).toBeCloseTo(sum(d, 'equity').totalCurrent)
+    expect(d.scopes.us!.bar.map(p => p.key)).toEqual(['india', 'us'])
   })
 
   it('overall XIRR runs on the INR cash flows (currency gain counts)', () => {
     const weaker = build(usInput, { usdInr: { rate: 95, prevRate: 95 } })
     const flat = build(usInput, { usdInr: { rate: 80, prevRate: 80 }, stockPrices: { VUAA: { cmp: 100, prevClose: 100, fetchedAt: '2026-09-25T10:00:00Z' } } })
-    expect(flat.summary.xirr!).toBeCloseTo(0, 2)
-    expect(weaker.summary.xirr!).toBeGreaterThan(0.2)
+    expect(sum(flat, 'all').xirr!).toBeCloseTo(0, 2)
+    expect(sum(weaker, 'all').xirr!).toBeGreaterThan(0.2)
   })
 
   it('without a USD->INR rate the row has no value but counts at cost', () => {
     const d = build(usInput, { usdInr: null })
-    expect(d.stocks.rows[0]).toMatchObject({ value: null, pnl: null, retLabel: 'Return', native: '$120.00 · 10 units' })
-    expect(d.stocks.currentValue).toBeCloseTo(80_000)
+    expect(d.rows.stocks[0]).toMatchObject({ value: null, pnl: null, retLabel: 'Return', native: '$120.00 · 10 units' })
+    expect(sec(d, 'all', 'stocks')!.currentValue).toBeCloseTo(80_000)
   })
 
   it('without a price the native line shows units only', () => {
     const d = build(usInput, { stockPrices: {} })
-    expect(d.stocks.rows[0].native).toBe('10 units')
+    expect(d.rows.stocks[0].native).toBe('10 units')
   })
 
   it('a price a day behind the rest carries its own date, like stocks', () => {
     const d = build(both, { stockPrices: { ...stockPrices, VUAA: { cmp: 120, prevClose: 118, fetchedAt: '2026-09-23T10:00:00Z' } } })
-    expect(d.stocks.rows.find(r => r.key === 'VUAA')?.staleDate).toBe('23 Sep')
+    expect(d.rows.stocks.find(r => r.key === 'VUAA')?.staleDate).toBe('23 Sep')
   })
 
   it('a fully sold holding is not a row and adds nothing', () => {
     const d = build(usInput, { stockTxns: [usBuy('2025-01-10', 10, 100, 80), { ...usBuy('2025-06-10', 10, 110, 82), trade_type: 'sell' }] })
-    expect(d.stocks.rows).toEqual([])
-    expect(d.stocks.currentValue).toBeNull()
-    expect(d.region.usValue).toBe(0)
+    expect(d.rows.stocks).toEqual([])
+    expect(sec(d, 'all', 'stocks')).toBeUndefined()
+    expect(d.scopes.us).toBeUndefined()
   })
 })

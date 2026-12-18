@@ -93,6 +93,15 @@ export function ArrowDownIcon({ className, ...props }: React.SVGProps<SVGSVGElem
   )
 }
 
+/** Up and down arrows: the sort control in a Portfolio section header. */
+export function SortIcon({ className, ...props }: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" />
+    </svg>
+  )
+}
+
 export function CheckCircleIcon({ className, ...props }: React.SVGProps<SVGSVGElement>) {
   return (
     <svg className={className} viewBox="0 0 22 22" fill="none" {...props}>
