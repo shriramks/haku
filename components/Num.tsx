@@ -1,11 +1,10 @@
 import { splitINR, splitPct } from '@/lib/formatter'
 
 type NumProps =
-  | { amount: number | null; pct?: never; signed?: boolean; align?: boolean; signCol?: boolean }
-  | { pct: number | null; amount?: never; signed?: boolean; align?: boolean; signCol?: boolean }
+  | { amount: number | null; pct?: never; signed?: boolean; align?: boolean }
+  | { pct: number | null; amount?: never; signed?: boolean; align?: boolean }
 
-// `signCol` (with `align`) puts the sign in its own left-hand column, so the signs of a list stack.
-export function Num({ amount, pct, signed, align, signCol }: NumProps) {
+export function Num({ amount, pct, signed, align }: NumProps) {
   const isAmount = amount !== undefined
   const value = isAmount ? amount : pct
 
@@ -19,16 +18,6 @@ export function Num({ amount, pct, signed, align, signCol }: NumProps) {
   const pos = signed && value > 0
   const neg = signed && value < 0
   const sign = pos ? '+' : neg ? '−' : ''
-
-  if (align && signCol) {
-    return (
-      <span className="num-col num-col-s">
-        <span className="num-sgn-col">{sign}</span>
-        <span className="num-digits">{digits}</span>
-        <span className="num-uslot">{unit}</span>
-      </span>
-    )
-  }
 
   if (align) {
     return (

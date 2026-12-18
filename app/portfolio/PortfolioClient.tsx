@@ -311,7 +311,7 @@ function EstimateRow({ estimate }: { estimate: InterestEstimate | null }) {
         <span className="text-subheadline" style={{ fontStyle: 'normal' }}> · {monthYYAfter(estimate.since)} to now</span>
       </p>
       <div className="flex items-center gap-2 flex-shrink-0">
-        <p className="font-bold tabnum text-headline" style={{ color: 'var(--text-2)', width: AMOUNT_COL }}><Num amount={estimate.amount} signed align signCol /></p>
+        <p className="font-bold tabnum text-headline" style={{ color: 'var(--text-2)', width: AMOUNT_COL, textAlign: 'left' }}><Num amount={estimate.amount} signed /></p>
         <div className="w-[44px] h-[44px] flex-shrink-0" />
       </div>
     </div>

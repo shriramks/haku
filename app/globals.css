@@ -209,8 +209,6 @@ body {
    units stack and last digits line up cleanly down a column. */
 .num-col    { display: grid; grid-template-columns: 1fr auto; align-items: baseline; width: 100%; }
 .num-digits { text-align: right; white-space: nowrap; }
-.num-col-s  { grid-template-columns: auto 1fr auto; }
-.num-sgn-col { font-size: 0.80em; text-align: left; min-width: 0.6em; }
 .num-uslot  { font-size: 0.72em; margin-left: 0.18em; min-width: 1.7ch; text-align: left; }
 
 /* Sheet slide-up animation */

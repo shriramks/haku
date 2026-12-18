@@ -220,8 +220,8 @@ function EditActions({ confirming, saveDisabled, saving, onStartDelete, onKeep, 
 
 // ── TxnRow ────────────────────────────────────────────────────────────────────
 
-/** Width of the amount column when `alignAmount` is on: holds "+6.19 L" at headline size. */
-export const AMOUNT_COL = 96
+/** Width of the amount column when `alignAmount` is on: holds "+64.27 K" at headline size. */
+export const AMOUNT_COL = 80
 
 export function TxnRow({ txn, showAssetTag, compactLabel, alignAmount, onDelete, onSavedStock, onSavedMF, onSavedSGB, onSavedPPF, onSavedEPF }: {
   txn: DisplayTxn
@@ -232,7 +232,7 @@ export function TxnRow({ txn, showAssetTag, compactLabel, alignAmount, onDelete,
   // month is the main thing worth reading at rest). `faint` trails the text in a
   // fainter, smaller style — the date the amount was added.
   compactLabel?: { text: string; faint?: string; italic?: boolean }
-  // Draws the amount in the unit-slot column (`Num align`) so a list of K / L / plain figures lines up: Portfolio's PPF/EPF lists.
+  // Draws the amount left-aligned in a fixed column, so the signs of a list stack and each figure starts at the same edge: Portfolio's PPF/EPF lists.
   alignAmount?: boolean
   // Only for a list that holds rows fetched on the client (Transactions). A list drawn from the server render
   // needs none: the write's server action re-renders it.
@@ -601,8 +601,8 @@ export function TxnRow({ txn, showAssetTag, compactLabel, alignAmount, onDelete,
       </div>
 
       <div className="flex items-center gap-2 flex-shrink-0">
-        <p className={`font-bold tabnum text-headline ${amtColour}`} style={{ ...amtStyle, ...(alignAmount && { width: AMOUNT_COL }) }}>
-          <Num amount={txn.signedAmount} signed align={alignAmount} signCol={alignAmount} />
+        <p className={`font-bold tabnum text-headline ${amtColour}`} style={{ ...amtStyle, ...(alignAmount && { width: AMOUNT_COL, textAlign: 'left' }) }}>
+          <Num amount={txn.signedAmount} signed />
         </p>
         {canEdit ? (
           <button onClick={openEdit}
