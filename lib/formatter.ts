@@ -113,9 +113,10 @@ export function formatDate(isoDate: string): string {
     : base + " '" + String(d.getFullYear()).slice(2)
 }
 
-/** "2026-03-31" → "Mar-26" */
-export function monthYY(isoDate: string): string {
-  return `${MONTH_ABBR[parseInt(isoDate.slice(5, 7), 10) - 1]}-${isoDate.slice(2, 4)}`
+/** The month of the day after `isoDate`, as "Apr-26": "2026-03-31" → "Apr-26". */
+export function monthYYAfter(isoDate: string): string {
+  const next = new Date(Date.parse(isoDate + 'T00:00:00Z') + 86_400_000).toISOString()
+  return `${MONTH_ABBR[parseInt(next.slice(5, 7), 10) - 1]}-${next.slice(2, 4)}`
 }
 
 /** Strip trailing zeros after a fixed-precision format: 1.50 → "1.5", 1.00 → "1" */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fyLabel, formatINRFine, formatPriceFine, previousMonth, formatUsd, priceFormatter } from '../formatter'
+import { fyLabel, formatINRFine, formatPriceFine, previousMonth, formatUsd, priceFormatter, monthYYAfter } from '../formatter'
 
 const THIN = ' '
 
@@ -132,5 +132,13 @@ describe('priceFormatter', () => {
     expect(f.symbol).toBe('$')
     expect(f.price(145.88)).toBe('$145.88')
     expect(f.num(1234.5)).toBe('1,234.50')
+  })
+})
+
+describe('monthYYAfter', () => {
+  it('names the month of the day after the date', () => {
+    expect(monthYYAfter('2026-03-31')).toBe('Apr-26')
+    expect(monthYYAfter('2025-12-31')).toBe('Jan-26')
+    expect(monthYYAfter('2026-09-11')).toBe('Sep-26')
   })
 })
