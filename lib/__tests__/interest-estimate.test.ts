@@ -49,4 +49,20 @@ describe('estimateInterest', () => {
     expect(estimateInterest(flows, EPF_RATES, '2025-09-30')!.since).toBe('2025-03-31')
     expect(estimateInterest(flows, EPF_RATES, '2025-09-30')!.amount).toBeCloseTo(103000 * 0.0825 * 183 / 365, 6)
   })
+
+  it('a mid-year interest row (transfer claim) joins the balance from its date and starts nothing', () => {
+    const e = estimateInterest([...base, int('2025-09-11', 1000)], PPF_RATES, '2025-12-30')!
+    expect(e.since).toBe('2025-03-31')
+    expect(e.amount).toBeCloseTo(100000 * 0.071 * 163 / 365 + 101000 * 0.071 * 111 / 365, 6)
+  })
+
+  it('only mid-year interest rows: no year-end credit to start from', () => {
+    expect(estimateInterest([dep('2024-04-05', 90000), int('2025-09-11', 1000)], PPF_RATES, '2025-12-30')).toBeNull()
+  })
+
+  it('a year-end row dated after today (or mis-dated) is not the start', () => {
+    const e = estimateInterest([...base, int('2026-03-31', 7000)], PPF_RATES, '2025-09-30')!
+    expect(e.since).toBe('2025-03-31')
+    expect(e.amount).toBeCloseTo(100000 * 0.071 * 183 / 365, 6)
+  })
 })

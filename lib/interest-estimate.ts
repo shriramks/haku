@@ -4,7 +4,10 @@
 //
 // Invariant: estimate = (balance if every FY's interest were credited at the declared rate) - (ledger balance).
 // Interest accrues daily at the rate in force that day on the running balance, a deposit earning from its own
-// date, and compounds on 31 March. A ledger with no interest row has nothing to anchor on, so it has no estimate.
+// date, and compounds on 31 March. The estimate starts from the latest year-end credit: an `interest` row dated
+// 31 March (the app's convention for the annual credit) on or before today. Any other interest row (a transfer
+// claim's interest, say) is a mid-year addition: it joins the balance from its own date and does not restart
+// anything. A ledger with no year-end credit has nothing to anchor on, so it has no estimate.
 
 /** An interest rate (% p.a.) in force from `from` (YYYY-MM-DD) until the next step. */
 export interface RateStep { from: string; rate: number }
@@ -22,7 +25,7 @@ export interface InterestFlow { trade_date: string; delta: number; interest: boo
 export interface InterestEstimate {
   /** Interest earned since `since` and not yet in the ledger; always above 0. */
   amount: number
-  /** Date of the latest interest row the estimate starts from (YYYY-MM-DD). */
+  /** Date of the latest year-end interest row the estimate starts from (YYYY-MM-DD). */
   since: string
 }
 
@@ -37,7 +40,9 @@ const isoOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 /** `asOf` is today as YYYY-MM-DD. */
 export function estimateInterest(flows: InterestFlow[], steps: RateStep[], asOf: string): InterestEstimate | null {
-  const since = flows.filter(f => f.interest).reduce<string | null>((a, f) => (a === null || f.trade_date > a ? f.trade_date : a), null)
+  const since = flows
+    .filter(f => f.interest && f.trade_date <= asOf && f.trade_date.slice(5) === '03-31')
+    .reduce<string | null>((a, f) => (a === null || f.trade_date > a ? f.trade_date : a), null)
   if (since === null || since >= asOf) return null
 
   let balance = flows.filter(f => f.trade_date <= since).reduce((s, f) => s + f.delta, 0)
