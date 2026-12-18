@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { xirr, computePPFBalance, stockXirr, portfolioXirr, epfXirr } from '../xirr'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { xirr, computePPFBalance, computeEPFBalance, stockXirr, portfolioXirr, epfXirr, mfXirr, sgbXirr, ppfXirr } from '../xirr'
 
 function d(s: string): Date { return new Date(s) }
 
@@ -212,5 +212,152 @@ describe('epfXirr', () => {
 
   it('returns null with no deposits', () => {
     expect(epfXirr([interest('2025-03-31', 5_000)], 5_000, d('2026-01-01'))).toBeNull()
+  })
+})
+
+// ── solver edge cases ─────────────────────────────────────────────────────────
+
+describe('xirr solver — edge cases', () => {
+  it('does not depend on the order the cash flows are given in', () => {
+    const flows = [
+      { date: d('2023-01-01'), amount: -1000 },
+      { date: d('2023-07-01'), amount: -500 },
+      { date: d('2024-01-01'), amount: 1700 },
+    ]
+    expect(xirr([...flows].reverse())).toBeCloseTo(xirr(flows)!, 10)
+  })
+
+  it('finds a high return (doubling in a year is ~100%)', () => {
+    const r = xirr([{ date: d('2023-01-01'), amount: -1000 }, { date: d('2024-01-01'), amount: 2000 }])
+    expect(r).toBeCloseTo(1.0, 1)
+  })
+
+  it('finds a loss (losing 40% in a year is ~-40%)', () => {
+    const r = xirr([{ date: d('2023-01-01'), amount: -1000 }, { date: d('2024-01-01'), amount: 600 }])
+    expect(r).toBeCloseTo(-0.40, 2)
+  })
+
+  it('a two-year hold compounds: 21% over two years is ~10% a year', () => {
+    const r = xirr([{ date: d('2022-01-01'), amount: -1000 }, { date: d('2024-01-01'), amount: 1210 }])
+    expect(r).toBeCloseTo(0.10, 2)
+  })
+
+  it('returns null when every cash flow falls on the same day', () => {
+    expect(xirr([{ date: d('2023-01-01'), amount: -1000 }, { date: d('2023-01-01'), amount: 1100 }])).toBeNull()
+  })
+})
+
+// ── mfXirr / sgbXirr ──────────────────────────────────────────────────────────
+// These read the clock for the terminal date, so pin it.
+
+describe('mfXirr / sgbXirr', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const pin = (iso: string) => { vi.useFakeTimers(); vi.setSystemTime(d(iso)) }
+
+  it('mfXirr: one purchase growing 10% over a year is ~10%', () => {
+    pin('2024-01-01')
+    expect(mfXirr([stockBuy('2023-01-01', 100_000)], 110_000)).toBeCloseTo(0.10, 2)
+  })
+
+  it('mfXirr: a redemption is an inflow, the remaining value is the terminal flow', () => {
+    pin('2024-01-01')
+    const r = mfXirr([stockBuy('2023-01-01', 100_000), stockSell('2023-07-01', 55_000)], 55_000)
+    expect(r).not.toBeNull()
+    expect(r!).toBeGreaterThan(0.05)
+  })
+
+  it('mfXirr: SIPs weight each instalment by how long it was held', () => {
+    pin('2024-01-01')
+    const sips = [stockBuy('2023-01-01', 10_000), stockBuy('2023-07-01', 10_000)]
+    // 20,000 in, 22,000 out: the later instalment was held half as long, so the rate is above 10%.
+    expect(mfXirr(sips, 22_000)!).toBeGreaterThan(0.10)
+  })
+
+  it('mfXirr: null with a single purchase and nothing left (no inflow)', () => {
+    pin('2024-01-01')
+    expect(mfXirr([stockBuy('2023-01-01', 100_000)], 0)).toBeNull()
+  })
+
+  it('sgbXirr: buy then current value, ~10%', () => {
+    pin('2024-01-01')
+    expect(sgbXirr([stockBuy('2023-01-01', 80_000)], 88_000)).toBeCloseTo(0.10, 2)
+  })
+
+  it('sgbXirr: a loss is negative', () => {
+    pin('2024-01-01')
+    expect(sgbXirr([stockBuy('2023-01-01', 80_000)], 72_000)!).toBeLessThan(0)
+  })
+})
+
+// ── ppfXirr ───────────────────────────────────────────────────────────────────
+// Interest rows are not cash flows; the balance carries them. Interest is credited once
+// a year, so the figure sags until the row is entered and then jumps.
+
+describe('ppfXirr', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const pin = (iso: string) => { vi.useFakeTimers(); vi.setSystemTime(d(iso)) }
+  const ppfInterest = (date: string, amount: number) => ({ trade_date: date, trade_type: 'interest' as const, amount })
+
+  it('one deposit at 7.1% over a year is ~7.1%', () => {
+    pin('2024-01-01')
+    expect(ppfXirr([dep('2023-01-01', 50_000)], 50_000 * 1.071)).toBeCloseTo(0.071, 3)
+  })
+
+  it('interest rows are not outflows: with the same balance they change nothing', () => {
+    pin('2024-01-01')
+    const withRow = ppfXirr([dep('2023-01-01', 50_000), ppfInterest('2023-12-31', 3_550)], 53_550)
+    const without = ppfXirr([dep('2023-01-01', 50_000)], 53_550)
+    expect(withRow).toBeCloseTo(without!, 10)
+  })
+
+  it('a withdrawal is an inflow', () => {
+    pin('2025-01-01')
+    const r = ppfXirr([dep('2023-01-01', 100_000), withdrawal('2024-01-01', 20_000)], 90_000)
+    expect(r).not.toBeNull()
+    expect(r!).toBeGreaterThan(0.05)
+  })
+
+  it('before the yearly interest is entered the figure sags; entering it lifts it back', () => {
+    const deposits = [dep('2023-04-01', 100_000)]
+    pin('2024-03-30')
+    const before = ppfXirr(deposits, computePPFBalance(deposits))
+    const credited = [...deposits, ppfInterest('2024-03-31', 7_100)]
+    pin('2024-04-01')
+    const after = ppfXirr(credited, computePPFBalance(credited))
+    expect(before!).toBeCloseTo(0, 2)
+    expect(after!).toBeGreaterThan(0.06)
+  })
+
+  it('returns null with no deposits', () => {
+    pin('2024-01-01')
+    expect(ppfXirr([ppfInterest('2023-03-31', 5_000)], 5_000)).toBeNull()
+  })
+})
+
+// ── computeEPFBalance ─────────────────────────────────────────────────────────
+
+describe('computeEPFBalance', () => {
+  it('is 0 for no rows', () => {
+    expect(computeEPFBalance([])).toBe(0)
+  })
+
+  it('sums deposits and credited interest', () => {
+    expect(computeEPFBalance([
+      { trade_type: 'deposit', amount: 10_000 },
+      { trade_type: 'deposit', amount: 10_000 },
+      { trade_type: 'interest', amount: 1_650 },
+    ])).toBe(21_650)
+  })
+})
+
+describe('epfXirr — interest entered later', () => {
+  it('entering the yearly interest lifts the figure', () => {
+    const deposits = [dep('2025-04-01', 100_000)]
+    const asOf = d('2026-03-30')
+    const before = epfXirr(deposits, computeEPFBalance(deposits), asOf)
+    const credited = [...deposits, { trade_date: '2026-03-31', trade_type: 'interest' as const, amount: 8_250 }]
+    const after = epfXirr(credited, computeEPFBalance(credited), d('2026-04-01'))
+    expect(before!).toBeCloseTo(0, 2)
+    expect(after!).toBeGreaterThan(0.07)
   })
 })
