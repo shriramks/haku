@@ -55,7 +55,7 @@ export default function ScopeControl({ scopes, scope, onScope }: {
         </div>
       )}
 
-      <div className="relative flex items-center justify-between gap-3" style={{ minHeight: 44 }}>
+      <div className={`relative flex ${offered.length > 1 ? 'items-baseline' : 'items-center'} justify-between gap-3`} style={{ minHeight: 44 }}>
         {offered.length > 1 ? (
           <button onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
                   className="flex items-center gap-1 text-body whitespace-nowrap"
@@ -66,10 +66,10 @@ export default function ScopeControl({ scopes, scope, onScope }: {
         ) : <span />}
 
         {data.bar.length > 0 && (
-          <div className="flex items-center gap-2.5 text-subheadline tabnum whitespace-nowrap" style={{ color: 'var(--text-2)', paddingRight: SECTION_FIGURE_INSET }}>
+          <div className="flex items-baseline gap-2.5 text-subheadline tabnum whitespace-nowrap" style={{ color: 'var(--text-2)', paddingRight: SECTION_FIGURE_INSET }}>
             {data.bar.map(p => (
-              <span key={p.key} className="flex items-center">
-                <span className="rounded-full inline-block mr-1"
+              <span key={p.key} className="flex items-baseline">
+                <span className="rounded-full inline-block mr-1 self-center"
                       style={{ width: 7, height: 7, background: TONE[p.tone], opacity: dim(p) ? 0.25 : SHADE_OPACITY[p.shade] }} />
                 {p.label}
                 <span className="ml-1 font-semibold" style={{ color: 'var(--text-primary)' }}>{p.pct}%</span>
