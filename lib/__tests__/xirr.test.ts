@@ -237,6 +237,16 @@ describe('xirr solver — edge cases', () => {
     expect(r).toBeCloseTo(-0.40, 2)
   })
 
+  it('finds a deep loss (losing three quarters in a year is ~-75%)', () => {
+    const r = xirr([{ date: d('2023-01-01'), amount: -1000 }, { date: d('2024-01-01'), amount: 250 }])
+    expect(r).toBeCloseTo(-0.75, 3)
+  })
+
+  it('finds a near-total loss (keeping 2% in a year is ~-98%)', () => {
+    const r = xirr([{ date: d('2023-01-01'), amount: -1000 }, { date: d('2024-01-01'), amount: 20 }])
+    expect(r).toBeCloseTo(-0.98, 2)
+  })
+
   it('a two-year hold compounds: 21% over two years is ~10% a year', () => {
     const r = xirr([{ date: d('2022-01-01'), amount: -1000 }, { date: d('2024-01-01'), amount: 1210 }])
     expect(r).toBeCloseTo(0.10, 2)
