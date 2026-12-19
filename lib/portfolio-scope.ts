@@ -59,6 +59,8 @@ export interface ScopeUnit extends ScopeTag {
   part: UnitPart
   invested: number
   value: number
+  /** Interest earned but not yet credited (PPF/EPF estimate, #253): counts in the XIRR's closing value, never in `value`. */
+  accrued?: number
   gain1d: number
   /** Cash flows the XIRR runs over, by ledger. A flows-only unit (a sold-out batch) has no value or invested. */
   flows: Partial<ScopeFlows>
@@ -128,8 +130,9 @@ const sum = (xs: number[]) => xs.reduce((s, n) => s + n, 0)
 
 function xirrOf(units: ScopeUnit[], value: number): number | null {
   if (value <= 0 || units.some(u => u.awaitsPrice)) return null
+  const closing = value + sum(units.map(u => u.accrued ?? 0))
   const f = <K extends keyof ScopeFlows>(k: K): ScopeFlows[K] => units.flatMap(u => (u.flows[k] ?? []) as ScopeFlows[K][number][]) as ScopeFlows[K]
-  return portfolioXirr(f('stock'), f('mf'), f('sgb'), f('ppf'), f('epf'), value)
+  return portfolioXirr(f('stock'), f('mf'), f('sgb'), f('ppf'), f('epf'), closing)
 }
 
 const PART_LABEL: Record<UnitPart, string> = {

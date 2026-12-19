@@ -116,6 +116,19 @@ describe('computeScopes', () => {
     expect(waiting.equity!.summary.xirr).not.toBeNull()
   })
 
+  it('accrued interest closes the XIRR at every level but is in no value', () => {
+    const ppf = (accrued?: number) => unit({
+      section: 'ppf', part: 'ppf', cls: 'debt', region: null, invested: 100, value: 110, accrued,
+      flows: { ppf: [{ trade_date: '2020-01-01', trade_type: 'deposit', amount: 100 }] },
+    })
+    const without = computeScopes([ppf()])
+    const withIt = computeScopes([ppf(5)])
+    expect(withIt.all!.summary.totalCurrent).toBe(110)
+    expect(withIt.all!.sections.ppf!.currentValue).toBe(110)
+    expect(withIt.all!.summary.xirr!).toBeGreaterThan(without.all!.summary.xirr!)
+    expect(withIt.all!.sections.ppf!.gainPct!).toBeGreaterThan(without.all!.sections.ppf!.gainPct!)
+  })
+
   it('1D % is against the scope’s value yesterday', () => {
     const out = computeScopes([unit({ value: 101, gain1d: 1 })])
     expect(out.all!.summary.dayPct).toBeCloseTo(1)

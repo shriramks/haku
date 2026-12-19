@@ -221,8 +221,8 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     })
   }
 
-  // PPF / EPF — ledgers: invested is deposits only, value the ledger balance (credited interest included) plus the
-  // interest estimated since the latest interest row (#253). The estimate is a figure, never a stored row.
+  // PPF / EPF — ledgers: invested is deposits only, value the ledger balance (credited interest only). The interest
+  // estimated since the latest interest row is `accrued`: it closes the XIRR but is never value (#253) or a stored row.
   const today = istDay(new Date(input.asOf ?? Date.now()).toISOString()) ?? ''
   const ppfEstimate = estimateInterest(ppfTransactions.map(t => ({
     trade_date: t.trade_date, delta: t.trade_type === 'withdrawal' ? -t.amount : t.amount, interest: t.trade_type === 'interest',
@@ -230,17 +230,17 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   const epfEstimate = estimateInterest(epfTransactions.map(t => ({
     trade_date: t.trade_date, delta: t.amount, interest: t.trade_type === 'interest',
   })), EPF_RATES, today)
-  const ppfBalance = computePPFBalance(ppfTransactions) + (ppfEstimate?.amount ?? 0)
-  const epfBalance = computeEPFBalance(epfTransactions) + (epfEstimate?.amount ?? 0)
+  const ppfBalance = computePPFBalance(ppfTransactions)
+  const epfBalance = computeEPFBalance(epfTransactions)
   units.push({
     section: 'ppf', part: 'ppf', cls: 'debt', region: null,
     invested: ppfTransactions.filter(t => t.trade_type === 'deposit').reduce((s, t) => s + t.amount, 0),
-    value: ppfBalance, gain1d: 0, flows: { ppf: ppfTransactions }, shown: ppfTransactions.length > 0 || ppfBalance > 0,
+    value: ppfBalance, accrued: ppfEstimate?.amount ?? 0, gain1d: 0, flows: { ppf: ppfTransactions }, shown: ppfTransactions.length > 0 || ppfBalance > 0,
   })
   units.push({
     section: 'epf', part: 'epf', cls: 'debt', region: null,
     invested: epfTransactions.filter(t => t.trade_type === 'deposit').reduce((s, t) => s + t.amount, 0),
-    value: epfBalance, gain1d: 0, flows: { epf: epfTransactions }, shown: epfTransactions.length > 0 || epfBalance > 0,
+    value: epfBalance, accrued: epfEstimate?.amount ?? 0, gain1d: 0, flows: { epf: epfTransactions }, shown: epfTransactions.length > 0 || epfBalance > 0,
   })
 
   // ── Rows ──────────────────────────────────────────────────────────────────

@@ -120,7 +120,7 @@ export function computeEPFBalance(
 
 // PPF balance is the sum of stored rows: deposits and interest add, withdrawals subtract.
 // The balance is the stored rows only: interest is whatever the passbook credited, entered as 'interest' rows.
-// The interest earned since the latest row is estimated apart, in lib/interest-estimate.ts, and added to the value (#253).
+// The interest earned since the latest row is estimated apart, in lib/interest-estimate.ts, and closes the XIRR only (#253).
 export function computePPFBalance(
   transactions: Pick<import('./portfolio-types').PPFTransaction, 'trade_type' | 'amount'>[]
 ): number {

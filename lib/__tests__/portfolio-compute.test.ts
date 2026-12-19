@@ -280,23 +280,23 @@ describe('buildPortfolio — PPF and EPF', () => {
     expect(Number.isFinite(sec(d, 'all', 'ppf')!.gainPct as number)).toBe(true)
   })
 
-  it('PPF: interest earned since the latest interest row joins the value, not the ledger', () => {
+  it('PPF: interest earned since the latest interest row is estimated apart: the value stays the credited balance', () => {
     const d = build({ ppfTransactions: ppfTxns, asOf: new Date('2025-09-30T06:00:00Z') })
     // 57000 at the 31 Mar row, plus the 5 Apr deposit of 50000 (179 days, from its own date, to 30 Sep), at 7.1%
     const est = 57000 * 0.071 * 183 / 365 + 50000 * 0.071 * 179 / 365
     expect(d.estimates.ppf!.since).toBe('2025-03-31')
     expect(d.estimates.ppf!.amount).toBeGreaterThan(0)
     expect(sec(d, 'all', 'ppf')!.invested).toBeCloseTo(100000)
-    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(107000 + est, 6)
+    expect(sec(d, 'all', 'ppf')!.currentValue).toBeCloseTo(107000)
     expect(d.estimates.ppf!.amount).toBeCloseTo(est, 6)
   })
 
-  it('EPF: the estimate joins the value and the portfolio XIRR', () => {
+  it('EPF: the estimate closes the XIRR and is not in the value', () => {
     const asOf = new Date('2025-09-30T06:00:00Z')
     const without = build({ epfTransactions: epfTxns })
     const d = build({ epfTransactions: epfTxns, asOf })
     expect(d.estimates.epf!.amount).toBeGreaterThan(0)
-    expect(sec(d, 'all', 'epf')!.currentValue).toBeCloseTo(20500 + d.estimates.epf!.amount)
+    expect(sec(d, 'all', 'epf')!.currentValue).toBeCloseTo(20500)
     expect(sec(d, 'all', 'epf')!.gainPct as number).toBeGreaterThan(sec(without, 'all', 'epf')!.gainPct as number)
   })
 
