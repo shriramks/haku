@@ -61,6 +61,22 @@ describe('Investability — Generate with AI', () => {
     await waitFor(() => expect(getAlert()?.message).toBe('The server returned 502.'))
   })
 
+  it('says the server could not be reached for a real network failure, not the browser\'s own wording', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    open()
+    await user.click(generate())
+    await waitFor(() => expect(getAlert()?.message).toBe(OFFLINE))
+  })
+
+  it('says so when a successful reply carries no scores, and the button is usable again', async () => {
+    vi.stubGlobal('fetch', reply({}))
+    open()
+    await user.click(generate())
+    await waitFor(() => expect(getAlert()?.message).toBe('The server sent no scores.'))
+    expect((generate() as HTMLButtonElement).disabled).toBe(false)
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
   it('alerts when the request cannot be sent, and the button is usable again', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw 'offline' }))
     open()

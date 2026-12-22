@@ -106,14 +106,25 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
     if (timerRef.current) clearTimeout(timerRef.current)
     unsavedRef.current = null
     const failed = (message: string) => showAlert({ title: "Couldn't Generate Scores", message, symbol })
+    let res: Response
     try {
-      const res = await fetch(`/api/investability/generate/${symbol}`, { method: 'POST' })
-      const json = await res.json()
+      res = await fetch(`/api/investability/generate/${symbol}`, { method: 'POST' })
+    } catch {
+      failed(OFFLINE)
+      setGenerating(false)
+      return
+    }
+    try {
+      const json = await res.json().catch(() => null)
       if (!res.ok) {
-        failed(json.error ?? `The server returned ${res.status}.`)
+        failed(json?.error ?? `The server returned ${res.status}.`)
         return
       }
-      const inv = json.investability as Investability
+      const inv = json?.investability as Investability | undefined
+      if (!inv) {
+        failed('The server sent no scores.')
+        return
+      }
       const { g1_moat, g2_owner_earnings, g3_capital_efficiency, g4_innovation,
               g5_execution_track, g6_sector_winds, g7_governance, g8_supply_regulatory,
               g9_market_cap, g10_capital_discipline } = inv
@@ -122,8 +133,6 @@ export default function InvestabilitySheet({ symbol, initialInvestability, onClo
                  g9_market_cap, g10_capital_discipline })
       setRationale(inv.rationale ?? {})
       onSaved()
-    } catch (e) {
-      failed(e instanceof Error ? e.message : OFFLINE)
     } finally {
       setGenerating(false)
     }
