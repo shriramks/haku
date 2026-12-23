@@ -45,6 +45,19 @@ describe('the Portfolio day', () => {
     expect([d.rows.stocks[0].staleDate, d.rows.mf[0].staleDate]).toEqual(['21 Dec', '21 Dec'])
   })
 
+  it('a stock without its Tuesday close holds the whole screen on Monday', () => {
+    const s = saved(series(['18', 60], ['21', 61], ['22', 64]))
+    s.stockPrices.AAA.closes = { on: WED, bars: series(['18', 100], ['21', 110]) }
+    expect(buildPortfolio(atPriceDay(input, s, WED)).dayLabel).toBe('21 Dec')
+  })
+
+  it('a hole in the Nifty does not hide a day a stock traded', () => {
+    const s = saved(series(['18', 60], ['21', 61]))
+    s.market = { on: WED, bars: series(['18', 1], ['21', 2]) }
+    // AAA has Tuesday, so Tuesday traded: Monday (the fund's last) is dated, not called 1D.
+    expect(buildPortfolio(atPriceDay(input, s, WED)).dayLabel).toBe('21 Dec')
+  })
+
   it('a position sold on the day has no row but keeps its move in the total', () => {
     const sold = { ...input, stockTxns: [...input.stockTxns, { symbol: 'AAA', trade_date: '2026-12-22', trade_type: 'sell' as const, quantity: 10, amount: 1200 }] }
     const d = buildPortfolio(atPriceDay(sold, saved(series(['18', 60], ['21', 61], ['22', 64])), WED))

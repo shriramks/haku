@@ -40,7 +40,15 @@ export function atPriceDay(input: DayInput, saved: SavedPrices, today: string): 
   const grams = input.sgbTransactions.reduce((s, t) => s + (t.trade_type === 'sell' ? -t.grams : t.grams), 0)
   if (grams > 0.001 && saved.gold?.closes) know(GOLD_DAY_KEY, closesThrough(saved.gold.closes, true))
 
-  const day = resolvePriceDay(today, saved.market, through)
+  // A day any NSE holding traded is a trading day, even if the Nifty's series has a hole there.
+  const traded = new Map((saved.market?.bars ?? []).map(b => [b[0], b[1]]))
+  for (const symbol of Object.keys(bySymbol)) {
+    if ((input.instruments[symbol]?.currency ?? 'INR') !== 'INR') continue
+    for (const [date] of saved.stockPrices[symbol]?.closes?.bars ?? []) if (!traded.has(date)) traded.set(date, 0)
+  }
+  const market = saved.market && { on: saved.market.on, bars: [...traded].sort(([a], [b]) => a.localeCompare(b)) }
+
+  const day = resolvePriceDay(today, market, through)
 
   // A saved price re-read as of the day. Without a day (nothing tapped yet) the live price stands and no 1D.
   const asOf = (info: StockPriceInfo, key: string | null): StockPriceInfo => {
