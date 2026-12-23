@@ -61,7 +61,10 @@ export interface ScopeUnit extends ScopeTag {
   value: number
   /** Interest earned but not yet credited (PPF/EPF estimate, #253): counts in the XIRR's closing value, never in `value`. */
   accrued?: number
-  gain1d: number
+  /** The day's gain; null when the unit has none (no price, a ledger). */
+  gain1d: number | null
+  /** What that gain is measured against; 0 when there is none. */
+  dayBase: number
   /** Cash flows the XIRR runs over, by ledger. A flows-only unit (a sold-out batch) has no value or invested. */
   flows: Partial<ScopeFlows>
   /** False for a unit that only carries flows; it never makes a section or a scope appear. */
@@ -84,7 +87,7 @@ export interface ScopeSummary {
   totalCurrent: number
   totalInvested: number
   totalGain: number
-  totalGain1d: number
+  totalGain1d: number | null
   /** Plain (non-annualised) 1D move against the scope's value yesterday; null when that is not positive. */
   dayPct: number | null
   /** Fraction (0.12 = 12%); null when it cannot be computed or gold has no price yet. */
@@ -183,8 +186,10 @@ export function computeScopes(units: ScopeUnit[]): Partial<Record<ScopeKey, Scop
 
     const totalCurrent = sum(inKey.map(u => u.value))
     const totalInvested = sum(inKey.map(u => u.invested))
-    const totalGain1d = sum(inKey.map(u => u.gain1d))
-    const prev = totalCurrent - totalGain1d
+    // 1D covers what is market-priced only: PPF, EPF and unpriced holdings are in neither figure.
+    const moved = inKey.filter(u => u.gain1d !== null)
+    const totalGain1d = moved.length > 0 ? sum(moved.map(u => u.gain1d!)) : null
+    const base = sum(moved.map(u => u.dayBase))
 
     const sections: ScopeData['sections'] = {}
     for (const s of SECTION_ORDER) {
@@ -206,7 +211,7 @@ export function computeScopes(units: ScopeUnit[]): Partial<Record<ScopeKey, Scop
       key, label: SCOPE_LABEL[key],
       summary: {
         totalCurrent, totalInvested, totalGain: totalCurrent - totalInvested, totalGain1d,
-        dayPct: prev > 0 ? totalGain1d / prev * 100 : null,
+        dayPct: totalGain1d !== null && base > 0 ? totalGain1d / base * 100 : null,
         xirr: xirrOf(inKey, totalCurrent),
       },
       bar: bar(barKey, units.filter(u => inScope(barKey, u))),

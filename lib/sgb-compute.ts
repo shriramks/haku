@@ -22,8 +22,8 @@ interface Lot { key: string; goldType: SGBTransaction['gold_type']; grams: numbe
 interface Batch {
   /** Rows to list: the batch's purchases, and every sale that drew from them, as entered. */
   rows: SGBTransaction[]
-  /** The same flows with each sale cut to this batch's share — what its XIRR runs over. */
-  flows: Pick<SGBTransaction, 'trade_date' | 'trade_type' | 'amount'>[]
+  /** The same flows with each sale cut to this batch's share — what its XIRR and 1D run over. */
+  flows: Pick<SGBTransaction, 'trade_date' | 'trade_type' | 'amount' | 'grams'>[]
   lots: Lot[]
 }
 
@@ -66,7 +66,7 @@ export function allocateSGBBatches(transactions: SGBTransaction[], goldPrice: nu
     for (const [from, grams] of taken) {
       const batch = batches.get(from)!
       batch.rows.push(t)
-      batch.flows.push({ trade_date: t.trade_date, trade_type: t.trade_type, amount: t.amount * grams / t.grams })
+      batch.flows.push({ trade_date: t.trade_date, trade_type: t.trade_type, amount: t.amount * grams / t.grams, grams })
     }
   }
 
@@ -80,6 +80,7 @@ export function allocateSGBBatches(transactions: SGBTransaction[], goldPrice: nu
     return {
       key,
       transactions: rows,
+      trades: flows.map(f => ({ trade_date: f.trade_date, trade_type: f.trade_type, units: f.grams, amount: f.amount })),
       grams,
       invested: grams > 0 ? invested : 0,
       maturityDate: goldType === 'sgb' ? first.maturity_date : null,

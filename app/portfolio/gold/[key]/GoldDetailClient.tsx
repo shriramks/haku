@@ -31,7 +31,7 @@ export default function GoldDetailClient({ batchKey, transactions, goldPrice }: 
   // Gone once its last purchase is deleted or moved to another month: shown empty until the user leaves.
   const batch = useMemo(
     () => allocateSGBBatches(transactions, goldPrice).find(b => b.key === batchKey) ?? {
-      key: batchKey, transactions: [], grams: 0, invested: 0, maturityDate: null,
+      key: batchKey, transactions: [], trades: [], grams: 0, invested: 0, maturityDate: null,
       currentValue: null, gain: null, xirr: null, goldType: 'sgb' as const, name: null,
     },
     [batchKey, transactions, goldPrice]

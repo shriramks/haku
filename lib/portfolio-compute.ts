@@ -7,10 +7,12 @@ import { computeMFHolding } from './mf-compute'
 import { computeSGBBatches, goldDisplayName, goldMeta } from './sgb-compute'
 import { HELD_QTY_EPSILON, resolveCmp, type StockPriceInfo } from './stock-prices'
 import { formatUsd, trimZero } from './formatter'
-import { istDay, laggingDates, shortDate } from './price-freshness'
+import { istDay, shortDate } from './price-freshness'
+import { dayMove, type Bar, type DayTrade, type PriceDay } from './price-day'
 import { returnMetric } from './holdings-sort'
 import { mfAssetClass } from './tax-compute'
 import { fundDisplayName } from './fund-name'
+import { GOLD_DAY_KEY } from './portfolio-day'
 import { mfRegion } from './exposure'
 import { computeScopes, type ScopeData, type ScopeKey, type ScopeUnit } from './portfolio-scope'
 import { computeEPFBalance, computePPFBalance, stockXirr } from './xirr'
@@ -39,7 +41,7 @@ export interface InstrumentInfo {
 const INR_INSTRUMENT: InstrumentInfo = { currency: 'INR', region: 'india' }
 
 /** A saved MF NAV row (`getMFNavs`), keyed by scheme code in the input. */
-export interface MFNavRow { nav: number; prevNav: number | null; navDate: string }
+export interface MFNavRow { nav: number; prevNav: number | null; navDate: string; recent?: Bar[] | null }
 
 export interface PortfolioInput {
   /** Open positions only, already scoped by page.tsx. */
@@ -54,8 +56,6 @@ export interface PortfolioInput {
   /** INR per gram; null until the first Prices tap. */
   goldPrice: number | null
   prevGoldPrice: number | null
-  /** When the gold price was saved (ISO timestamp); drives the date tag on a gold row when it lags the stocks. */
-  goldFetchedAt?: string | null
   ppfTransactions: PPFTransaction[]
   epfTransactions: EPFTransaction[]
   /** Today; the PPF/EPF interest estimate runs up to it. Defaults to now. */
@@ -64,9 +64,16 @@ export interface PortfolioInput {
   instruments: Record<string, InstrumentInfo>
   /** Today's USD->INR rate; null until the first Prices tap (USD values then fall back to cost). */
   usdInr: UsdInrRate | null
+  /**
+   * The day the prices above are as of (lib/portfolio-day.ts). Trades after it are left out of 1D, and
+   * trades on it count from their own price. Absent: the units held now are taken as held all day.
+   */
+  day?: PriceDay | null
 }
 
 export interface PortfolioData {
+  /** The date to print in place of "1D"; null when the day shown is the previous session. */
+  dayLabel: string | null
   /**
    * Every scope the portfolio has something in (lib/portfolio-scope.ts): the hero totals, the composition
    * bar and each section's header, finished. The client only picks one.
@@ -96,7 +103,23 @@ interface StockHolding {
   instrument: InstrumentInfo
   /** Latest price in the instrument's own currency. */
   cmp: number | null
+  /** False for a position sold out lately: no row, it only carries the day's move. */
+  open: boolean
+  /** What the day's gain is measured against. */
+  dayBase: number
 }
+
+/** A day's move as a holding's figures: gain, its percentage and what it is measured against. */
+function movedBy(move: { gain: number; base: number } | null) {
+  return {
+    gain1d: move?.gain ?? null,
+    gain1dPct: move && move.base > 0 ? move.gain / move.base * 100 : null,
+    dayBase: move?.base ?? 0,
+  }
+}
+
+const mfTrades = (txns: MFTransaction[]): DayTrade[] =>
+  txns.map(t => ({ trade_date: t.trade_date, trade_type: t.trade_type, units: t.units, amount: t.amount }))
 
 function computeStockHoldings(
   transactions: StockTxn[],
@@ -104,6 +127,7 @@ function computeStockHoldings(
   stockPrices: Record<string, StockPriceInfo>,
   instruments: Record<string, InstrumentInfo>,
   usdInr: UsdInrRate | null,
+  day: PriceDay | null,
 ): StockHolding[] {
   const bySymbol: Record<string, StockTxn[]> = {}
   for (const t of transactions) {
@@ -112,7 +136,7 @@ function computeStockHoldings(
   return Object.entries(bySymbol)
     .flatMap(([symbol, txns]) => {
       const { qty, cost } = seqCost(txns)
-      if (qty <= HELD_QTY_EPSILON) return []
+      const open = qty > HELD_QTY_EPSILON
       // Saved price (stock_prices, written by the Prices button) beats the stored
       // band snapshot, which only updates when bands are regenerated and can be
       // stale for days — see resolveCmp.
@@ -126,10 +150,13 @@ function computeStockHoldings(
       const xirrVal = currentValue !== null ? stockXirr(txns, currentValue) : null
       const prev = stockPrices[symbol]?.prevClose ?? null
       // The day change is in INR, so a USD holding includes the overnight FX move; with no prior rate, hold the rate flat.
-      const gain1d = cmp && prev && inr ? currentValue! - qty * prev * (inr.prevRate ?? inr.rate) : null
-      const prevValue = cmp && prev && inr ? qty * prev * (inr.prevRate ?? inr.rate) : null
-      const gain1dPct = gain1d !== null && prevValue ? gain1d / prevValue * 100 : null
-      return [{ symbol, qty, invested: cost, currentValue, gain, xirr: xirrVal, gain1d, gain1dPct, instrument, cmp }]
+      const move = dayMove(
+        txns.map(t => ({ trade_date: t.trade_date, trade_type: t.trade_type, units: t.quantity, amount: t.amount })),
+        day, cmp && inr ? cmp * inr.rate : null, prev && inr ? prev * (inr.prevRate ?? inr.rate) : null,
+      )
+      // Sold out and nothing to say about the day: not a holding at all.
+      if (!open && (!day || move === null)) return []
+      return [{ symbol, qty, invested: cost, currentValue, gain, xirr: xirrVal, instrument, cmp, open, ...movedBy(move) }]
     })
     .sort((a, b) => a.symbol.localeCompare(b.symbol))
 }
@@ -138,7 +165,8 @@ function computeMFHoldings(
   funds: MFund[],
   transactions: MFTransaction[],
   navs: Record<string, MFNavRow>,
-): MFHolding[] {
+  day: PriceDay | null,
+): (MFHolding & { dayBase: number })[] {
   const byFund: Record<string, MFTransaction[]> = {}
   for (const t of transactions) {
     ;(byFund[t.fund_id] ??= []).push(t)
@@ -149,7 +177,8 @@ function computeMFHoldings(
       if (txns.length === 0) return []
       const nav = navs[fund.scheme_code]
       const holding = computeMFHolding(fund, txns, nav?.nav ?? null, nav?.prevNav ?? null)
-      return holding ? [holding] : []
+      if (!holding) return []
+      return [{ ...holding, ...movedBy(dayMove(mfTrades(txns), day, nav?.nav ?? null, nav?.prevNav ?? null)) }]
     })
     .sort((a, b) => fundDisplayName(a.fund.scheme_name).localeCompare(fundDisplayName(b.fund.scheme_name)))
 }
@@ -162,14 +191,22 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     sgbTransactions, goldPrice, prevGoldPrice, ppfTransactions, epfTransactions,
     instruments, usdInr,
   } = input
+  const day = input.day ?? null
+  const behind = day?.behind ? shortDate(day.behind) : null
+  /** The date a row prints instead of "1D": its own when it is too far behind, else the screen's. */
+  const tagOf = (key: string) => day?.stuck[key] ? shortDate(day.stuck[key]) : behind ?? undefined
 
   // Every stock arrives in one list (INR), including a listed gold ETF (GOLDCASE): it is a Stocks row but Gold in every scope (#197).
-  const allHoldings = computeStockHoldings(stockTxns, bandCmps, stockPrices, instruments, usdInr)
-  const mfHoldings = computeMFHoldings(mfFunds, mfTransactions, mfNavs)
+  const allHoldings = computeStockHoldings(stockTxns, bandCmps, stockPrices, instruments, usdInr, day)
+  const mfHoldings = computeMFHoldings(mfFunds, mfTransactions, mfNavs, day)
   const sgbBatches = computeSGBBatches(sgbTransactions, goldPrice)
 
   // ── Units: one per holding or ledger, tagged for the scope engine ──────────
   const units: ScopeUnit[] = []
+
+  /** A position with nothing left counts only if it moved on the day shown. */
+  const soldOut = (move: { gain: number; base: number } | null) =>
+    day && move ? { gain1d: move.gain, dayBase: move.base } : { gain1d: null, dayBase: 0 }
 
   // Stocks — no-CMP positions fall back to cost (gain 0) in the totals.
   const stockFlows: Record<string, StockTxn[]> = {}
@@ -179,8 +216,9 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     units.push({
       section: 'stocks', part: gold ? 'goldcase' : 'stock',
       cls: gold ? 'gold' : 'equity', region: gold ? null : h.instrument.region,
-      invested: h.invested, value: h.currentValue ?? h.invested, gain1d: h.gain1d ?? 0,
-      flows: { stock: stockFlows[h.symbol] ?? [] }, shown: true,
+      invested: h.open ? h.invested : 0, value: h.open ? h.currentValue ?? h.invested : 0, gain1d: h.gain1d, dayBase: h.dayBase,
+      // A sold-out position carries the day's move only: its cash flows stay out of the XIRR.
+      flows: h.open ? { stock: stockFlows[h.symbol] ?? [] } : {}, shown: h.open,
     })
   }
 
@@ -190,7 +228,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     const cls = mfAssetClass(h.fund)
     units.push({
       section: 'mf', part: 'mf', cls, region: cls === 'equity' ? mfRegion(h.fund) : null,
-      invested: h.invested, value: h.currentValue ?? h.invested, gain1d: h.gain1d ?? 0,
+      invested: h.invested, value: h.currentValue ?? h.invested, gain1d: h.gain1d, dayBase: h.dayBase,
       flows: { mf: h.transactions }, shown: true,
     })
   }
@@ -200,23 +238,25 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     const cls = mfAssetClass(fund)
     units.push({
       section: 'mf', part: 'mf', cls, region: cls === 'equity' ? mfRegion(fund) : null,
-      invested: 0, value: 0, gain1d: 0, flows: { mf: txns }, shown: false,
+      invested: 0, value: 0, flows: { mf: txns }, shown: false,
+      ...soldOut(dayMove(mfTrades(txns), day, mfNavs[fund.scheme_code]?.nav ?? null, mfNavs[fund.scheme_code]?.prevNav ?? null)),
     })
   }
 
   // Gold (SGB / physical / ETF-typed batches): one unit per gold type, over every transaction of that type.
-  // Sold-out batches keep their flows. The per-gram price values every type; its 1D is grams x the day's move.
-  const dayMove = goldPrice !== null && prevGoldPrice !== null ? goldPrice - prevGoldPrice : 0
+  // Sold-out batches keep their flows. The per-gram price values every type, on the day and the day before.
+  const goldMove = (trades: DayTrade[]) => dayMove(trades, day, goldPrice, prevGoldPrice)
   for (const type of ['sgb', 'etf', 'physical'] as const) {
     const txns = sgbTransactions.filter(t => (t.gold_type ?? 'sgb') === type)
     if (txns.length === 0) continue
     const batches = sgbBatches.filter(b => b.goldType === type)
     const invested = batches.reduce((s, b) => s + b.invested, 0)
+    const move = goldMove(txns.map(t => ({ trade_date: t.trade_date, trade_type: t.trade_type, units: t.grams, amount: t.amount })))
     units.push({
       section: 'gold', part: type === 'sgb' ? 'sgb' : type === 'physical' ? 'physical' : 'goldcase',
       cls: 'gold', region: null,
       invested, value: batches.reduce((s, b) => s + (b.currentValue ?? b.invested), 0),
-      gain1d: batches.reduce((s, b) => s + b.grams, 0) * dayMove,
+      gain1d: move?.gain ?? null, dayBase: move?.base ?? 0,
       flows: { sgb: txns }, shown: batches.length > 0, awaitsPrice: goldPrice === null,
     })
   }
@@ -235,31 +275,15 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   units.push({
     section: 'ppf', part: 'ppf', cls: 'debt', region: null,
     invested: ppfTransactions.filter(t => t.trade_type === 'deposit').reduce((s, t) => s + t.amount, 0),
-    value: ppfBalance, accrued: ppfEstimate?.amount ?? 0, gain1d: 0, flows: { ppf: ppfTransactions }, shown: ppfTransactions.length > 0 || ppfBalance > 0,
+    value: ppfBalance, accrued: ppfEstimate?.amount ?? 0, gain1d: null, dayBase: 0, flows: { ppf: ppfTransactions }, shown: ppfTransactions.length > 0 || ppfBalance > 0,
   })
   units.push({
     section: 'epf', part: 'epf', cls: 'debt', region: null,
     invested: epfTransactions.filter(t => t.trade_type === 'deposit').reduce((s, t) => s + t.amount, 0),
-    value: epfBalance, accrued: epfEstimate?.amount ?? 0, gain1d: 0, flows: { epf: epfTransactions }, shown: epfTransactions.length > 0 || epfBalance > 0,
+    value: epfBalance, accrued: epfEstimate?.amount ?? 0, gain1d: null, dayBase: 0, flows: { epf: epfTransactions }, shown: epfTransactions.length > 0 || epfBalance > 0,
   })
 
   // ── Rows ──────────────────────────────────────────────────────────────────
-
-  // A holding whose saved price is older than the rest's shows its own date in place of "1D"
-  // (a fund whose NAV publishes a day late; a stock whose price failed on the last tap).
-  const stockDays: Record<string, string> = {}
-  for (const h of allHoldings) {
-    const info = stockPrices[h.symbol]
-    const day = info ? istDay(info.fetchedAt) : null
-    if (day) stockDays[h.symbol] = day
-  }
-  const stockLag = laggingDates(stockDays)
-  const mfDays: Record<string, string> = {}
-  for (const h of mfHoldings) {
-    const day = mfNavs[h.fund.scheme_code]?.navDate
-    if (day) mfDays[h.fund.scheme_code] = day
-  }
-  const mfLag = laggingDates(mfDays)
 
   const stockRowOf = (h: typeof allHoldings[number]): HoldingRowData => {
     const r = returnMetric(h.xirr, h.gain, h.invested)
@@ -274,7 +298,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       ...(foreign && {
         native: `${h.cmp !== null ? `${formatUsd(h.cmp)} · ` : ''}${trimZero(h.qty, 3)} units`,
       }),
-      staleDate: stockLag[h.symbol] ? shortDate(stockLag[h.symbol]) : undefined,
+      staleDate: tagOf(h.symbol),
     }
   }
   const mfRows: HoldingRowData[] = mfHoldings.map(h => {
@@ -285,30 +309,26 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
       cls, region: cls === 'equity' ? mfRegion(h.fund) : null,
       value: h.currentValue, pnl: h.gain, retPct: r.pct, retLabel: r.label,
       dayPct: h.gain1dPct, day: { amount: h.gain1d, pct: h.gain1dPct },
-      staleDate: mfLag[h.fund.scheme_code] ? shortDate(mfLag[h.fund.scheme_code]) : undefined,
+      staleDate: tagOf(h.fund.scheme_code),
     }
   })
-  // Gold rows keep their batch order — no sort control. 1D is grams x the gold price's day move, the
-  // same figure the Gold total sums; with no previous close it is "—" and counts 0.
-  const goldDay = input.goldFetchedAt ? istDay(input.goldFetchedAt) : null
-  const newestStockDay = Object.values(stockDays).reduce<string | null>((a, b) => (a === null || b > a ? b : a), null)
-  const goldStale = goldDay && newestStockDay && goldDay < newestStockDay ? shortDate(goldDay) : undefined
+  // Gold rows keep their batch order — no sort control. A batch's 1D is the same move as its type's, over its
+  // own share of each trade; with no previous price it is "—".
   const goldRows: HoldingRowData[] = sgbBatches.map(b => {
     const r = returnMetric(b.xirr, b.gain, b.invested)
-    const prevValue = goldPrice !== null && prevGoldPrice !== null ? b.grams * prevGoldPrice : null
-    const gain1d = prevValue !== null && b.currentValue !== null ? b.currentValue - prevValue : null
-    const gain1dPct = gain1d !== null && prevValue ? gain1d / prevValue * 100 : null
+    const move = movedBy(goldMove(b.trades))
     return {
       key: b.key, name: goldDisplayName(b), href: `/portfolio/gold/${encodeURIComponent(b.key)}`,
       cls: 'gold', region: null,
       value: b.currentValue, pnl: b.gain, retPct: r.pct, retLabel: r.label,
-      dayPct: gain1dPct, day: { amount: gain1d, pct: gain1dPct }, meta: goldMeta(b), staleDate: goldStale,
+      dayPct: move.gain1dPct, day: { amount: move.gain1d, pct: move.gain1dPct }, meta: goldMeta(b), staleDate: tagOf(GOLD_DAY_KEY),
     }
   })
 
   return {
+    dayLabel: behind,
     scopes: computeScopes(units),
-    rows: { stocks: allHoldings.map(stockRowOf), mf: mfRows, gold: goldRows },
+    rows: { stocks: allHoldings.filter(h => h.open).map(stockRowOf), mf: mfRows, gold: goldRows },
     estimates: { ppf: ppfEstimate, epf: epfEstimate },
   }
 }

@@ -18,44 +18,47 @@ import { latestNavRows, planNavUpdates, syncMfNav, type MfNavRow } from '../mf-n
 const row = (schemeCode: string, navDate: string, nav: number) => ({ schemeCode, navDate, nav })
 const codes = (...c: string[]) => new Set(c)
 
+/** A row without its history, for the tests about the newest and previous NAV. */
+const core = (rows: MfNavRow[]) => rows.map(({ recent: _recent, ...r }) => r)
+
 describe('latestNavRows', () => {
   it('takes the newest NAV and the one before it', () => {
-    expect(latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-21', 49)], codes('1'))).toEqual([
+    expect(core(latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-21', 49)], codes('1')))).toEqual([
       { scheme_code: '1', nav: 50, prev_nav: 49, nav_date: '2026-09-22' },
     ])
   })
 
   it('does not depend on the input row order', () => {
     const rows = [row('1', '2026-09-19', 48), row('1', '2026-09-22', 50), row('1', '2026-09-21', 49)]
-    expect(latestNavRows(rows, codes('1'))).toEqual([
+    expect(core(latestNavRows(rows, codes('1')))).toEqual([
       { scheme_code: '1', nav: 50, prev_nav: 49, nav_date: '2026-09-22' },
     ])
   })
 
   it('accepts a weekend gap of 3 days as a genuine previous NAV', () => {
-    const [r] = latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-19', 49)], codes('1'))
+    const [r] = core(latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-19', 49)], codes('1')))
     expect(r.prev_nav).toBe(49)
   })
 
   it('nulls prev_nav when the two newest rows are more than 4 days apart', () => {
-    const [r] = latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-10', 45)], codes('1'))
+    const [r] = core(latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-10', 45)], codes('1')))
     expect(r).toEqual({ scheme_code: '1', nav: 50, prev_nav: null, nav_date: '2026-09-22' })
   })
 
   it('leaves prev_nav null when the scheme has a single row', () => {
-    const [r] = latestNavRows([row('1', '2026-09-22', 50)], codes('1'))
+    const [r] = core(latestNavRows([row('1', '2026-09-22', 50)], codes('1')))
     expect(r.prev_nav).toBeNull()
   })
 
   it('ignores rows older than the previous one', () => {
     const rows = [row('1', '2026-09-22', 50), row('1', '2026-09-19', 49), row('1', '2026-09-18', 999)]
-    expect(latestNavRows(rows, codes('1'))[0].prev_nav).toBe(49)
+    expect(core(latestNavRows(rows, codes('1')))[0].prev_nav).toBe(49)
   })
 
   it('treats a repeated date as one row, never as the previous NAV', () => {
     const rows = [row('1', '2026-09-22', 50), row('1', '2026-09-22', 50), row('1', '2026-09-21', 49)]
-    expect(latestNavRows(rows, codes('1'))[0].prev_nav).toBe(49)
-    expect(latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-22', 50)], codes('1'))[0].prev_nav).toBeNull()
+    expect(core(latestNavRows(rows, codes('1')))[0].prev_nav).toBe(49)
+    expect(core(latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-22', 50)], codes('1')))[0].prev_nav).toBeNull()
   })
 
   it('keeps schemes independent and drops schemes that are not in mf_funds', () => {
@@ -66,17 +69,17 @@ describe('latestNavRows', () => {
     ]
     const out = latestNavRows(rows, codes('1', '2'))
     expect(out.map(r => r.scheme_code).sort()).toEqual(['1', '2'])
-    expect(out.find(r => r.scheme_code === '2')).toEqual({ scheme_code: '2', nav: 10, prev_nav: null, nav_date: '2026-09-21' })
+    expect(core(out).find(r => r.scheme_code === '2')).toEqual({ scheme_code: '2', nav: 10, prev_nav: null, nav_date: '2026-09-21' })
   })
 
   it('produces nothing for a scheme with no row in the window', () => {
-    expect(latestNavRows([row('1', '2026-09-22', 50)], codes('1', '2'))).toHaveLength(1)
-    expect(latestNavRows([], codes('1'))).toEqual([])
+    expect(core(latestNavRows([row('1', '2026-09-22', 50)], codes('1', '2')))).toHaveLength(1)
+    expect(core(latestNavRows([], codes('1')))).toEqual([])
   })
 })
 
 const saved = (schemeCode: string, navDate: string, nav: number, prevNav: number | null = null): MfNavRow =>
-  ({ scheme_code: schemeCode, nav, prev_nav: prevNav, nav_date: navDate })
+  ({ scheme_code: schemeCode, nav, prev_nav: prevNav, nav_date: navDate, recent: [[navDate, nav]] })
 
 // 2026-09-25 is a Friday, 2026-09-28 the Monday after.
 describe('planNavUpdates', () => {
@@ -92,26 +95,26 @@ describe('planNavUpdates', () => {
   })
 
   it('rolls forward when the feed is exactly 1 day after the saved date', () => {
-    expect(plan([row('1', '2026-09-25', 51)], [saved('1', '2026-09-24', 50, 49)], '1').rolled).toEqual([
+    expect(core(plan([row('1', '2026-09-25', 51)], [saved('1', '2026-09-24', 50, 49)], '1').rolled)).toEqual([
       { scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-25' },
     ])
   })
 
   it('rolls forward Friday → Monday', () => {
     const out = plan([row('1', '2026-09-28', 51)], [saved('1', '2026-09-25', 50)], '1')
-    expect(out.rolled).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-28' }])
+    expect(core(out.rolled)).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-28' }])
     expect(out.fallback.size).toBe(0)
   })
 
   it('does not treat a 3-day gap from a non-Friday as consecutive (Tue → Fri)', () => {
     const out = plan([row('1', '2026-09-25', 51)], [saved('1', '2026-09-22', 50)], '1')
-    expect(out.rolled).toEqual([])
+    expect(core(out.rolled)).toEqual([])
     expect(out.fallback).toEqual(new Set(['1']))
   })
 
   it('falls back on a wider gap: a skipped tap day would mislabel a 2-day move as 1D (Tue → Thu)', () => {
     const out = plan([row('1', '2026-09-24', 51)], [saved('1', '2026-09-22', 50)], '1')
-    expect(out.rolled).toEqual([])
+    expect(core(out.rolled)).toEqual([])
     expect(out.fallback).toEqual(new Set(['1']))
   })
 
@@ -147,7 +150,7 @@ describe('planNavUpdates', () => {
 
 function makeService({
   funds = [{ scheme_code: '1' }, { scheme_code: '2' }] as { scheme_code: string }[],
-  navs = [] as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string }[],
+  navs = [] as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string; recent?: unknown }[],
   fundError = null as { message: string } | null,
   navsError = null as { message: string } | null,
   upsertError = null as { message: string } | null,
@@ -175,7 +178,7 @@ describe('syncMfNav', () => {
     expect(from).toHaveBeenCalledWith('mf_funds')
     expect(fundSelect).toHaveBeenCalledWith('scheme_code')
     expect(from).toHaveBeenCalledWith('mf_navs')
-    expect(navSelect).toHaveBeenCalledWith('scheme_code, nav, prev_nav, nav_date')
+    expect(navSelect).toHaveBeenCalledWith('scheme_code, nav, prev_nav, nav_date, recent')
     expect(inFn).toHaveBeenCalledWith('scheme_code', ['1', '2'])
   })
 
@@ -190,14 +193,14 @@ describe('syncMfNav', () => {
     expect(fetchAmfiNavHistory).not.toHaveBeenCalled()
     const [rows, opts] = upsert.mock.calls[0]
     expect(opts).toEqual({ onConflict: 'scheme_code' })
-    expect(rows).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-25' }])
+    expect(core(rows)).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-25' }])
   })
 
   it('coerces numeric strings from the saved read before using them as prev_nav', async () => {
     fetchAmfiLatestNavs.mockResolvedValue([row('1', '2026-09-25', 51)])
-    const { service, upsert } = makeService({ navs: [{ scheme_code: '1', nav: '50.1234', prev_nav: null, nav_date: '2026-09-24' }] })
+    const { service, upsert } = makeService({ navs: [{ scheme_code: '1', nav: '50.1234', prev_nav: null, nav_date: '2026-09-24', recent: [['2026-09-24', 50.1234]] }] })
     await syncMfNav(service)
-    expect(upsert.mock.calls[0][0]).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50.1234, nav_date: '2026-09-25' }])
+    expect(core(upsert.mock.calls[0][0])).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50.1234, nav_date: '2026-09-25' }])
   })
 
   it('writes nothing when every scheme is already current', async () => {
@@ -224,7 +227,7 @@ describe('syncMfNav', () => {
     expect(to).toBe(now)
     expect(from).toEqual(new Date(2026, 8, 16, 12))
     expect(upsert).toHaveBeenCalledTimes(1)
-    expect(upsert.mock.calls[0][0]).toEqual([
+    expect(core(upsert.mock.calls[0][0])).toEqual([
       { scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-25' },
       { scheme_code: '2', nav: 10, prev_nav: 9.9, nav_date: '2026-09-25' },
     ])
@@ -235,7 +238,7 @@ describe('syncMfNav', () => {
     fetchAmfiNavHistory.mockResolvedValue([row('1', '2026-09-25', 50), row('1', '2026-09-24', 49)])
     const { service, upsert } = makeService()
     await syncMfNav(service)
-    expect(upsert.mock.calls[0][0]).toEqual([{ scheme_code: '1', nav: 50, prev_nav: 49, nav_date: '2026-09-25' }])
+    expect(core(upsert.mock.calls[0][0])).toEqual([{ scheme_code: '1', nav: 50, prev_nav: 49, nav_date: '2026-09-25' }])
   })
 
   it('does not write when the window has nothing for the fallback schemes', async () => {
@@ -253,7 +256,7 @@ describe('syncMfNav', () => {
 
     await expect(syncMfNav(service)).rejects.toThrow('no NAV rows')
 
-    expect(upsert.mock.calls[0][0]).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-25' }])
+    expect(core(upsert.mock.calls[0][0])).toEqual([{ scheme_code: '1', nav: 51, prev_nav: 50, nav_date: '2026-09-25' }])
   })
 
   it('throws when the latest feed fails, without touching the table', async () => {
@@ -281,5 +284,22 @@ describe('syncMfNav', () => {
     fetchAmfiLatestNavs.mockResolvedValue([row('1', '2026-09-25', 51)])
     const { service } = makeService({ navs: [saved('1', '2026-09-24', 50)], upsertError: { message: 'boom' } })
     await expect(syncMfNav(service)).rejects.toThrow('boom')
+  })
+})
+
+describe('NAV history', () => {
+  it('a window keeps every date of a scheme, oldest first', () => {
+    const [r] = latestNavRows([row('1', '2026-09-22', 50), row('1', '2026-09-18', 48), row('1', '2026-09-21', 49)], codes('1'))
+    expect(r.recent).toEqual([['2026-09-18', 48], ['2026-09-21', 49], ['2026-09-22', 50]])
+  })
+
+  it('a roll forward appends to the saved history', () => {
+    const { rolled } = planNavUpdates([row('1', '2026-09-25', 51)], [saved('1', '2026-09-24', 50)], codes('1'))
+    expect(rolled[0].recent).toEqual([['2026-09-24', 50], ['2026-09-25', 51]])
+  })
+
+  it('a row saved without history takes the window, even when the feed is no newer', () => {
+    const { fallback } = planNavUpdates([row('1', '2026-09-25', 50)], [{ ...saved('1', '2026-09-25', 50), recent: null }], codes('1'))
+    expect(fallback).toEqual(new Set(['1']))
   })
 })

@@ -79,11 +79,11 @@ export default function PortfolioClient({
       const res = await fetch('/api/portfolio/prices/refresh', { method: 'POST' })
       if (res.ok) {
         const body = await res.json() as {
-          stocks?: { failed?: unknown[] }; gold?: string
+          stocks?: { failed?: unknown[] }; gold?: string; market?: string
           us?: { requested: number; updated: number; fx: string }
         }
         const usFailed = body.us !== undefined && (body.us.updated < body.us.requested || body.us.fx === 'failed')
-        outcome = (body.stocks?.failed?.length ?? 0) > 0 || body.gold === 'failed' || usFailed ? 'partial' : 'updated'
+        outcome = (body.stocks?.failed?.length ?? 0) > 0 || body.gold === 'failed' || body.market === 'failed' || usFailed ? 'partial' : 'updated'
       }
     } catch { /* outcome stays 'partial'; fall through to the re-render below */ }
     setRefreshResult(outcome)
@@ -147,8 +147,8 @@ export default function PortfolioClient({
           <SCell label="XIRR p.a." pct={summary.xirr !== null ? summary.xirr * 100 : null} signed />
         </div>
         <div className="flex flex-col gap-3.5">
-          <SCell label="1D Gain" amount={summary.totalGain1d} signed />
-          <SCell label="1D %" pct={summary.dayPct} signed />
+          <SCell label={`${data.dayLabel ?? '1D'} Gain`} amount={summary.totalGain1d} signed />
+          <SCell label={`${data.dayLabel ?? '1D'} %`} pct={summary.dayPct} signed />
         </div>
       </div>
 

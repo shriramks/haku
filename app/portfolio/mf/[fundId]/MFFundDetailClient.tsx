@@ -16,7 +16,9 @@ interface Props {
   fund: MFund
   transactions: MFTransaction[]
   nav: number | null
-  prevNav: number | null
+  /** The day's gain and what it is measured against, as the Portfolio row has it. */
+  move: { gain: number; base: number } | null
+  dayLabel: string
   navDate: string | null
 }
 
@@ -29,12 +31,12 @@ function groupByMonth(txns: MFTransaction[]) {
   return Array.from(map.entries()).map(([month, items]) => ({ month, items }))
 }
 
-export default function MFFundDetailClient({ fund, transactions, nav, prevNav, navDate }: Props) {
+export default function MFFundDetailClient({ fund, transactions, nav, move, dayLabel, navDate }: Props) {
   const router = useRouter()
 
   const holding = useMemo(
-    () => computeMFHolding(fund, transactions, nav, prevNav),
-    [fund, transactions, nav, prevNav]
+    () => computeMFHolding(fund, transactions, nav),
+    [fund, transactions, nav]
   )
 
   const sortedTxns = useMemo(
@@ -82,9 +84,9 @@ export default function MFFundDetailClient({ fund, transactions, nav, prevNav, n
           valueColor={getGainColor(holding?.gain ?? null)}
         />
         <DetailRow
-          label="1D Gain"
-          value={holding ? <><Num amount={holding.gain1d} signed />{'  '}<Num pct={holding.gain1dPct} signed /></> : '—'}
-          valueColor={getGainColor(holding?.gain1d ?? null)}
+          label={`${dayLabel} Gain`}
+          value={holding ? <><Num amount={move?.gain ?? null} signed />{'  '}<Num pct={move && move.base > 0 ? move.gain / move.base * 100 : null} signed /></> : '—'}
+          valueColor={getGainColor(move?.gain ?? null)}
         />
         <DetailRow
           label="XIRR p.a."

@@ -4,6 +4,8 @@
  */
 
 import { parseYahooFxHistory, type FxRate } from './fx'
+import type { Bar, DayCloses } from './price-day'
+import { istDay } from './price-freshness'
 
 const YAHOO_UA = 'Mozilla/5.0'
 const TIMEOUT_MS = 8000
@@ -310,4 +312,61 @@ export async function fetchSp500Level(): Promise<number | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * Completed daily closes from a Yahoo v8 chart response, dated in the exchange's own zone: the last price of
+ * each day, so hourly bars give one close a day. Today's (IST) day and a session still trading are left out.
+ * Null when there is none.
+ */
+export function parseYahooDailyCloses(json: unknown, now: Date): DayCloses | null {
+  const result = (json as { chart?: { result?: unknown[] } })?.chart?.result?.[0] as
+    | {
+        meta?: { exchangeTimezoneName?: string; currentTradingPeriod?: { regular?: { start?: number; end?: number } } }
+        timestamp?: number[]
+        indicators?: { quote?: { close?: (number | null)[] }[] }
+      }
+    | undefined
+  const on = istDay(now.toISOString())!
+  const dayOf = new Intl.DateTimeFormat('en-CA', { timeZone: result?.meta?.exchangeTimezoneName ?? 'Asia/Kolkata' })
+  const session = result?.meta?.currentTradingPeriod?.regular
+  const open = session?.start && session.end && now.getTime() < session.end * 1000
+    ? dayOf.format(new Date(session.start * 1000)) : null
+  const closes = result?.indicators?.quote?.[0]?.close ?? []
+  const byDate = new Map<string, number>()
+  ;(result?.timestamp ?? []).forEach((ts, i) => {
+    const close = closes[i]
+    if (close == null || !(close > 0)) return
+    const day = dayOf.format(new Date(ts * 1000))
+    if (day < on && day !== open) byDate.set(day, close)
+  })
+  const bars: Bar[] = [...byDate].sort(([a], [b]) => a.localeCompare(b))
+  return bars.length > 0 ? { on, bars } : null
+}
+
+/**
+ * About a month of completed daily closes for a full Yahoo symbol, read off hourly bars: Yahoo's daily bars
+ * have holes on recent days (#260). The last hourly price can differ a little from the official close.
+ * Null on any failure.
+ */
+export async function fetchDailyCloses(yahooSymbol: string): Promise<DayCloses | null> {
+  try {
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}?range=1mo&interval=60m`,
+      yahooInit(),
+    )
+    if (!res.ok) return null
+    return parseYahooDailyCloses(await res.json(), new Date())
+  } catch {
+    return null
+  }
+}
+
+/** INR per gram by day: each COMEX close at that day's (or the latest earlier) USD->INR. */
+export function goldCloses(gold: DayCloses, usdInr: DayCloses): DayCloses {
+  const bars = gold.bars.flatMap(([day, usdPerOz]): Bar[] => {
+    const rate = usdInr.bars.findLast(([d]) => d <= day)?.[1]
+    return rate === undefined ? [] : [[day, goldPerGram(usdPerOz, rate)]]
+  })
+  return { on: gold.on, bars }
 }

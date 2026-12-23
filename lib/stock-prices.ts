@@ -5,6 +5,7 @@ import { seqCost } from './compute'
 import type { Transaction } from './types'
 import type { CmpQuoteBatch } from './market-data'
 import type { StockPriceInfo } from './resolve-cmp'
+import { dayBefore } from './price-day'
 
 export { resolveCmp, type StockPriceInfo } from './resolve-cmp'
 
@@ -18,7 +19,21 @@ export const HELD_QTY_EPSILON = 0.001
  */
 export const GOLD_PRICE_KEY = '_GOLD_INR_PER_GRAM'
 
+/** The Nifty's row in stock_prices; its closes are the list of trading days (lib/price-day.ts). */
+export const MARKET_KEY = '_NIFTY'
+
 type HeldTxn = Pick<Transaction, 'symbol' | 'trade_date' | 'trade_type' | 'quantity' | 'amount'>
+
+/**
+ * Symbols the Portfolio needs prices for: those held, and those traded in the last 30 days, so a day's
+ * change still counts a position sold on it.
+ */
+export function pricedSymbols(transactions: HeldTxn[], today: string): string[] {
+  let since = today
+  for (let i = 0; i < 30; i++) since = dayBefore(since)
+  const recent = transactions.filter(t => t.trade_date >= since).map(t => t.symbol)
+  return [...new Set([...heldSymbols(transactions), ...recent])].sort()
+}
 
 /** Symbols with a live position (net qty > 0) across all of a user's stock transactions, sorted. */
 export function heldSymbols(transactions: HeldTxn[]): string[] {

@@ -3,7 +3,7 @@ import { computeScopes, inScope, wholePercents, type ScopeUnit } from '../portfo
 
 const unit = (o: Partial<ScopeUnit>): ScopeUnit => ({
   section: 'stocks', part: 'stock', cls: 'equity', region: 'india',
-  invested: 100, value: 120, gain1d: 1, flows: {}, shown: true, ...o,
+  invested: 100, value: 120, gain1d: 1, dayBase: 100, flows: {}, shown: true, ...o,
 })
 
 // The mock's money: Equity 31 (India 22 / US 9), Debt 13.5, Gold 5.5 — 50 in all (illustrative).
@@ -34,14 +34,14 @@ describe('computeScopes', () => {
 
   it('Equity + Debt + Gold = All, for value, invested and 1D', () => {
     for (const f of ['totalCurrent', 'totalInvested', 'totalGain1d'] as const) {
-      expect(v('equity')[f] + v('debt')[f] + v('gold')[f]).toBeCloseTo(v('all')[f])
+      expect(v('equity')[f]! + v('debt')[f]! + v('gold')[f]!).toBeCloseTo(v('all')[f]!)
     }
     expect(v('all').totalCurrent).toBeCloseTo(50)
   })
 
   it('India + US = Equity', () => {
     for (const f of ['totalCurrent', 'totalInvested', 'totalGain1d'] as const) {
-      expect(v('india')[f] + v('us')[f]).toBeCloseTo(v('equity')[f])
+      expect(v('india')[f]! + v('us')[f]!).toBeCloseTo(v('equity')[f]!)
     }
     expect(v('us').totalCurrent).toBeCloseTo(9)
   })
@@ -145,5 +145,17 @@ describe('wholePercents', () => {
   it('keeps a zero value at zero and an empty total at zero', () => {
     expect(wholePercents([5, 0], 5, 100)).toEqual([100, 0])
     expect(wholePercents([0, 0], 0, 0)).toEqual([0, 0])
+  })
+})
+
+describe('computeScopes — 1D', () => {
+  it('1D % is over what moved: a ledger or an unpriced holding is in neither figure', () => {
+    const s = computeScopes([
+      unit({ value: 102, gain1d: 2, dayBase: 100 }),
+      unit({ section: 'ppf', part: 'ppf', cls: 'debt', region: null, value: 900, gain1d: null, dayBase: 0 }),
+    ])
+    expect(s.all!.summary.totalGain1d).toBe(2)
+    expect(s.all!.summary.dayPct).toBeCloseTo(2)
+    expect(s.debt!.summary).toMatchObject({ totalGain1d: null, dayPct: null })
   })
 })

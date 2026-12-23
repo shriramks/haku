@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Bar } from './price-day'
 import { fetchAmfiLatestNavs, fetchAmfiNavHistory, isNavStale, type AmfiNavHistoryRow } from './amfi'
 
 // Clears the worst holiday cluster (a calendar week can hold as few as 2 trading days)
@@ -10,11 +11,15 @@ const WINDOW_DAYS = 10
 // stopped #112's 202% XIRR bug from recurring.
 const PREV_NAV_MAX_GAP_DAYS = 4
 
+// NAVs kept per scheme: the Portfolio may be a few sessions behind the newest one.
+const RECENT_NAVS = 15
+
 export interface MfNavRow {
   scheme_code: string
   nav: number
   prev_nav: number | null
   nav_date: string
+  recent: Bar[] | null
 }
 
 /**
@@ -38,11 +43,19 @@ export function latestNavRows(rows: AmfiNavHistoryRow[], schemeCodes: ReadonlySe
     }
   }
 
+  const recent = new Map<string, Map<string, number>>()
+  for (const row of rows) {
+    if (!schemeCodes.has(row.schemeCode)) continue
+    const byDate = recent.get(row.schemeCode) ?? new Map<string, number>()
+    recent.set(row.schemeCode, byDate.set(row.navDate, row.nav))
+  }
+
   return [...top.values()].map(({ latest, prev }) => ({
     scheme_code: latest.schemeCode,
     nav: latest.nav,
     prev_nav: prev && !isNavStale(prev.navDate, new Date(latest.navDate + 'T00:00:00'), PREV_NAV_MAX_GAP_DAYS) ? prev.nav : null,
     nav_date: latest.navDate,
+    recent: [...recent.get(latest.schemeCode)!].sort(([a], [b]) => a.localeCompare(b)).slice(-RECENT_NAVS),
   }))
 }
 
@@ -70,7 +83,7 @@ function isNextTradingDay(savedDate: string, feedDate: string): boolean {
  *  - feed date equals or precedes the saved date → nothing to do;
  *  - feed is the next trading day after the saved date → `rolled`: `nav` = feed,
  *    `prev_nav` = the saved nav, `nav_date` = feed;
- *  - no saved row, or any other gap → `fallback`, for the exact 10-day window logic.
+ *  - no saved row or history, or any other gap → `fallback`, for the exact 10-day window logic.
  * A scheme absent from the feed produces nothing, so its saved row is left alone.
  * Accepted edge: a fund that publishes on weekends can get a Fri → Mon `prev_nav`.
  */
@@ -91,10 +104,11 @@ export function planNavUpdates(
   const fallback = new Set<string>()
   for (const [code, row] of latest) {
     const prior = savedByCode.get(code)
-    if (!prior) fallback.add(code)
+    if (!prior?.recent) fallback.add(code)
     else if (row.navDate <= prior.nav_date) continue
     else if (isNextTradingDay(prior.nav_date, row.navDate)) {
-      rolled.push({ scheme_code: code, nav: row.nav, prev_nav: prior.nav, nav_date: row.navDate })
+      const recent: Bar[] = [...prior.recent, [row.navDate, row.nav]]
+      rolled.push({ scheme_code: code, nav: row.nav, prev_nav: prior.nav, nav_date: row.navDate, recent: recent.slice(-RECENT_NAVS) })
     } else fallback.add(code)
   }
   return { rolled, fallback }
@@ -114,15 +128,16 @@ async function readKnownSchemes(service: SupabaseClient): Promise<{ schemeCodes:
 
   const { data, error } = await service
     .from('mf_navs')
-    .select('scheme_code, nav, prev_nav, nav_date')
+    .select('scheme_code, nav, prev_nav, nav_date, recent')
     .in('scheme_code', [...schemeCodes])
   if (error) throw new Error(error.message)
-  const saved = ((data ?? []) as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string }[])
+  const saved = ((data ?? []) as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string; recent: Bar[] | null }[])
     .map(r => ({
       scheme_code: r.scheme_code,
       nav: Number(r.nav),
       prev_nav: r.prev_nav === null ? null : Number(r.prev_nav),
       nav_date: r.nav_date,
+      recent: r.recent,
     }))
   return { schemeCodes, saved }
 }

@@ -116,10 +116,6 @@ describe('buildPortfolio — stocks', () => {
     expect(withBand.rows.stocks[2].value).toBeCloseTo(240)    // CCC: 4 × 60
   })
 
-  it('a holding priced a day behind the rest carries its own date', () => {
-    expect(d.rows.stocks.map(r => r.staleDate)).toEqual([undefined, '24 Sep', undefined])
-  })
-
   it('exited positions are not rows', () => {
     const sold = build({
       stockTxns: [
@@ -135,7 +131,7 @@ describe('buildPortfolio — stocks', () => {
 describe('buildPortfolio — mutual funds', () => {
   const d = build(mfInput)
 
-  it('rows are sorted by name and carry class, value and per-row NAV date', () => {
+  it('rows are sorted by name and carry class and value', () => {
     // Names go through fundDisplayName, so the fixtures' trailing "Fund" is not shown.
     expect(d.rows.mf.map(r => r.name)).toEqual(['Alpha Flexi Cap', 'Beta Liquid'])
     expect(d.rows.mf.map(r => r.cls)).toEqual(['equity', 'debt'])
@@ -143,7 +139,7 @@ describe('buildPortfolio — mutual funds', () => {
     expect(d.rows.mf[0].value).toBeCloseTo(6000)
     expect(d.rows.mf[0].day?.amount).toBeCloseTo(100)     // 100 units × (60 − 59)
     expect(d.rows.mf[0].href).toBe('/portfolio/mf/f1')
-    expect(d.rows.mf.map(r => r.staleDate)).toEqual([undefined, '24 Sep'])
+    expect(d.rows.mf.map(r => r.staleDate)).toEqual([undefined, undefined])
   })
 
   it('the MF header follows the scope: all funds, equity funds, or debt funds', () => {
@@ -196,16 +192,10 @@ describe('buildPortfolio — gold', () => {
     expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(70000)
   })
 
-  it('no previous close: the row shows no 1D and the total adds 0', () => {
+  it('no previous close: neither the row nor the total has a 1D', () => {
     const d = build(goldInput, { prevGoldPrice: null })
     expect(d.rows.gold[0].day).toEqual({ amount: null, pct: null })
-    expect(sum(d, 'gold').totalGain1d).toBe(0)
-  })
-
-  it('a gold price older than the stocks\' puts its date on the row', () => {
-    const stock = { stockTxns: [buyStock('AAA', '2026-01-10', 1, 10)], stockPrices: { AAA: { cmp: 12, prevClose: 11, fetchedAt: '2026-09-25T10:00:00Z' } } }
-    expect(build(goldInput, stock, { goldFetchedAt: '2026-09-24T10:00:00Z' }).rows.gold[0].staleDate).toBe('24 Sep')
-    expect(build(goldInput, stock, { goldFetchedAt: '2026-09-25T10:00:00Z' }).rows.gold[0].staleDate).toBeUndefined()
+    expect(sum(d, 'gold').totalGain1d).toBeNull()
   })
 
   it('before the first Prices tap (no gold price) the row has no value and the batch counts at cost', () => {
@@ -340,7 +330,7 @@ describe('buildPortfolio — scopes', () => {
 
   it('Equity + Debt + Gold = All', () => {
     for (const f of ['totalCurrent', 'totalInvested', 'totalGain1d'] as const) {
-      expect(sum(d, 'equity')[f] + sum(d, 'debt')[f] + sum(d, 'gold')[f]).toBeCloseTo(sum(d, 'all')[f])
+      expect(sum(d, 'equity')[f]! + sum(d, 'debt')[f]! + sum(d, 'gold')[f]!).toBeCloseTo(sum(d, 'all')[f]!)
     }
     // equity = stocks + equity MF; debt = debt MF + PPF + EPF; gold = SGB
     expect(sum(d, 'equity').totalCurrent).toBeCloseTo(2350 + 6000)
@@ -352,7 +342,9 @@ describe('buildPortfolio — scopes', () => {
     // stocks: AAA +20, BBB 5 × (190 − 195) = −25, CCC none; MF: +100 and 10 × 1 = +10; gold: 10 × 100 = +1000
     const gain1d = 20 - 25 + 110 + 1000
     expect(sum(d, 'all').totalGain1d).toBeCloseTo(gain1d)
-    expect(sum(d, 'all').dayPct).toBeCloseTo(gain1d / (sum(d, 'all').totalCurrent - gain1d) * 100)
+    // over the previous value of what moved: no ledger, and not the unpriced CCC
+    const base = 10 * 118 + 5 * 195 + 100 * 59 + 10 * 1009 + 10 * 6900
+    expect(sum(d, 'all').dayPct).toBeCloseTo(gain1d / base * 100)
   })
 
   it('overall XIRR is computed when everything is priced', () => {
@@ -374,7 +366,7 @@ describe('buildPortfolio — scopes', () => {
     const e = build()
     expect(Object.keys(e.scopes)).toEqual(['all'])
     expect(e.scopes.all!.summary).toMatchObject({
-      totalCurrent: 0, totalInvested: 0, totalGain: 0, totalGain1d: 0, dayPct: null, xirr: null,
+      totalCurrent: 0, totalInvested: 0, totalGain: 0, totalGain1d: null, dayPct: null, xirr: null,
     })
     expect(e.scopes.all!.sections).toEqual({})
     expect(e.rows).toEqual({ stocks: [], mf: [], gold: [] })
@@ -473,11 +465,6 @@ describe('buildPortfolio — non-INR instruments on the stock path (#153)', () =
   it('without a price the native line shows units only', () => {
     const d = build(usInput, { stockPrices: {} })
     expect(d.rows.stocks[0].native).toBe('10 units')
-  })
-
-  it('a price a day behind the rest carries its own date, like stocks', () => {
-    const d = build(both, { stockPrices: { ...stockPrices, VUAA: { cmp: 120, prevClose: 118, fetchedAt: '2026-09-23T10:00:00Z' } } })
-    expect(d.rows.stocks.find(r => r.key === 'VUAA')?.staleDate).toBe('23 Sep')
   })
 
   it('a fully sold holding is not a row and adds nothing', () => {

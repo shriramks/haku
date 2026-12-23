@@ -74,6 +74,8 @@ export interface MFHolding {
 export interface SGBBatch {
   key: string               // date for SGB ("Nov 2021"), name for ETF/Physical
   transactions: SGBTransaction[]
+  /** This batch's purchases and its share of each sale, in grams. */
+  trades: { trade_date: string; trade_type: string; units: number; amount: number }[]
   grams: number
   invested: number
   maturityDate: string | null

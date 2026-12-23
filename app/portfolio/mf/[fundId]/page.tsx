@@ -1,5 +1,8 @@
 import { redirect } from 'next/navigation'
 import { getUserId, getMFFunds, getMFTransactions, getMFNavs } from '@/lib/data'
+import { loadPortfolio } from '@/lib/load-portfolio'
+import { dayMove } from '@/lib/price-day'
+import { shortDate } from '@/lib/price-freshness'
 import MFFundDetailClient from './MFFundDetailClient'
 
 export default async function MFFundDetailPage({
@@ -22,7 +25,12 @@ export default async function MFFundDetailPage({
   if (!fund) redirect('/portfolio')
   const transactions = mfTransactions.filter(t => t.fund_id === fundId)
 
-  const navInfo = (await getMFNavs([fund.scheme_code]))[fund.scheme_code]
+  // The same day's NAV as the Portfolio row; a fund no longer held is not in that read.
+  const loaded = await loadPortfolio()
+  const navInfo = loaded?.input.mfNavs[fund.scheme_code] ?? (await getMFNavs([fund.scheme_code]))[fund.scheme_code]
+  const day = loaded?.input.day ?? null
+  const move = dayMove(transactions, day, navInfo?.nav ?? null, loaded?.input.mfNavs[fund.scheme_code]?.prevNav ?? null)
+  const behind = day?.stuck[fund.scheme_code] ?? day?.behind
 
   return (
     <>
@@ -30,7 +38,8 @@ export default async function MFFundDetailPage({
         fund={fund}
         transactions={transactions}
         nav={navInfo?.nav ?? null}
-        prevNav={navInfo?.prevNav ?? null}
+        move={move}
+        dayLabel={behind ? shortDate(behind) : '1D'}
         navDate={navInfo?.navDate ?? null}
       />
     </>

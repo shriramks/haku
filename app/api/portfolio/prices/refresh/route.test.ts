@@ -8,16 +8,20 @@ const fetchGoldPrice = vi.fn()
 const ensureStocks = vi.fn()
 const fetchUsdInrRecent = vi.fn()
 const syncMfNav = vi.fn()
+const fetchDailyCloses = vi.fn()
+const goldCloses = vi.fn()
 
 vi.mock('@/lib/supabase-server', () => ({ createSupabaseServerClient }))
 vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient }))
 vi.mock('@/lib/data', () => ({ getStockPrices }))
 vi.mock('@/lib/stock-master', () => ({ ensureStocks }))
-vi.mock('@/lib/market-data', () => ({ fetchCmpBatch, fetchGoldPrice, fetchUsdInrRecent }))
+vi.mock('@/lib/market-data', () => ({ fetchCmpBatch, fetchGoldPrice, fetchUsdInrRecent, fetchDailyCloses, goldCloses }))
 vi.mock('@/lib/mf-nav-sync', () => ({ syncMfNav }))
 
 import { GOLD_PRICE_KEY } from '@/lib/stock-prices'
 import { USDINR_PRICE_KEY } from '@/lib/fx'
+
+const CLOSES = { on: '2026-10-09', bars: [['2026-10-07', 1], ['2026-10-08', 2]] }
 
 type Txn = { symbol: string; trade_date: string; trade_type: 'buy' | 'sell'; quantity: number; amount: number }
 
@@ -75,6 +79,9 @@ describe('POST /api/portfolio/prices/refresh', () => {
       symbol: s, yahooSymbol: s === 'VUAA' ? 'VUAA.L' : `${s}.NS`, currency: s === 'VUAA' ? 'USD' : 'INR',
     }])))
     fetchUsdInrRecent.mockResolvedValue([])
+    // Every series is there except the Nifty's, so a test sees only the rows it is about.
+    fetchDailyCloses.mockImplementation(async (symbol: string) => symbol === '^NSEI' ? null : CLOSES)
+    goldCloses.mockReturnValue(CLOSES)
   })
 
   it('returns 401 and touches nothing when signed out', async () => {
@@ -296,7 +303,7 @@ describe('POST /api/portfolio/prices/refresh', () => {
     it('adds no NAV figures to the response', async () => {
       setup({ ...mfHolder, txns: [buy('TCS')] })
       fetchCmpBatch.mockResolvedValue({ prices: { TCS: 4000 }, prevClose: {} })
-      expect(Object.keys(await (await post()).json()).sort()).toEqual(['fetchedAt', 'gold', 'stocks', 'us'])
+      expect(Object.keys(await (await post()).json()).sort()).toEqual(['fetchedAt', 'gold', 'market', 'stocks', 'us'])
     })
 
     it('returns 500 when the funds read fails, before fetching anything', async () => {
@@ -355,4 +362,40 @@ describe('POST /api/portfolio/prices/refresh', () => {
     const body = await (await post()).json()
     expect(body.us).toEqual({ requested: 1, updated: 0, fx: 'failed' })
   })
+  describe('daily closes', () => {
+    it('saves each row with its closes, and the Nifty\'s as the trading days', async () => {
+      fetchDailyCloses.mockResolvedValue(CLOSES)
+      const { upsert } = setup({ txns: [buy('TCS')] })
+      fetchCmpBatch.mockResolvedValue({ prices: { TCS: 4000 }, prevClose: {} })
+      const body = await (await post()).json()
+      expect(fetchDailyCloses).toHaveBeenCalledWith('TCS.NS')
+      expect(upsert.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ symbol: 'TCS', closes: CLOSES }),
+        expect.objectContaining({ symbol: '_NIFTY', cmp: 2, prev_close: 1, closes: CLOSES }),
+      ])
+      expect(body.market).toBe('updated')
+    })
+
+    it('a symbol whose closes failed is written apart, keeping its saved closes, and reported failed', async () => {
+      fetchDailyCloses.mockImplementation(async (s: string) => s === 'CAMS.NS' ? null : CLOSES)
+      const { upsert } = setup({ txns: [buy('TCS'), buy('CAMS')] })
+      fetchCmpBatch.mockResolvedValue({ prices: { TCS: 4000, CAMS: 800 }, prevClose: {} })
+      const body = await (await post()).json()
+      expect(upsert).toHaveBeenCalledTimes(2)
+      const without = upsert.mock.calls[1][0]
+      expect(without.map((r: { symbol: string }) => r.symbol)).toEqual(['CAMS'])
+      expect(without[0]).not.toHaveProperty('closes')
+      expect(body.stocks).toMatchObject({ requested: 2, updated: 1, failed: ['CAMS'] })
+    })
+
+    it('fetches the closes of a position sold lately, and does not report it', async () => {
+      const today = new Date().toISOString().slice(0, 10)
+      setup({ txns: [buy('TCS'), { symbol: 'TCS', trade_date: today, trade_type: 'sell', quantity: 10, amount: 1000 }] })
+      fetchCmpBatch.mockResolvedValue({ prices: {}, prevClose: {} })
+      const body = await (await post()).json()
+      expect(fetchCmpBatch).toHaveBeenCalledWith([{ symbol: 'TCS', yahooSymbol: 'TCS.NS' }])
+      expect(body.stocks.failed).toEqual([])
+    })
+  })
+
 })

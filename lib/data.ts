@@ -1,4 +1,5 @@
 // Server-side data fetching helpers (used in Server Components only)
+import type { Bar, DayCloses } from './price-day'
 import type { TradeSymbols } from './trade-chips'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
@@ -328,6 +329,8 @@ export interface MFNavInfo {
   nav: number
   prevNav: number | null
   navDate: string
+  /** Recent daily NAVs, what the Portfolio reads. */
+  recent?: Bar[] | null
 }
 
 /**
@@ -343,15 +346,16 @@ export async function getMFNavs(schemeCodes: string[]): Promise<Record<string, M
 
   const data = must(await createSupabaseServiceClient()
     .from('mf_navs')
-    .select('scheme_code, nav, prev_nav, nav_date')
+    .select('scheme_code, nav, prev_nav, nav_date, recent')
     .in('scheme_code', schemeCodes))
 
   const result: Record<string, MFNavInfo> = {}
-  for (const row of (data ?? []) as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string }[]) {
+  for (const row of (data ?? []) as { scheme_code: string; nav: number | string; prev_nav: number | string | null; nav_date: string; recent: Bar[] | null }[]) {
     result[row.scheme_code] = {
       nav: Number(row.nav),
       prevNav: row.prev_nav === null ? null : Number(row.prev_nav),
       navDate: row.nav_date,
+      recent: row.recent,
     }
   }
   return result
@@ -369,15 +373,16 @@ export async function getStockPrices(symbols: string[]): Promise<Record<string, 
 
   const data = must(await createSupabaseServiceClient()
     .from('stock_prices')
-    .select('symbol, cmp, prev_close, fetched_at')
+    .select('symbol, cmp, prev_close, fetched_at, closes')
     .in('symbol', symbols))
 
   const result: Record<string, StockPriceInfo> = {}
-  for (const row of (data ?? []) as { symbol: string; cmp: number; prev_close: number | null; fetched_at: string }[]) {
+  for (const row of (data ?? []) as { symbol: string; cmp: number; prev_close: number | null; fetched_at: string; closes: DayCloses | null }[]) {
     result[row.symbol] = {
       cmp: Number(row.cmp),
       prevClose: row.prev_close === null ? null : Number(row.prev_close),
       fetchedAt: row.fetched_at,
+      closes: row.closes,
     }
   }
   return result

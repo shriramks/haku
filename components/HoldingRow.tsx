@@ -18,7 +18,7 @@ export interface HoldingRowData extends SortableHolding, ScopeTag {
   // `cls` and `region` (ScopeTag) are what the Portfolio scope filters rows by; they are not drawn on the row.
   /** Native-currency line under the name, e.g. "$110.42 · 62 units" (direct USD holdings only). */
   native?: string
-  /** Shown in place of the "1D" label when this holding's price is older than the rest's (#121.b). */
+  /** Shown in place of the "1D" label when the figure is not the previous session's (#260). */
   staleDate?: string
 }
 

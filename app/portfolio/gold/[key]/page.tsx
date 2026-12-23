@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
-import { getUserId, getSGBTransactions, getGoldPrice } from '@/lib/data'
+import { getUserId, getSGBTransactions } from '@/lib/data'
+import { loadPortfolio } from '@/lib/load-portfolio'
 import { allocateSGBBatches } from '@/lib/sgb-compute'
 import GoldDetailClient from './GoldDetailClient'
 
@@ -12,7 +13,7 @@ export default async function GoldDetailPage({
 
   if (!(await getUserId())) redirect('/login')
 
-  const [sgbTransactions, goldPrice] = await Promise.all([getSGBTransactions(), getGoldPrice()])
+  const [sgbTransactions, loaded] = await Promise.all([getSGBTransactions(), loadPortfolio()])
   if (!allocateSGBBatches(sgbTransactions, null).some(b => b.key === key)) redirect('/portfolio')
 
   return (
@@ -20,7 +21,7 @@ export default async function GoldDetailPage({
       <GoldDetailClient
         batchKey={key}
         transactions={sgbTransactions}
-        goldPrice={goldPrice?.cmp ?? null}
+        goldPrice={loaded?.input.goldPrice ?? null}
       />
     </>
   )
