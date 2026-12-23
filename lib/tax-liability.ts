@@ -28,7 +28,6 @@ export const RATE_EQUITY_LTCG  = 0.125
 export const RATE_EQUITY_STCG  = 0.20
 export const RATE_DEBT_LTCG    = 0.125
 export const CESS_RATE         = 0.04
-export const DIVIDEND_TDS_RATE = 0.10
 
 /** Sums already-classified realised gains into the 4 buckets. `equity` is
  * stock + equity-MF realised gains; `debt` is debt-MF + gold-ETF realised
@@ -198,7 +197,7 @@ export interface TaxResult {
   tax:       number
   surcharge: number
   cess:      number
-  total:     number  // tax + surcharge + cess, before TDS/advance-tax credits
+  total:     number  // tax + surcharge + cess, before advance tax paid
 }
 
 const CAPITAL_GAIN_BUCKETS: Bucket[] = ['equityLTCG', 'equitySTCG', 'debtLTCG', 'debtSTCG', 'foreignLTCG', 'foreignSTCG']
@@ -229,13 +228,6 @@ export function computeTax(final: BucketTotals, dividendIncome: number, slabRate
 
   const cess = (tax + surcharge) * CESS_RATE
   return { lines, tax, surcharge, cess, total: tax + surcharge + cess }
-}
-
-/** Flat 10% TDS under s.194, credited against the final balance — not a rate
- * the user controls, distinct from the slab-rate tax actually owed on the
- * dividend bucket in computeTax(). */
-export function dividendTDS(dividendIncome: number): number {
-  return dividendIncome * DIVIDEND_TDS_RATE
 }
 
 // ── Carryforward ledger ─────────────────────────────────────────────────────

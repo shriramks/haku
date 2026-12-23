@@ -6,11 +6,12 @@ import type { FiscalYear, Transaction, DividendTransaction, AdvanceTaxPaidRow } 
 import type { MFund, MFTransaction, SGBTransaction } from '@/lib/portfolio-types'
 import { gatherBucketedGains, computeStockGains, computeMFGains, computeGoldEtfGains, mfTaxClass, groupBy, netStockQty } from '@/lib/tax-compute'
 import type { RealisedGain, UnrealisedPosition } from '@/lib/tax-compute'
-import { bucketGains, applySetOff, computeTax, dividendTDS, sumCarryForward, SURCHARGE_RATE } from '@/lib/tax-liability'
+import { bucketGains, applySetOff, computeTax, sumCarryForward, SURCHARGE_RATE } from '@/lib/tax-liability'
 import type { Bucket, SurchargeBracket } from '@/lib/tax-liability'
 import { advanceTaxMilestones, computeInstalments, buildSchedule, shouldSuppressInstalments, buildLiabilityAsOf } from '@/lib/advance-tax'
 import type { ScheduleRow, MilestoneKey, AdvanceTaxPaid } from '@/lib/advance-tax'
 import { computeCarryForward } from '@/lib/tax-carryforward'
+import { buildTaxRows, usedCarryForwardYears, BUCKET_LABEL } from '@/lib/tax-rows'
 import { saveAdvanceTaxPaid } from '@/app/actions'
 import { todayISO, formatINRFine } from '@/lib/formatter'
 import { fyName } from '@/lib/fy-utils'
@@ -24,7 +25,7 @@ import SurchargeSelect, { DEFAULT_SURCHARGE_BRACKET } from '@/components/Surchar
 import { Num } from '@/components/Num'
 import { LTCG_EXEMPTION } from '@/lib/tax-liability'
 import { Section, InstalmentsBody, TaxBody, HarvestingBody, balanceLabel } from './TaxSections'
-import type { SectionKey, TaxBucketRow, GoldEtfSummary } from './TaxSections'
+import type { SectionKey, GoldEtfSummary } from './TaxSections'
 
 interface Props {
   fiscalYears:    FiscalYear[]
@@ -38,12 +39,6 @@ interface Props {
   sgbTxns:        SGBTransaction[]
   dividends:      DividendTransaction[]
   advanceTaxPaid: AdvanceTaxPaidRow[]
-}
-
-const BUCKET_ORDER: Bucket[] = ['equityLTCG', 'equitySTCG', 'debtLTCG', 'debtSTCG', 'foreignLTCG', 'foreignSTCG']
-const BUCKET_LABEL: Record<Bucket, string> = {
-  equityLTCG: 'Equity LTCG', equitySTCG: 'Equity STCG', debtLTCG: 'Debt LTCG', debtSTCG: 'Debt STCG',
-  foreignLTCG: 'Foreign LTCG', foreignSTCG: 'Foreign STCG',
 }
 
 export default function TaxClient({
@@ -111,7 +106,6 @@ export default function TaxClient({
 
   const setOff     = useMemo(() => applySetOff(raw, incomingCarryForward, slabRatePct), [raw, incomingCarryForward, slabRatePct])
   const taxResult  = useMemo(() => computeTax(setOff.final, computed.dividendIncome, slabRatePct, surchargeBracket), [setOff, computed.dividendIncome, slabRatePct, surchargeBracket])
-  const tds        = dividendTDS(computed.dividendIncome)
 
   const paidRow = useMemo(() => selectedFY ? paidRows.find(r => r.fy_id === selectedFY.id) : undefined, [paidRows, selectedFY])
   const paid: AdvanceTaxPaid = {
@@ -126,26 +120,14 @@ export default function TaxClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedFY, stockMap, mfMap, mfFunds, goldMap, foreignMap, dividends, incomingCarryForward, slabRatePct, surchargeBracket, paid.jun, paid.sep, paid.dec, paid.mar, paid.mar31])
 
-  // The 31 Mar target is taxResult.total - tds, so total - TDS - advance tax paid = schedule.left.
+  // The 31 Mar target is taxResult.total, so total - advance tax paid = schedule.left.
   const total        = taxResult.total + schedule.interest
-  const showSchedule = !shouldSuppressInstalments(taxResult.total - tds) || schedule.paid > 0
+  const showSchedule = !shouldSuppressInstalments(taxResult.total) || schedule.paid > 0
   const editingRow   = schedule.rows.find(r => r.key === editingMilestone)
 
-  const taxRows: TaxBucketRow[] = useMemo(() => BUCKET_ORDER
-    .filter(bucket => !bucket.startsWith('foreign') || raw[bucket] !== 0 || setOff.final[bucket] !== 0)
-    .map(bucket => {
-    const setOffAmt = setOff.moves.filter(m => m.to === bucket).reduce((s, m) => s + m.amount, 0)
-    const lossUsed  = setOff.moves.filter(m => m.from === bucket).reduce((s, m) => s + m.amount, 0)
-    const exemption = bucket === 'equityLTCG' ? setOff.exemptionApplied : 0
-    const line      = taxResult.lines.find(l => l.bucket === bucket)
-    const rateLabel = bucket === 'equitySTCG' ? '20%' : bucket === 'debtSTCG' || bucket === 'foreignSTCG' ? `${slabRatePct}% slab` : '12.5%'
-    return {
-      bucket, label: BUCKET_LABEL[bucket], rateLabel,
-      rawGain: raw[bucket], exemption, setOff: setOffAmt, lossUsed,
-      // A loss is never taxable: what set-off used shows as Loss used, the rest as carried to next FY.
-      taxable: Math.max(0, setOff.final[bucket]), tax: line ? line.tax : null,
-    }
-  }), [raw, setOff, taxResult, slabRatePct])
+  const taxRows = useMemo(
+    () => buildTaxRows({ raw, setOff, taxResult, goldEtf, dividendIncome: computed.dividendIncome, slabRatePct }),
+    [raw, setOff, taxResult, goldEtf, computed.dividendIncome, slabRatePct])
 
   const setOffLines = useMemo(() => {
     if (setOff.moves.length === 0) return [] as string[]
@@ -160,12 +142,9 @@ export default function TaxClient({
       const destStr = [...g.dests.entries()].map(([b, amt]) => `${formatINRFine(amt)} to ${BUCKET_LABEL[b]}`).join(', ')
       if (from === 'carryForwardLong' || from === 'carryForwardShort') {
         const lossType = from === 'carryForwardLong' ? 'long' : 'short'
-        const sources = [...new Set(
-          carryForwardLibRows
-            .filter(r => r.lossType === lossType && r.remaining > 0)
-            .sort((a, b) => a.fyStartDate < b.fyStartDate ? -1 : 1)
-            .map(r => fyName(Number(r.fyStartDate.slice(0, 4))))
-        )].join(', ') || 'a prior FY'
+        const sources = usedCarryForwardYears(carryForwardLibRows, setOff.carryForwardUsed, lossType)
+          .map(start => fyName(Number(start.slice(0, 4))))
+          .join(', ')
         return `${formatINRFine(g.total)} ${lossType}-term carryforward from ${sources} used: ${destStr}.`
       }
       return `${formatINRFine(g.total)} ${BUCKET_LABEL[from as Bucket]} loss set off: ${destStr}.`
@@ -185,7 +164,6 @@ export default function TaxClient({
   // ETF/Dividends/Set-off/carry-forward groups).
   const taxShareText = useMemo(() => {
     const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + formatINRFine(Math.abs(n))
-    const dividendTax = taxResult.lines.find(l => l.bucket === 'dividends')?.tax ?? 0
     const lines: string[] = [
       `Total Tax — ${selectedFY?.label ?? ''}`,
       '',
@@ -194,20 +172,21 @@ export default function TaxClient({
       `Cess @ 4%: ${formatINRFine(taxResult.cess)}`,
       ...(schedule.interest >= 0.5 ? [`Interest: ${formatINRFine(schedule.interest)}`] : []),
       `Total: ${formatINRFine(total)}`,
-      `Dividend TDS: −${formatINRFine(tds)}`,
       `Advance tax paid: −${formatINRFine(schedule.paid)}`,
       `${balanceLabel(schedule, 'Left to pay')}: ${formatINRFine(Math.abs(schedule.left))}`,
       '',
       'BREAKDOWN',
     ]
+    const dividends = taxRows.find(r => r.key === 'dividends')
     for (const r of taxRows) {
+      if (r.key === 'dividends') continue
       lines.push('', `${r.label} · ${r.rateLabel}`.toUpperCase())
       lines.push(`Raw gain: ${signed(r.rawGain)}`)
       if (r.exemption > 0) lines.push(`Exemption: −${formatINRFine(r.exemption)}`)
       if (r.setOff > 0) lines.push(`Loss set off: −${formatINRFine(r.setOff)}`)
       if (r.lossUsed > 0) lines.push(`Loss used: ${formatINRFine(r.lossUsed)}`)
       lines.push(`Taxable: ${formatINRFine(r.taxable)}`)
-      if (r.tax !== null) lines.push(`Tax: ${formatINRFine(r.tax)}`)
+      lines.push(`Tax: ${formatINRFine(r.tax)}`)
     }
     if (goldEtf.hasActivity) {
       lines.push('', 'GOLD ETF')
@@ -216,11 +195,11 @@ export default function TaxClient({
     }
     lines.push('', `Dividends · ${slabRatePct}% slab`.toUpperCase())
     lines.push(`Taxable: ${formatINRFine(computed.dividendIncome)}`)
-    lines.push(`Tax: ${formatINRFine(dividendTax)}`)
+    lines.push(`Tax: ${formatINRFine(dividends?.tax ?? 0)}`)
     if (setOffLines.length > 0) lines.push('', 'SET-OFF', ...setOffLines)
     if (newCarryForwardLine) lines.push('', newCarryForwardLine)
     return lines.join('\n')
-  }, [selectedFY, taxResult, surchargeBracket, tds, schedule, total, taxRows, goldEtf, slabRatePct, computed.dividendIncome, setOffLines, newCarryForwardLine])
+  }, [selectedFY, taxResult, surchargeBracket, schedule, total, taxRows, goldEtf, slabRatePct, computed.dividendIncome, setOffLines, newCarryForwardLine])
 
   async function shareTax() {
     if (navigator.share) {
@@ -307,19 +286,13 @@ export default function TaxClient({
                value={<Num amount={total} align />}>
         <TaxBody
           rows={taxRows}
-          goldEtf={goldEtf}
-          dividendIncome={computed.dividendIncome}
-          dividendRateLabel={`${slabRatePct}% slab`}
-          dividendTax={taxResult.lines.find(l => l.bucket === 'dividends')?.tax ?? 0}
-          setOffLines={setOffLines}
-          newCarryForwardLine={newCarryForwardLine}
+          carried={setOff.newCarryForward}
           tax={taxResult.tax}
           surcharge={taxResult.surcharge}
           surchargeBracket={surchargeBracket}
           cess={taxResult.cess}
           interest={schedule.interest}
           total={total}
-          tdsCredit={tds}
           advancePaid={schedule.paid}
           balanceLabel={balanceLabel(schedule, 'Left to pay')}
           balance={Math.abs(schedule.left)}

@@ -309,17 +309,17 @@ describe('buildLiabilityAsOf', () => {
     expect(liabilityAsOf('2025-06-15')).toBeCloseTo(624)
   })
 
-  it('dividend income is truncated to the cutoff date and credited via TDS', () => {
+  it('dividend income is truncated to the cutoff date', () => {
     const dividends = [dividend('2025-04-15', 5_000), dividend('2025-07-01', 3_000)]
     const liabilityAsOf = buildLiabilityAsOf({
       stockMap: EMPTY_MAP, mfMap: EMPTY_MAP, mfFunds: [], goldMap: EMPTY_MAP, foreignMap: EMPTY_MAP, dividends,
       fyStart: FY_START, incomingCarryForward: NO_CF, slabRatePct: 30, surchargeBracket: 'NONE',
     })
 
-    // 5,000 @ 30% slab = 1,500 + 4% cess = 1,560, minus 10% TDS (500) = 1,060.
-    expect(liabilityAsOf('2025-06-15')).toBeCloseTo(1_060)
-    // 8,000 @ 30% = 2,400 + cess 96 = 2,496, minus TDS 800 = 1,696.
-    expect(liabilityAsOf('2025-09-15')).toBeCloseTo(1_696)
+    // 5,000 @ 30% slab = 1,500 + 4% cess = 1,560.
+    expect(liabilityAsOf('2025-06-15')).toBeCloseTo(1_560)
+    // 8,000 @ 30% = 2,400 + cess 96 = 2,496.
+    expect(liabilityAsOf('2025-09-15')).toBeCloseTo(2_496)
   })
 
   it('applies incoming carryforward before computing liability', () => {

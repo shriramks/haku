@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-  bucketGains, applySetOff, computeTax, dividendTDS,
+  bucketGains, applySetOff, computeTax,
   sumCarryForward, consumeCarryForward, buildNewCarryForwardRows,
-  LTCG_EXEMPTION, SURCHARGE_RATE, RATE_EQUITY_LTCG, RATE_EQUITY_STCG, CESS_RATE, DIVIDEND_TDS_RATE,
+  LTCG_EXEMPTION, SURCHARGE_RATE, RATE_EQUITY_LTCG, RATE_EQUITY_STCG, CESS_RATE,
 } from '../tax-liability'
 import type { RealisedGain, GainType } from '../tax-compute'
 import type { BucketTotals, CarryForwardRow } from '../tax-liability'
@@ -202,14 +202,6 @@ describe('computeTax — surcharge', () => {
     const r = computeTax(all(10_000), 10_000, 30, 'S25')
     expect(r.cess).toBeCloseTo((r.tax + r.surcharge) * CESS_RATE)
     expect(r.total).toBeCloseTo(r.tax + r.surcharge + r.cess)
-  })
-})
-
-// ── dividendTDS ───────────────────────────────────────────────────────────────
-
-describe('dividendTDS', () => {
-  it('flat 10%, independent of slab rate', () => {
-    expect(dividendTDS(11_300)).toBeCloseTo(11_300 * DIVIDEND_TDS_RATE)
   })
 })
 

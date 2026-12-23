@@ -1,7 +1,7 @@
 import type { FiscalYear, Transaction, DividendTransaction } from './types'
 import type { MFund, MFTransaction, SGBTransaction } from './portfolio-types'
 import { gatherBucketedGains } from './tax-compute'
-import { bucketGains, applySetOff, computeTax, dividendTDS } from './tax-liability'
+import { bucketGains, applySetOff, computeTax } from './tax-liability'
 import type { CarryForwardAmounts, SurchargeBracket } from './tax-liability'
 
 export const MILESTONE_KEYS = ['jun', 'sep', 'dec', 'mar', 'mar31'] as const
@@ -46,8 +46,8 @@ export interface InstalmentResult {
 }
 
 /**
- * `liabilityAsOf(date)` must return the net tax liability (post cess, post
- * dividend-TDS credit) on everything realised from FY start through `date`
+ * `liabilityAsOf(date)` must return the net tax liability (post cess)
+ * on everything realised from FY start through `date`
  * — the caller re-runs the #77 bucketing/set-off/tax pipeline truncated to
  * that date, standing in for "estimated total tax" since Haku only tracks
  * capital gains + dividends (no salary/business income to forecast).
@@ -122,7 +122,7 @@ export interface Schedule {
   rows:     ScheduleRow[]
   interest: number   // s.234C interest on every passed date
   paid:     number   // all logged payments
-  left:     number   // year's tax after TDS + interest - paid; negative = paid extra
+  left:     number   // year's tax + interest - paid; negative = paid extra
   closed:   boolean  // the FY is over
 }
 
@@ -239,6 +239,6 @@ export function buildLiabilityAsOf(inputs: LiabilityAsOfInputs): (date: string) 
 
     const { final }  = applySetOff(bucketGains(equity, debt, foreign), incomingCarryForward, slabRatePct)
     const taxResult   = computeTax(final, dividendIncome, slabRatePct, surchargeBracket)
-    return taxResult.total - dividendTDS(dividendIncome)
+    return taxResult.total
   }
 }

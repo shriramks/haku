@@ -1,6 +1,8 @@
 'use client'
+import { useState } from 'react'
 import type { MilestoneKey, Schedule, ScheduleRow } from '@/lib/advance-tax'
-import type { Bucket } from '@/lib/tax-liability'
+import type { CarryForwardAmounts } from '@/lib/tax-liability'
+import type { TaxBucketRow } from '@/lib/tax-rows'
 import { LTCG_EXEMPTION } from '@/lib/tax-liability'
 import { Num } from '@/components/Num'
 import { DetailRow, SectionLabel } from '@/components/detail-rows'
@@ -104,22 +106,10 @@ function MilestoneRow({ row, onTap }: { row: ScheduleRow; onTap: () => void }) {
   )
 }
 
-// ── Total Tax — the sum first (tax to Total, less TDS and paid, to what is left),
-// then a Breakdown of every bucket that feeds it. ───────────────────────────
+// ── Total Tax — the sum first (tax to Total, less what is paid, to what is left),
+// then one row per bucket that feeds Tax. ───────────────────────────
 
 const SURCHARGE_LABEL: Record<SurchargeBracket, string> = { NONE: '', S10: '10%', S15: '15%', S25: '25%' }
-
-export interface TaxBucketRow {
-  bucket:    Bucket
-  label:     string
-  rateLabel: string
-  rawGain:   number
-  exemption: number
-  setOff:    number
-  lossUsed:  number
-  taxable:   number
-  tax:       number | null
-}
 
 export interface GoldEtfSummary {
   hasActivity: boolean
@@ -128,29 +118,32 @@ export interface GoldEtfSummary {
 }
 
 export function TaxBody({
-  rows, goldEtf, dividendIncome, dividendRateLabel, dividendTax,
-  setOffLines, newCarryForwardLine,
-  tax, surcharge, surchargeBracket, cess, interest, total, tdsCredit, advancePaid, balanceLabel, balance, onShare,
+  rows, carried, tax, surcharge, surchargeBracket, cess, interest, total, advancePaid, balanceLabel, balance, onShare,
 }: {
-  rows:                TaxBucketRow[]
-  goldEtf:             GoldEtfSummary
-  dividendIncome:      number
-  dividendRateLabel:   string
-  dividendTax:         number
-  setOffLines:         string[]
-  newCarryForwardLine: string | null
-  tax:                 number
-  surcharge:           number
-  surchargeBracket:    SurchargeBracket
-  cess:                number
-  interest:            number
-  total:               number
-  tdsCredit:           number
-  advancePaid:         number
-  balanceLabel:        string
-  balance:             number
-  onShare:             () => void
+  rows:             TaxBucketRow[]
+  carried:          CarryForwardAmounts
+  tax:              number
+  surcharge:        number
+  surchargeBracket: SurchargeBracket
+  cess:             number
+  interest:         number
+  total:            number
+  advancePaid:      number
+  balanceLabel:     string
+  balance:          number
+  onShare:          () => void
 }) {
+  const [open, setOpen] = useState<Set<TaxBucketRow['key']>>(new Set())
+
+  function toggle(key: TaxBucketRow['key']) {
+    setOpen(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   return (
     <div>
       <DetailRow label="Tax"><Num amount={tax} align /></DetailRow>
@@ -160,47 +153,19 @@ export function TaxBody({
       <DetailRow label="Cess @ 4%"><Num amount={cess} align /></DetailRow>
       {interest >= 0.5 && <DetailRow label="Interest"><Num amount={interest} align /></DetailRow>}
       <DetailRow label="Total" bold><Num amount={total} align /></DetailRow>
-      <DetailRow label="Dividend TDS" muted><Num amount={-tdsCredit} signed align /></DetailRow>
       <DetailRow label="Advance tax paid" muted><Num amount={-advancePaid} signed align /></DetailRow>
       <DetailRow label={balanceLabel} bold><Num amount={balance} align /></DetailRow>
 
       <SectionLabel label="Breakdown" className="px-4" />
 
-      {rows.map(r => (
-        <div key={r.bucket}>
-          <SectionLabel label={`${r.label} · ${r.rateLabel}`} className="px-4" />
-          <DetailRow label="Raw gain"><Num amount={r.rawGain} signed align /></DetailRow>
-          {r.exemption > 0 && <DetailRow label="Exemption" muted><Num amount={-r.exemption} signed align /></DetailRow>}
-          {r.setOff > 0 && <DetailRow label="Loss set off" muted><Num amount={-r.setOff} signed align /></DetailRow>}
-          {r.lossUsed > 0 && <DetailRow label="Loss used" muted><Num amount={r.lossUsed} align /></DetailRow>}
-          <DetailRow label="Taxable" bold><Num amount={r.taxable} align /></DetailRow>
-          {r.tax !== null && <DetailRow label="Tax"><Num amount={r.tax} align /></DetailRow>}
-        </div>
-      ))}
+      {rows.map(r => <BucketRow key={r.key} row={r} isOpen={open.has(r.key)} onToggle={() => toggle(r.key)} />)}
 
-      {goldEtf.hasActivity && (
+      {(carried.shortTerm >= 0.5 || carried.longTerm >= 0.5) && (
         <>
-          <SectionLabel label="Gold ETF" className="px-4" />
-          <DetailRow label="LTCG" bold><Num amount={goldEtf.ltcg} signed align /></DetailRow>
-          <DetailRow label="STCG" bold><Num amount={goldEtf.stcg} signed align /></DetailRow>
+          <SectionLabel label="Carried to next FY" className="px-4" />
+          {carried.shortTerm >= 0.5 && <DetailRow label="Short-term loss"><Num amount={carried.shortTerm} align /></DetailRow>}
+          {carried.longTerm >= 0.5 && <DetailRow label="Long-term loss"><Num amount={carried.longTerm} align /></DetailRow>}
         </>
-      )}
-
-      <SectionLabel label={`Dividends · ${dividendRateLabel}`} className="px-4" />
-      <DetailRow label="Taxable" bold><Num amount={dividendIncome} align /></DetailRow>
-      <DetailRow label="Tax"><Num amount={dividendTax} align /></DetailRow>
-
-      {setOffLines.length > 0 && (
-        <>
-          <SectionLabel label="Set-off" className="px-4" />
-          {setOffLines.map((line, i) => (
-            <p key={i} className="px-4 pb-1.5 text-footnote" style={{ color: 'var(--text-muted)' }}>{line}</p>
-          ))}
-        </>
-      )}
-
-      {newCarryForwardLine && (
-        <p className="px-4 pb-1.5 pt-1 text-footnote" style={{ color: 'var(--text-muted)' }}>{newCarryForwardLine}</p>
       )}
 
       <div className="px-4" style={{ paddingTop: 12, paddingBottom: 8 }}>
@@ -212,6 +177,44 @@ export function TaxBody({
           <span className="text-headline font-semibold">Share</span>
         </button>
       </div>
+    </div>
+  )
+}
+
+// One bucket: its tax, and on tap its working. The chevron sits by the rate so the
+// amounts stay in one column with the sum above; a bucket with nothing in it has none.
+
+function BucketRow({ row, isOpen, onToggle }: { row: TaxBucketRow; isOpen: boolean; onToggle: () => void }) {
+  const opens = row.working.length > 0
+  return (
+    <div>
+      <button
+        onClick={onToggle}
+        disabled={!opens}
+        aria-expanded={opens ? isOpen : undefined}
+        className={`flex items-center justify-between w-full px-4 list-row text-left${opens ? ' tap-row' : ''}`}>
+        <span className="flex items-baseline gap-2">
+          <span className="text-headline font-semibold" style={{ color: 'var(--text-primary)' }}>{row.label}</span>
+          <span className="text-subheadline" style={{ color: 'var(--text-2)' }}>{row.rateLabel}</span>
+          {opens && (
+            <ChevronRightIcon
+              className="w-3.5 h-3.5 self-center transition-transform duration-150"
+              style={{ color: 'var(--text-muted)', transform: isOpen ? 'rotate(90deg)' : 'none' }}
+            />
+          )}
+        </span>
+        <span className="text-headline font-normal tabnum" style={{ color: 'var(--text-primary)' }}><Num amount={row.tax} align /></span>
+      </button>
+      {opens && isOpen && (
+        <div className="pb-2">
+          {row.working.map(l => (
+            <div key={l.label} className="flex items-center justify-between px-4 text-body" style={{ minHeight: 32 }}>
+              <span style={{ color: 'var(--text-2)' }}>{l.label}</span>
+              <span className="tabnum" style={{ color: 'var(--text-primary)' }}><Num amount={l.amount} signed={l.signed} align /></span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
