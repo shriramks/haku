@@ -309,7 +309,7 @@ Portfolio sections are **instruments** (Stocks, MF, Gold, PPF, EPF); asset class
 - Trading days are the Nifty's. US stocks and COMEX gold count as known up to the day before they were fetched, so a market shut abroad holds nothing back.
 - A holding more than 3 sessions behind stops holding the day back, adds no 1D and shows its own date. One never priced counts at cost.
 - **1D** = value at the day's end − value at the previous close − money put in that day + money taken out. So a buy on the day counts from its own price, a sale up to the sale price, and a later trade not at all. **1D %** is over the previous value plus money put in, of market-priced holdings only (no PPF or EPF).
-- Closes are read off Yahoo's hourly bars, so they can differ a little from the official close.
+- A holding's close is the exchange's official one: NSE's end-of-day file for NSE (the closing auction price where there is an auction), CNBC for US and London. Another exchange, gold and USD->INR use Yahoo's last hourly price, which can differ a little. A source that cannot be read leaves the saved closes and counts as a failed price.
 - Portfolio and its stock, fund and gold pages use this day. Bands and Tax use live prices and the latest NAV.
 
 **What follows the scope:** the summary figures (Current Value, Gain, Invested, XIRR, 1D Gain, 1D %), the bar, each section header, and each section's rows. A section with nothing in the scope is not drawn; with no holdings at all the screen says "No holdings yet."

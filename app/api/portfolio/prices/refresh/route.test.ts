@@ -10,12 +10,14 @@ const fetchUsdInrRecent = vi.fn()
 const syncMfNav = vi.fn()
 const fetchDailyCloses = vi.fn()
 const goldCloses = vi.fn()
+const fetchHoldingCloses = vi.fn()
 
 vi.mock('@/lib/supabase-server', () => ({ createSupabaseServerClient }))
 vi.mock('@/lib/supabase-service', () => ({ createSupabaseServiceClient }))
 vi.mock('@/lib/data', () => ({ getStockPrices }))
 vi.mock('@/lib/stock-master', () => ({ ensureStocks }))
 vi.mock('@/lib/market-data', () => ({ fetchCmpBatch, fetchGoldPrice, fetchUsdInrRecent, fetchDailyCloses, goldCloses }))
+vi.mock('@/lib/close-sources', () => ({ fetchHoldingCloses }))
 vi.mock('@/lib/mf-nav-sync', () => ({ syncMfNav }))
 
 import { GOLD_PRICE_KEY } from '@/lib/stock-prices'
@@ -82,6 +84,7 @@ describe('POST /api/portfolio/prices/refresh', () => {
     // Every series is there except the Nifty's, so a test sees only the rows it is about.
     fetchDailyCloses.mockImplementation(async (symbol: string) => symbol === '^NSEI' ? null : CLOSES)
     goldCloses.mockReturnValue(CLOSES)
+    fetchHoldingCloses.mockImplementation(async (targets: { symbol: string }[]) => targets.map(t => [t.symbol, CLOSES]))
   })
 
   it('returns 401 and touches nothing when signed out', async () => {
@@ -368,7 +371,7 @@ describe('POST /api/portfolio/prices/refresh', () => {
       const { upsert } = setup({ txns: [buy('TCS')] })
       fetchCmpBatch.mockResolvedValue({ prices: { TCS: 4000 }, prevClose: {} })
       const body = await (await post()).json()
-      expect(fetchDailyCloses).toHaveBeenCalledWith('TCS.NS')
+      expect(fetchHoldingCloses).toHaveBeenCalledWith([{ symbol: 'TCS', yahooSymbol: 'TCS.NS' }])
       expect(upsert.mock.calls[0][0]).toEqual([
         expect.objectContaining({ symbol: 'TCS', closes: CLOSES }),
         expect.objectContaining({ symbol: '_NIFTY', cmp: 2, prev_close: 1, closes: CLOSES }),
@@ -377,7 +380,7 @@ describe('POST /api/portfolio/prices/refresh', () => {
     })
 
     it('a symbol whose closes failed is written apart, keeping its saved closes, and reported failed', async () => {
-      fetchDailyCloses.mockImplementation(async (s: string) => s === 'CAMS.NS' ? null : CLOSES)
+      fetchHoldingCloses.mockResolvedValue([['CAMS', null], ['TCS', CLOSES]])
       const { upsert } = setup({ txns: [buy('TCS'), buy('CAMS')] })
       fetchCmpBatch.mockResolvedValue({ prices: { TCS: 4000, CAMS: 800 }, prevClose: {} })
       const body = await (await post()).json()

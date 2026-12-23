@@ -6,6 +6,7 @@ import { syncMfNav } from '@/lib/mf-nav-sync'
 import { ensureStocks } from '@/lib/stock-master'
 import { fetchCmpBatch, fetchDailyCloses, fetchGoldPrice, fetchUsdInrRecent, goldCloses } from '@/lib/market-data'
 import type { DayCloses } from '@/lib/price-day'
+import { fetchHoldingCloses } from '@/lib/close-sources'
 import { istDay } from '@/lib/price-freshness'
 import { USDINR_PRICE_KEY } from '@/lib/fx'
 import { selectAll } from '@/lib/select-all'
@@ -82,7 +83,7 @@ export async function POST() {
     holdsGold ? fetchGoldPrice() : Promise.resolve(null),
     holdsUs ? fetchUsdInrRecent() : Promise.resolve([]),
     holdsMf ? syncMfNav(service).catch(err => console.error('MF NAV sync failed', err)) : Promise.resolve(),
-    Promise.all(targets.map(t => fetchDailyCloses(t.yahooSymbol).then(c => [t.symbol, c] as const))),
+    fetchHoldingCloses(targets),
     anything ? fetchDailyCloses('^NSEI') : Promise.resolve(null),
     holdsGold ? fetchDailyCloses('GC=F') : Promise.resolve(null),
     holdsUs || holdsGold ? fetchDailyCloses('USDINR=X') : Promise.resolve(null),

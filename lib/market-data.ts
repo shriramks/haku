@@ -314,20 +314,15 @@ export async function fetchSp500Level(): Promise<number | null> {
   }
 }
 
-/** The earliest an NSE day's last hourly bar can start and still reach the 3:30 pm close. */
-const NSE_LAST_HOUR = '14:30:01'
-
 /**
  * Completed daily closes from a Yahoo v8 chart response, dated in the exchange's own zone: the last price of
- * each day, so hourly bars give one close a day. Today's (IST) day and a session still trading are left out,
- * and so is an NSE day whose prices stop before the last hour: that is not its close. (An index keeps every
- * day, since its dates are the trading calendar. Elsewhere a day can legitimately end early.)
+ * each day, so hourly bars give one close a day. Today's (IST) day and a session still trading are left out.
  * Null when there is none.
  */
 export function parseYahooDailyCloses(json: unknown, now: Date): DayCloses | null {
   const result = (json as { chart?: { result?: unknown[] } })?.chart?.result?.[0] as
     | {
-        meta?: { instrumentType?: string; exchangeTimezoneName?: string; currentTradingPeriod?: { regular?: { start?: number; end?: number } } }
+        meta?: { exchangeTimezoneName?: string; currentTradingPeriod?: { regular?: { start?: number; end?: number } } }
         timestamp?: number[]
         indicators?: { quote?: { close?: (number | null)[] }[] }
       }
@@ -345,9 +340,8 @@ export function parseYahooDailyCloses(json: unknown, now: Date): DayCloses | nul
   // Later bars overwrite earlier ones, leaving each day's last price.
   const byDate = new Map<string, { ts: number; close: number }>()
   for (const bar of priced) byDate.set(dayOf.format(new Date(bar.ts * 1000)), bar)
-  const fullDaysOnly = result?.meta?.exchangeTimezoneName === 'Asia/Kolkata' && result.meta.instrumentType !== 'INDEX'
   const bars: Bar[] = [...byDate]
-    .filter(([day, { ts }]) => day < on && day !== open && !(fullDaysOnly && ts < Date.parse(`${day}T${NSE_LAST_HOUR}+05:30`) / 1000))
+    .filter(([day]) => day < on && day !== open)
     .map(([day, { close }]): Bar => [day, close])
     .sort(([a], [b]) => a.localeCompare(b))
   return bars.length > 0 ? { on, bars } : null
@@ -355,8 +349,8 @@ export function parseYahooDailyCloses(json: unknown, now: Date): DayCloses | nul
 
 /**
  * About a month of completed daily closes for a full Yahoo symbol, read off hourly bars: Yahoo's daily bars
- * have holes on recent days (#260). The last hourly price can differ a little from the official close.
- * Null on any failure.
+ * have holes on recent days (#260). The last hourly price is not the official close, so a holding is priced
+ * from here only when no other source covers it (lib/close-sources.ts). Null on any failure.
  */
 export async function fetchDailyCloses(yahooSymbol: string): Promise<DayCloses | null> {
   try {

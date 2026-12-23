@@ -91,7 +91,7 @@ describe('dayMove', () => {
 })
 
 describe('parseYahooDailyCloses', () => {
-  // 15:15 IST, the start of NSE's last hourly bar.
+  // 15:15 IST.
   const at = (day: string) => Date.parse(`2026-12-${day}T09:45:00Z`) / 1000
   const chart = (days: string[], closes: (number | null)[], end = at('23') + 6 * 3600) => ({ chart: { result: [{
     meta: { exchangeTimezoneName: 'Asia/Kolkata', currentTradingPeriod: { regular: { start: at('23'), end } } },
@@ -120,20 +120,6 @@ describe('parseYahooDailyCloses', () => {
 
   it('takes the last priced bar when the newest is blank', () => {
     expect(barsOf(hourly([[ist('22', '15:15'), 7], [ist('22', '15:29'), null]]))).toEqual([['2026-12-22', 7]])
-  })
-
-  it('an NSE day that stops before the last hour has no close', () => {
-    const cut = hourly([[ist('21', '15:15'), 5], [ist('22', '13:15'), 6], [ist('22', '14:15'), 7], [ist('22', '15:15'), null]])
-    expect(barsOf(cut)).toEqual([['2026-12-21', 5]])
-  })
-
-  it('the Nifty keeps every day it has, being the trading calendar', () => {
-    expect(barsOf(hourly([[ist('22', '11:15'), 7]], { instrumentType: 'INDEX' }))).toEqual([['2026-12-22', 7]])
-  })
-
-  it('a day can end early elsewhere (a US half day)', () => {
-    const half = hourly([['2026-12-22T17:30:00Z', 9]], { exchangeTimezoneName: 'America/New_York' })
-    expect(barsOf(half)).toEqual([['2026-12-22', 9]])
   })
 
   it('leaves out an overseas session still trading', () => {
