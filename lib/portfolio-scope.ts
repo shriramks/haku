@@ -15,7 +15,7 @@ import type { Transaction } from './types'
 
 export type AssetClass = 'equity' | 'debt' | 'gold'
 export type Region = 'india' | 'us'
-export type SectionKey = 'stocks' | 'mf' | 'gold' | 'ppf' | 'epf'
+export type SectionKey = 'stocks' | 'mf' | 'sgb' | 'physical' | 'ppf' | 'epf'
 export type ScopeKey = 'all' | 'equity' | 'india' | 'us' | 'debt' | 'gold'
 
 /** Menu order. India and US sit under Equity and are offered only while a US holding exists. */
@@ -23,7 +23,7 @@ export const SCOPE_ORDER: ScopeKey[] = ['all', 'equity', 'india', 'us', 'debt', 
 export const SCOPE_LABEL: Record<ScopeKey, string> = {
   all: 'All', equity: 'Equity', india: 'India', us: 'US', debt: 'Debt', gold: 'Gold',
 }
-export const SECTION_ORDER: SectionKey[] = ['stocks', 'mf', 'gold', 'ppf', 'epf']
+export const SECTION_ORDER: SectionKey[] = ['stocks', 'mf', 'sgb', 'physical', 'ppf', 'epf']
 
 /** What a holding or row needs for a scope to include it. */
 export interface ScopeTag {

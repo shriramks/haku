@@ -27,11 +27,11 @@ interface Props {
   epfTransactions: EPFTransaction[]
 }
 
-const SECTION_LABEL: Record<SectionKey, string> = { stocks: 'Stocks', mf: 'MF', gold: 'Gold', ppf: 'PPF', epf: 'EPF' }
-const EMPTY_TEXT: Record<'stocks' | 'mf' | 'gold', string> = {
-  stocks: 'No stock holdings yet.', mf: 'No mutual fund holdings yet.', gold: 'No gold holdings yet.',
+const SECTION_LABEL: Record<SectionKey, string> = { stocks: 'Stocks', mf: 'MF', sgb: 'SGB', physical: 'Physical', ppf: 'PPF', epf: 'EPF' }
+const EMPTY_TEXT: Record<HoldingSection, string> = {
+  stocks: 'No stock holdings yet.', mf: 'No mutual fund holdings yet.', sgb: 'No SGB holdings yet.', physical: 'No physical gold yet.',
 }
-type HoldingSection = 'stocks' | 'mf' | 'gold'
+type HoldingSection = 'stocks' | 'mf' | 'sgb' | 'physical'
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -47,7 +47,7 @@ export default function PortfolioClient({
   const [openSections, setOpenSections] = useState(new Set<string>())
   // Sort is per section and not persisted.
   const [sorts, setSorts] = useState<Record<HoldingSection, SortState>>({
-    stocks: DEFAULT_SORT, mf: DEFAULT_SORT, gold: DEFAULT_SORT,
+    stocks: DEFAULT_SORT, mf: DEFAULT_SORT, sgb: DEFAULT_SORT, physical: DEFAULT_SORT,
   })
   const [posting, setPosting] = useState(false)
   const [refreshPending, startRefresh] = useTransition()
@@ -173,7 +173,7 @@ export default function PortfolioClient({
         {sectionKeys.map(k => {
           const header = scope.sections[k]!
           const rows = k === 'ppf' || k === 'epf' ? [] : rowsOf(k)
-          const holding = k === 'stocks' || k === 'mf' || k === 'gold' ? k : null
+          const holding = k === 'ppf' || k === 'epf' ? null : k
           return (
             <React.Fragment key={k}>
               <SectionHeader

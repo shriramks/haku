@@ -14,12 +14,14 @@ export default async function GoldDetailPage({
   if (!(await getUserId())) redirect('/login')
 
   const [sgbTransactions, loaded] = await Promise.all([getSGBTransactions(), loadPortfolio()])
-  if (!allocateSGBBatches(sgbTransactions, null).some(b => b.key === key)) redirect('/portfolio')
+  const batch = allocateSGBBatches(sgbTransactions, null).find(b => b.key === key)
+  if (!batch) redirect('/portfolio')
 
   return (
     <>
       <GoldDetailClient
         batchKey={key}
+        goldType={batch.goldType}
         transactions={sgbTransactions}
         goldPrice={loaded?.input.goldPrice ?? null}
       />

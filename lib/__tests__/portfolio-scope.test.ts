@@ -15,7 +15,7 @@ const book: ScopeUnit[] = [
   unit({ section: 'mf', part: 'mf', cls: 'debt', region: null, invested: 3.6, value: 4 }),
   unit({ section: 'ppf', part: 'ppf', cls: 'debt', region: null, invested: 4.2, value: 5.5 }),
   unit({ section: 'epf', part: 'epf', cls: 'debt', region: null, invested: 3.1, value: 4 }),
-  unit({ section: 'gold', part: 'sgb', cls: 'gold', region: null, invested: 2.7, value: 3.05 }),
+  unit({ section: 'sgb', part: 'sgb', cls: 'gold', region: null, invested: 2.7, value: 3.05 }),
   unit({ section: 'stocks', part: 'goldcase', cls: 'gold', region: null, invested: 2.2, value: 2.45 }),
 ]
 
@@ -110,7 +110,7 @@ describe('computeScopes', () => {
     expect(one.all!.sections.stocks!.gainPct!).toBeCloseTo(one.all!.summary.xirr! * 100)
     const waiting = computeScopes([
       unit({ invested: 100, value: 110, flows: { stock: [t('2020-01-01', 'buy', 100)] } }),
-      unit({ section: 'gold', part: 'sgb', cls: 'gold', region: null, flows: { sgb: [t('2020-01-01', 'buy', 100)] }, awaitsPrice: true }),
+      unit({ section: 'sgb', part: 'sgb', cls: 'gold', region: null, flows: { sgb: [t('2020-01-01', 'buy', 100)] }, awaitsPrice: true }),
     ])
     expect(waiting.all!.summary.xirr).toBeNull()
     expect(waiting.equity!.summary.xirr).not.toBeNull()

@@ -25,7 +25,7 @@ const data = {
       summary: { totalCurrent: 0, totalGain: 0, totalInvested: 0, xirr: null, totalGain1d: 0, dayPct: null },
     },
   },
-  rows: { stocks: [], mf: [], gold: [] },
+  rows: { stocks: [], mf: [], sgb: [], physical: [] },
   estimates: { ppf: null, epf: null },
 } as unknown as PortfolioData
 

@@ -83,7 +83,7 @@ export interface PortfolioData {
    * Rows once, each tagged with its class and region; the client filters them by scope. A listed gold ETF
    * (GOLDCASE) is a Stocks row but tagged Gold. PPF and EPF are ledgers the client holds itself.
    */
-  rows: { stocks: HoldingRowData[]; mf: HoldingRowData[]; gold: HoldingRowData[] }
+  rows: { stocks: HoldingRowData[]; mf: HoldingRowData[]; sgb: HoldingRowData[]; physical: HoldingRowData[] }
   /** Interest earned since each ledger's latest interest row, not yet entered (#253); null when there is none. */
   estimates: { ppf: InterestEstimate | null; epf: InterestEstimate | null }
 }
@@ -253,7 +253,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
     const invested = batches.reduce((s, b) => s + b.invested, 0)
     const move = goldMove(txns.map(t => ({ trade_date: t.trade_date, trade_type: t.trade_type, units: t.grams, amount: t.amount })))
     units.push({
-      section: 'gold', part: type === 'sgb' ? 'sgb' : type === 'physical' ? 'physical' : 'goldcase',
+      section: type === 'sgb' ? 'sgb' : 'physical', part: type === 'sgb' ? 'sgb' : type === 'physical' ? 'physical' : 'goldcase',
       cls: 'gold', region: null,
       invested, value: batches.reduce((s, b) => s + (b.currentValue ?? b.invested), 0),
       gain1d: move?.gain ?? null, dayBase: move?.base ?? 0,
@@ -314,7 +314,7 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   })
   // Gold rows keep their batch order — no sort control. A batch's 1D is the same move as its type's, over its
   // own share of each trade; with no previous price it is "—".
-  const goldRows: HoldingRowData[] = sgbBatches.map(b => {
+  const goldRowsOf = (batches: typeof sgbBatches): HoldingRowData[] => batches.map(b => {
     const r = returnMetric(b.xirr, b.gain, b.invested)
     const move = movedBy(goldMove(b.trades))
     return {
@@ -328,7 +328,11 @@ export function buildPortfolio(input: PortfolioInput): PortfolioData {
   return {
     dayLabel: behind,
     scopes: computeScopes(units),
-    rows: { stocks: allHoldings.filter(h => h.open).map(stockRowOf), mf: mfRows, gold: goldRows },
+    rows: {
+      stocks: allHoldings.filter(h => h.open).map(stockRowOf), mf: mfRows,
+      sgb: goldRowsOf(sgbBatches.filter(b => b.goldType === 'sgb')),
+      physical: goldRowsOf(sgbBatches.filter(b => b.goldType !== 'sgb')),
+    },
     estimates: { ppf: ppfEstimate, epf: epfEstimate },
   }
 }

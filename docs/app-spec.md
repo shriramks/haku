@@ -301,7 +301,7 @@ removes its rows, buy levels and advance tax paid, and later years' carryover is
 
 ### Portfolio: scope (#249)
 
-Portfolio sections are **instruments** (Stocks, MF, Gold, PPF, EPF); asset class and region are not sections but a **scope**: one control under the summary that decides what the whole screen adds up. Nothing on the screen is outside the scope.
+Portfolio sections are **instruments** (Stocks, MF, SGB, Physical, PPF, EPF; a section appears when held); asset class and region are not sections but a **scope**: one control under the summary that decides what the whole screen adds up. Nothing on the screen is outside the scope.
 
 **The control.** A bar and, under it, a menu at the left (`All ▾`) with the bar's legend at the right. The menu offers **All · Equity · India · US · Debt · Gold**; India and US are nested (indented) under Equity and are offered only while a US holding exists (a lone India scope would be Equity again). Each row shows its amount. With one class held, All and that class are the same page, so the class scopes are not offered; with nothing left to pick, no menu is drawn. The scope is screen state only (not stored, not in the URL); one that has emptied (the last US holding sold) falls back to All.
 
@@ -324,7 +324,7 @@ Portfolio sections are **instruments** (Stocks, MF, Gold, PPF, EPF); asset class
 
 **Section headers** read Invested · Value · XIRR (a column-label line sits above the first header). Every header is an XIRR over the cash flows of the holdings in it within the scope, "—" when there is none or gold has no price yet. Sold-out funds and gold batches keep their cash flows in the XIRR. The sort control is an icon in the open header of a section with two or more rows.
 
-- **Listed gold ETF (#197, #249).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) and is a row in the **Stocks** section (valued units × CMP, never per gram), so the Stocks header counts it. It is **Gold** everywhere a class is summed: the Gold scope, the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of the Equity scope and Dividends. In the Gold scope it sits under the Stocks header, with the SGB batches under Gold (batch rows keep their grams).
+- **Listed gold ETF (#197, #249).** GOLDCASE is bought as a stock (Add transaction, Stock Detail) and is a row in the **Stocks** section (valued units × CMP, never per gram), so the Stocks header counts it. It is **Gold** everywhere a class is summed: the Gold scope, the Gold line of the yearly roll-up, filtered under Gold in the Transactions Log, and left out of the Equity scope and Dividends. In the Gold scope it sits under the Stocks header, with the SGB batches under SGB and physical gold under Physical (batch rows keep their grams).
 - **Gold batch 1D (#250, #260).** A batch's 1D is its own share of the Gold total's move (see "The price date"). With no previous close the row shows —.
 - **Gold batches and sales.** An SGB batch is a purchase month; physical gold batches by name. A sale has no batch of its own: it uses up purchases oldest first (physical: the same name first, then the oldest), and each batch's grams, invested value and XIRR count only its share. The sale is listed in full on every batch page it drew from. A sold-out batch is not listed; its sales stay in the Transactions Log.
 

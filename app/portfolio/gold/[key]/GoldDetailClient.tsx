@@ -11,6 +11,8 @@ import type { SGBTransaction } from '@/lib/portfolio-types'
 
 interface Props {
   batchKey: string
+  /** Names the header and outlives the batch: its last purchase can be deleted while the page is open. */
+  goldType: SGBTransaction['gold_type']
   /** Every gold transaction, not just this batch's: a sale can draw from several batches. */
   transactions: SGBTransaction[]
   goldPrice: number | null   // INR per gram, from stock_prices (null until the first Prices tap on Portfolio)
@@ -25,16 +27,16 @@ function groupByMonth(txns: SGBTransaction[]) {
   return Array.from(map.entries()).map(([month, items]) => ({ month, items }))
 }
 
-export default function GoldDetailClient({ batchKey, transactions, goldPrice }: Props) {
+export default function GoldDetailClient({ batchKey, goldType, transactions, goldPrice }: Props) {
   const router = useRouter()
 
   // Gone once its last purchase is deleted or moved to another month: shown empty until the user leaves.
   const batch = useMemo(
     () => allocateSGBBatches(transactions, goldPrice).find(b => b.key === batchKey) ?? {
       key: batchKey, transactions: [], trades: [], grams: 0, invested: 0, maturityDate: null,
-      currentValue: null, gain: null, xirr: null, goldType: 'sgb' as const, name: null,
+      currentValue: null, gain: null, xirr: null, goldType, name: null,
     },
-    [batchKey, transactions, goldPrice]
+    [batchKey, goldType, transactions, goldPrice]
   )
 
   const sortedTxns = useMemo(
@@ -55,7 +57,7 @@ export default function GoldDetailClient({ batchKey, transactions, goldPrice }: 
             <svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M7 1L1 7l6 6" /></svg>
             Portfolio
           </button>
-          <span className="text-headline font-semibold">Gold</span>
+          <span className="text-headline font-semibold">{goldType === 'sgb' ? 'SGB' : 'Physical'}</span>
           <div style={{ minWidth: 60 }} className="flex justify-end">
             <UserMenu />
           </div>

@@ -73,7 +73,7 @@ const goldInput: Partial<PortfolioInput> = {
 
 const build = (...parts: Partial<PortfolioInput>[]) => buildPortfolio(Object.assign({}, EMPTY, ...parts))
 
-const sec = (d: ReturnType<typeof build>, scope: 'all' | 'equity' | 'india' | 'us' | 'debt' | 'gold', k: 'stocks' | 'mf' | 'gold' | 'ppf' | 'epf') =>
+const sec = (d: ReturnType<typeof build>, scope: 'all' | 'equity' | 'india' | 'us' | 'debt' | 'gold', k: 'stocks' | 'mf' | 'sgb' | 'physical' | 'ppf' | 'epf') =>
   d.scopes[scope]?.sections[k]
 const sum = (d: ReturnType<typeof build>, scope: 'all' | 'equity' | 'india' | 'us' | 'debt' | 'gold') => d.scopes[scope]!.summary
 
@@ -178,8 +178,8 @@ describe('buildPortfolio — mutual funds', () => {
 describe('buildPortfolio — gold', () => {
   it('a batch row with its own 1D, meta under it, and the amount invested in the header', () => {
     const d = build(goldInput)
-    expect(d.rows.gold).toHaveLength(1)
-    const r = d.rows.gold[0]
+    expect(d.rows.sgb).toHaveLength(1)
+    const r = d.rows.sgb[0]
     expect(r.name).toBe('SGB Jan 2024')
     expect(r.meta).toBe('10g · Jan 2032')
     expect(r.day!.amount).toBeCloseTo(1000)   // 10g x (7000 - 6900)
@@ -188,28 +188,32 @@ describe('buildPortfolio — gold', () => {
     expect(r.value).toBeCloseTo(70000)
     expect(r.pnl).toBeCloseTo(10000)
     expect(r).toMatchObject({ cls: 'gold', region: null })
-    expect(sec(d, 'gold', 'gold')!.invested).toBeCloseTo(60000)
-    expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(70000)
+    expect(sec(d, 'gold', 'sgb')!.invested).toBeCloseTo(60000)
+    expect(sec(d, 'gold', 'sgb')!.currentValue).toBeCloseTo(70000)
   })
 
   it('no previous close: neither the row nor the total has a 1D', () => {
     const d = build(goldInput, { prevGoldPrice: null })
-    expect(d.rows.gold[0].day).toEqual({ amount: null, pct: null })
+    expect(d.rows.sgb[0].day).toEqual({ amount: null, pct: null })
     expect(sum(d, 'gold').totalGain1d).toBeNull()
   })
 
   it('before the first Prices tap (no gold price) the row has no value and the batch counts at cost', () => {
     const d = build(goldInput, { goldPrice: null, prevGoldPrice: null })
-    expect(d.rows.gold[0].value).toBeNull()
-    expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(60000)
-    expect(sec(d, 'gold', 'gold')!.gainPct).toBeNull()
+    expect(d.rows.sgb[0].value).toBeNull()
+    expect(sec(d, 'gold', 'sgb')!.currentValue).toBeCloseTo(60000)
+    expect(sec(d, 'gold', 'sgb')!.gainPct).toBeNull()
   })
 
-  it('physical gold is Gold too, and a bar part of its own', () => {
+  it('physical gold is Gold too, with its own section and bar part', () => {
     const physical: SGBTransaction = { ...sgbBuy('2024-02-10', 2, 6000), id: 'phys', gold_type: 'physical', name: 'Coin', maturity_date: null }
     const d = build(goldInput, { sgbTransactions: [...goldInput.sgbTransactions!, physical] })
     expect(d.scopes.gold!.bar.map(p => p.key)).toEqual(['sgb', 'physical'])
     expect(sum(d, 'gold').totalCurrent).toBeCloseTo(70000 + 14000)
+    expect(sec(d, 'gold', 'sgb')!.currentValue).toBeCloseTo(70000)
+    expect(sec(d, 'gold', 'physical')!.currentValue).toBeCloseTo(14000)
+    expect(d.rows.sgb.map(r => r.name)).toEqual(['SGB Jan 2024'])
+    expect(d.rows.physical.map(r => r.name)).toEqual(['Coin'])
   })
 })
 
@@ -226,7 +230,7 @@ describe('buildPortfolio — listed gold ETF (GOLDCASE)', () => {
     const row = d.rows.stocks[0]
     expect(row).toMatchObject({ cls: 'gold', region: null, href: '/portfolio/stock/GOLDCASE' })
     expect(row.value).toBeCloseTo(1200)
-    expect(d.rows.gold.map(r => r.name)).toEqual(['SGB Jan 2024'])
+    expect(d.rows.sgb.map(r => r.name)).toEqual(['SGB Jan 2024'])
   })
 
   it('counts once: in the Stocks header and All, and in Gold but never in Equity', () => {
@@ -241,7 +245,7 @@ describe('buildPortfolio — listed gold ETF (GOLDCASE)', () => {
     expect(sec(d, 'all', 'stocks')!.currentValue).toBeCloseTo(2350 + 1200)
     expect(sec(d, 'equity', 'stocks')!.currentValue).toBeCloseTo(2350)
     expect(sec(d, 'gold', 'stocks')!.currentValue).toBeCloseTo(1200)
-    expect(sec(d, 'gold', 'gold')!.currentValue).toBeCloseTo(70000)
+    expect(sec(d, 'gold', 'sgb')!.currentValue).toBeCloseTo(70000)
     expect(sum(d, 'gold').totalCurrent).toBeCloseTo(71200)
     expect(d.scopes.gold!.bar.map(p => p.key)).toEqual(['sgb', 'goldcase'])
   })
@@ -369,7 +373,7 @@ describe('buildPortfolio — scopes', () => {
       totalCurrent: 0, totalInvested: 0, totalGain: 0, totalGain1d: null, dayPct: null, xirr: null,
     })
     expect(e.scopes.all!.sections).toEqual({})
-    expect(e.rows).toEqual({ stocks: [], mf: [], gold: [] })
+    expect(e.rows).toEqual({ stocks: [], mf: [], sgb: [], physical: [] })
   })
 
   it('a US-named equity fund makes the US scope; India + US = Equity', () => {
